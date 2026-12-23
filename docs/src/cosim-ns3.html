@@ -1,0 +1,83 @@
+<p class="lead-s">ns-3 gets from Propagon the channel for its radios, Wi-Fi, LTE or 5G-LENA, and a 5G network as network devices of its nodes. Both simulators run at the same time, see <a href="../cosim/">Co-simulation</a>.</p>
+<h2 id="install">Install</h2>
+<pre><code>pip install propagon
+propagon cosim ns3 ns-3.49        # writes ns-3.49/contrib/propagon
+cd ns-3.49
+./ns3 configure --enable-examples \
+    --enable-modules "propagon;applications;point-to-point;wifi"
+./ns3 build</code></pre>
+<p>For 5G-LENA put its folder into <code>contrib/nr</code> first and add <code>nr</code> to the modules. Tested with ns-3.49 and 5G-LENA v5.3. After an update of Propagon write the module again; the two compare their versions when they connect.</p>
+<h2 id="channels">Channels</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Class</th><th>For</th><th>What it takes from Propagon</th></tr></thead><tbody>
+  <tr><td><span style="white-space:nowrap"><code>PropagonPropagationLossModel</code></span></td><td>Every channel with a loss model, such as Wi-Fi</td><td>Path gain at the carrier</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>PropagonPropagationDelayModel</code></span></td><td>The same</td><td>Delay of the first path</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>PropagonSpectrumPropagationLossModel</code></span></td><td>Spectrum channels, single antennas</td><td>All rays: the gain depends on the frequency and fades</td></tr>
+  <tr><td><span style="white-space:nowrap"><code>PropagonChannelModel</code></span></td><td>Spectrum channels, antenna arrays</td><td>The matrix between two arrays, from all rays</td></tr>
+</tbody></table></div>
+<p><b>Wi-Fi.</b> Two lines, the rest of the program stays as it is:</p>
+<pre><code>YansWifiChannelHelper channel;
+channel.SetPropagationDelay("ns3::PropagonPropagationDelayModel");
+channel.AddPropagationLoss("ns3::PropagonPropagationLossModel");
+phy.SetChannel(channel.Create());</code></pre>
+<p><b>5G-LENA.</b> Its bandwidth parts get a channel of Propagon. Beamforming, link adaptation and scheduler then work on ray-traced channels:</p>
+<pre><code>auto band = creator.CreateOperationBandContiguousCc({3.5e9, 20e6, 1});
+CcBwpCreator::GetAllBwps({band})[0].get()->SetChannel(
+    PropagonHelper::CreateSpectrumChannel());</code></pre>
+<p>In the example script a phone goes around the corner of a street, at 76 m from the base station:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Behind the corner</th><th>SINR in 5G-LENA</th><th>Rate</th></tr></thead><tbody>
+  <tr><td>4 m aside, in sight</td><td>57.4 dB</td><td>73.5 Mbit/s</td></tr>
+  <tr><td>14 m</td><td>24.0 dB</td><td>73.5 Mbit/s</td></tr>
+  <tr><td>24 m</td><td>9.0 dB</td><td>31.9 Mbit/s</td></tr>
+</tbody></table></div>
+<h2 id="phones">Phones in Propagon's 5G network</h2>
+<pre><code>PropagonHelper propagon;
+auto devices = propagon.Install(phones, gateway);
+Ipv4AddressHelper addresses("10.0.0.0", "255.255.0.0");
+addresses.Assign(devices);                // the gateway, then the phones
+
+auto network = propagon.GetNetwork();
+network->AssignPort(5060, "voice");       // packets of this port take
+                                          // the flow "voice"
+network->TraceConnectWithoutContext("Arrived", MakeCallback(&amp;Arrived));
+network->GetState();                      // cell, RSRP, SINR of each phone</code></pre>
+<p>The phones are the users of Propagon's network in the same order, so there have to be as many. TCP, applications, routers and cables are those of ns-3. The example program <code>propagon-phones</code> puts a server behind a cable of 10 ms and lets every phone download:</p>
+<pre><code>from propagon.cosim import CoSimulation, LiveCells
+from propagon.system import Network
+
+sites = Network.hexagonal(300.0, n_rings=1, scenario="UMi")
+cells = LiveCells(net=sites, n_users=2, duration=6.0)
+r = CoSimulation(network=cells).run(
+    ["./ns3", "run", "propagon-phones --phones=2 --seconds=6 --speed=15"],
+    cwd="ns-3.49", echo=True)
+r.flows()                     # packets, rates and delays
+r.network.moves()             # the handovers: the second phone has two</code></pre>
+<p>By default ns-3 takes 536 bytes for a TCP segment and 128 kB for its buffers, less than a phone of today. The example sets 1,448 bytes and 8 MB.</p>
+<h2 id="checks">Checked against Propagon alone</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>ns-3 with Propagon</th><th>Largest difference</th></tr></thead><tbody>
+  <tr><td>Path gain in a ray-traced street, UMi and InH-Office</td><td>0 dB</td></tr>
+  <tr><td>Delay</td><td>0.5 ns, half a step of the clock of ns-3</td></tr>
+  <tr><td>11 bands of 10 MHz with single antennas</td><td>1e-13 dB</td></tr>
+  <tr><td>Arrays of 2 x 4 and 1 x 2 elements, one and two polarizations, 3.5 and 28 GHz, both ways</td><td>1e-9 dB</td></tr>
+  <tr><td>Level of 202 Wi-Fi packets at a phone that moves with 10 m/s</td><td>0.003 dB</td></tr>
+  <tr><td>Times at which 14,591 packets leave the 5G network, also with handovers</td><td>0.6 ns</td></tr>
+  <tr><td>SINR that 5G-LENA reports for a beam of 16 elements at six places</td><td>0.0008 dB</td></tr>
+</tbody></table></div>
+<p>Downloads with the TCP of ns-3 and with that of Propagon, over the same radio:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Cell</th><th>ns-3</th><th>Propagon</th></tr></thead><tbody>
+  <tr><td>250 bits per resource block, no errors</td><td>5.98 Mbit/s</td><td>5.93 Mbit/s</td></tr>
+  <tr><td>700 bits, 10 % of the blocks sent twice</td><td>15.2 Mbit/s</td><td>15.1 Mbit/s</td></tr>
+  <tr><td>2,500 bits, 10 % of the blocks sent twice</td><td>54.1 Mbit/s</td><td>53.6 Mbit/s</td></tr>
+</tbody></table></div>
+<p>Two seconds of the last one take 3 s of computing, with 12,566 exchanges between the two.</p>
+<h2 id="notes">Good to know</h2>
+<ul>
+<li><b>Phones with several antenna elements in 5G-LENA v5.3.</b> Its <code>DirectPathBeamforming</code> gives a phone the weights with which it would send. ns-3 conjugates the weights of a receiver since version 3.49, so the phone listens in the wrong direction: in free space two elements lost up to 36 dB, depending on the angle. With one element the level agrees with the link budget everywhere. Take one element, as <code>propagon-nr.cc</code> does, or another beamforming method.</li>
+<li><b>Doppler shift.</b> The phases of the rays turn in Propagon while the nodes move. The Doppler term of ns-3 stays zero, so nothing is counted twice.</li>
+<li>To write a whole network of Propagon into a file for 5G-LENA, without a connection while it runs, see <a href="../system-imt2030/">6G evaluation and ns-3</a>.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/71_cosimulation.py"><code>examples/71_cosimulation.py</code></a></li>
+<li>Example programs for ns-3: <a href="https://github.com/propagon/propagon/tree/main/propagon/cosim/ns3/examples"><code>propagon-wifi.cc</code>, <code>propagon-nr.cc</code>, <code>propagon-phones.cc</code>, <code>propagon-channel.cc</code></a></li>
+<li>API reference: <a href="../api/propagon.cosim.connectors/"><code>propagon.cosim.connectors</code></a></li>
+</ul>

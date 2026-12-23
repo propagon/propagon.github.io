@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Your own simulator · Propagon docs</title>
+<meta name="description" content="Connect a simulator in Python, SimPy, C++ or any other language to Propagon&#x27;s channels and 5G network (5.0). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">Your own simulator</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../stack/">Live demos</a></div>
+<details class="dgroup dfold" open><summary><span>Network stack</span><i>19</i></summary>
+<a href="../stack/">Overview</a>
+<a href="../stack-protocols/">Protocols and bearers</a>
+<a href="../stack-latency/">Latency and scheduling</a>
+<a href="../stack-connection/">Connecting a phone</a>
+<a href="../stack-sleep/">Sleep and battery</a>
+<a href="../stack-handover/">Handover and drive tests</a>
+<a href="../stack-internet/">Internet and applications</a>
+<a href="../stack-tcp/">TCP and queues</a>
+<a href="../stack-quality/">Quality for people</a>
+<a href="../stack-oran/">O-RAN and xApps</a>
+<a href="../stack-measurements/">Measurements and slices</a>
+<a href="../stack-xapps/">Ready-made xApps</a>
+<a href="../stack-dual/">Two base stations</a>
+<a href="../stack-sidelink/">Direct links</a>
+<a href="../stack-v2x/">Cars</a>
+<a href="../stack-edge/">Edge servers</a>
+<a href="../stack-offload/">Shared tasks</a>
+<a href="../stack-emulation/">Real programs, live</a>
+<a href="../stack-checks/">Checks and Wireshark</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Co-simulation</span><i>4</i></summary>
+<a href="../cosim/">Overview</a>
+<a href="../cosim-ns3/">With ns-3</a>
+<a href="../cosim-omnetpp/">With OMNeT++</a>
+<a href="../cosim-own/" aria-current="page">Your own simulator</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../stack/">Stack</a></p>
+<h1>Your own simulator</h1> <span class="added">Added in v5.0</span>
+<p class="lead-s">A traffic simulator, a robot, a game, a script with SimPy: whatever has a clock and events can use Propagon's channels and its 5G network while it runs. In Python and C++ the client is there, in any other language it takes about 50 lines.</p>
+<h2 id="python">In Python</h2>
+<p><code>LiveNetwork</code> makes the 5G network a part of an event simulator. With <a href="https://simpy.readthedocs.io">SimPy</a>:</p>
+<pre><code>import simpy
+from propagon.cosim import Client, CoSimulation, LiveNetwork
+from propagon.stack import ProtocolBench, udp_packet
+
+env = simpy.Environment()
+cosim = CoSimulation(network=ProtocolBench(duration=1.0, bler=0.1))
+net = LiveNetwork(Client(exchange=cosim.answer), env)
+
+def sensor():
+    for i in range(50):
+        yield env.timeout(0.0137)
+        packet = udp_packet(0x0A2D0002, 5000, 0xC6120001, 5000,
+                            bytes(100), ident=i)
+        net.send(0, "UL", packet, lambda e: print(
+            f"{env.now:.6f} s: {e.what} after {1e3 * e.delay:.3f} ms"))
+
+env.process(sensor())
+env.run(1.0)</code></pre>
+<p>Instead of a SimPy environment, <code>LiveNetwork</code> takes any object with the time <code>now</code> and a method <code>at(time, action)</code>. If phones move, give it a third argument, a function that returns their positions: <code>LiveNetwork(client, env, lambda: {0: (x, y, 1.5)})</code>, with <a href="../cosim/#networks"><code>LiveCells</code></a> as the network.</p>
+<p>Channels need no clock, only positions:</p>
+<pre><code>from propagon.cosim import StatisticalChannel, response
+
+channel = StatisticalChannel("UMi", fc=3.5e9)
+client = Client(exchange=CoSimulation(channel=channel).answer)
+
+# node 0 and node 1, and where they are now
+gain, delay = client.gains([(0, (0, 0, 10), 1, (30, 5, 1.5))])[0]   # dB, s
+rays = client.rays(0, (0, 0, 10), 1, (30, 5, 1.5))   # delays, directions, ...</code></pre>
+<p><code>response(rays, tx, rx, fc, frequencies)</code> turns the rays into the channel matrix between two antenna arrays.</p>
+<p>All of this happens in one program, without a socket. If the two are separate programs, start yours with <code>CoSimulation(...).run([...])</code> and write <code>Client()</code> there. It finds Propagon by itself.</p>
+<h2 id="cpp">In C++</h2>
+<p>One header file, C++17, nothing else:</p>
+<pre><code>propagon cosim cpp my-simulator       # propagon-client.h and example.cc</code></pre>
+<pre><code>propagon::Client client("my simulator");       // finds Propagon
+
+// the channel between node 0 and node 1
+auto rays = client.rays({0, 1, {0, 0, 10}, {30, 5, 1.5}}, now);
+
+// a packet into the 5G network
+client.send(phone, uplink, bytes, size, now);
+next = client.due(now, next);                  // when to call advance
+
+// at that time: what has arrived, and when to come back
+next = client.advance(next, events);</code></pre>
+<p><code>propagon::Memory</code> keeps the answers as long as they hold, for simulators that ask for every packet. <code>example.cc</code> is a small simulator that you can start with:</p>
+<pre><code>c++ -std=c++17 -O2 example.cc -o example
+propagon cosim run setup.py -- ./example</code></pre>
+<h2 id="other">In any other language</h2>
+<p>Propagon listens on a TCP port. Your simulator finds the address in the environment variable <code>PROPAGON_COSIM</code>, connects, sends a question and waits for the answer. A message is its length (4 bytes), its kind (1 byte) and a body of plain little-endian numbers:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Message</th><th>Question</th><th>Answer</th></tr></thead><tbody>
+  <tr><td><code>HELLO</code> (1)</td><td>Name of the simulator</td><td>What there is: channel, network, number of phones, flows</td></tr>
+  <tr><td><code>GAINS</code> (2)</td><td>Time, frequency, pairs of nodes with positions</td><td>Gain and delay of each pair</td></tr>
+  <tr><td><code>RAYS</code> (3)</td><td>The same for one pair</td><td>Its rays</td></tr>
+  <tr><td><code>ADVANCE</code> (4)</td><td>Time, positions of the phones, new packets</td><td>When to come back, and which packets have arrived or were lost</td></tr>
+  <tr><td><code>STATE</code> (5)</td><td></td><td>Cell, RSRP and SINR of every phone</td></tr>
+  <tr><td><code>BYE</code> (6)</td><td></td><td></td></tr>
+</tbody></table></div>
+<p><a href="../api/propagon.cosim.wire/"><code>propagon.cosim.wire</code></a> describes every byte. The <a href="../../stack/#vehicle-demo">live demo</a> is an example: its vehicle and its clock are written in JavaScript, and under the map you can read what the two say to each other. The client is the class <code>Propagon</code> in <a href="https://github.com/propagon/propagon.github.io/blob/main/stack/stack.js"><code>stack.js</code></a>.</p>
+<p>The one rule: when a packet enters the network, or a phone has one on its way, call <code>ADVANCE</code> at the time that the last answer named, or at the beginning of the next slot if that is earlier.</p>
+<h2 id="channel">A channel of your own</h2>
+<p>The other way round, a class of yours can answer the questions of ns-3 or OMNeT++. It needs <code>gains(time, fc, links)</code> and, for antenna arrays, <code>rays(time, fc, link)</code>; see <a href="../api/propagon.cosim.channel/"><code>LiveChannel</code></a>. For a plain formula <code>FunctionChannel</code> is enough:</p>
+<pre><code>import math
+from propagon.cosim import FunctionChannel
+
+channel = FunctionChannel(
+    lambda a, b, time, fc: -40.0 - 30.0 * math.log10(math.dist(a, b)),
+    fc=2.412e9)</code></pre>
+<h2 id="checks">Checks</h2>
+<ul>
+<li>Packets that enter step by step leave the network at the same times as in one run of Propagon alone.</li>
+<li>The client in C++ gets the same answers as the one in Python, and compiles without a warning in g++ and clang++.</li>
+<li>Rays of a <code>StatisticalChannel</code> are those of <code>propagon.Simulation</code> at the same place, to seven digits.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Live demo in your browser: <a href="../../stack/#vehicle-demo">Steer a vehicle, two simulators at once</a></li>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/71_cosimulation.py"><code>examples/71_cosimulation.py</code></a></li>
+<li>API reference: <a href="../api/propagon.cosim.client/"><code>propagon.cosim.client</code></a>, <a href="../api/propagon.cosim.wire/"><code>propagon.cosim.wire</code></a></li>
+</ul>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/cosim-own.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../cosim-omnetpp/"><span>Previous</span>With OMNeT++</a><span></span></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#python">In Python</a><a href="#cpp">In C++</a><a href="#other">In any other language</a><a href="#channel">A channel of your own</a><a href="#checks">Checks</a><a href="#try">Try it</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

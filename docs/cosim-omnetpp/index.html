@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>With OMNeT++ and INET · Propagon docs</title>
+<meta name="description" content="Path loss and delays of Propagon for the radios of INET, and 5G interfaces for its hosts and routers (5.0). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Stack menu</button><span class="dbar-t">With OMNeT++</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v4.5.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/" aria-current="true">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../stack/">Live demos</a></div>
+<details class="dgroup dfold" open><summary><span>Network stack</span><i>19</i></summary>
+<a href="../stack/">Overview</a>
+<a href="../stack-protocols/">Protocols and bearers</a>
+<a href="../stack-latency/">Latency and scheduling</a>
+<a href="../stack-connection/">Connecting a phone</a>
+<a href="../stack-sleep/">Sleep and battery</a>
+<a href="../stack-handover/">Handover and drive tests</a>
+<a href="../stack-internet/">Internet and applications</a>
+<a href="../stack-tcp/">TCP and queues</a>
+<a href="../stack-quality/">Quality for people</a>
+<a href="../stack-oran/">O-RAN and xApps</a>
+<a href="../stack-measurements/">Measurements and slices</a>
+<a href="../stack-xapps/">Ready-made xApps</a>
+<a href="../stack-dual/">Two base stations</a>
+<a href="../stack-sidelink/">Direct links</a>
+<a href="../stack-v2x/">Cars</a>
+<a href="../stack-edge/">Edge servers</a>
+<a href="../stack-offload/">Shared tasks</a>
+<a href="../stack-emulation/">Real programs, live</a>
+<a href="../stack-checks/">Checks and Wireshark</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Co-simulation</span><i>4</i></summary>
+<a href="../cosim/">Overview</a>
+<a href="../cosim-ns3/">With ns-3</a>
+<a href="../cosim-omnetpp/" aria-current="page">With OMNeT++</a>
+<a href="../cosim-own/">Your own simulator</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../stack/">Stack</a></p>
+<h1>With OMNeT++ and INET</h1> <span class="added">Added in v5.0</span>
+<p class="lead-s">The INET framework of OMNeT++ gets from Propagon path loss and delays for its radio medium, for Wi-Fi, IEEE 802.15.4 and every other INET radio, and a 5G network as interfaces of its hosts and routers. Both simulators run at the same time, see <a href="../cosim/">Co-simulation</a>.</p>
+<h2 id="install">Install</h2>
+<pre><code>pip install propagon
+propagon cosim omnetpp .      # writes the project "propagon" into this folder
+. omnetpp-6.5.0/setenv && . inet-4.8.0/setenv     # as always for INET
+make -C propagon</code></pre>
+<p>Tested with OMNeT++ 6.5 and INET 4.8. OMNeT++ is free for teaching and research that is not commercial (Academic Public License). Companies need its commercial edition, <a href="https://omnest.com">OMNEST</a>. Propagon has none of its code.</p>
+<p><code>propagon/run</code> starts a simulation with the modules of the project and of INET, in a terminal with the same settings:</p>
+<pre><code>from propagon.cosim import CoSimulation, StatisticalChannel
+
+channel = StatisticalChannel("UMi", fc=2.412e9)
+r = CoSimulation(channel=channel).run(
+    ["./run", "-u", "Cmdenv", "-c", "Walk", "simulations/wifi/omnetpp.ini"],
+    cwd="propagon", echo=True)</code></pre>
+<p>For a project of your own, load the library <code>propagon/src/propagon</code> and add <code>propagon/src</code> to the NED path. In the IDE, import the folder as a project, set <code>PROPAGON_COSIM=127.0.0.1:5005</code> in the run configuration, and let Propagon wait: <code>propagon cosim run setup.py --port 5005</code>.</p>
+<h2 id="channels">Channels</h2>
+<p>Every network has one module <code>Propagon</code>, the connection. The radio medium takes its parts from there:</p>
+<pre><code>import propagon.Propagon;
+
+network Factory
+{
+    submodules:
+        propagon: Propagon;
+        radioMedium: Ieee80211ScalarRadioMedium;
+        ...
+}</code></pre>
+<pre><code>*.radioMedium.pathLoss.typename = "PropagonPathLoss"
+*.radioMedium.propagation.typename = "PropagonPropagation"</code></pre>
+<p>The path loss is the one at the carrier. With <code>selective = true</code> it is the sum of all rays, so a signal fades from place to place. For fading over the bandwidth of a signal INET needs its dimensional radios and medium, and one more line, because it only looks at the carrier otherwise:</p>
+<pre><code>*.radioMedium.pathLoss.selective = true
+*.radioMedium.analogModel.attenuateWithCenterFrequency = false</code></pre>
+<p>The configuration <code>Fading</code> in <code>simulations/wifi/omnetpp.ini</code> has all of it. The antennas of INET stay as they are. Leave out its obstacle loss when Propagon knows the buildings.</p>
+<p>In the example script a phone with Wi-Fi walks past the end of a street, at 76 m from the station and with a packet every 10 ms. Between two houses it is in sight for about 22 m:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Beside the middle of the street</th><th>-15 m</th><th>-10 m</th><th>-5 to 5 m</th><th>10 m</th><th>15 m</th></tr></thead><tbody>
+  <tr><td>Packets that arrive, of 100</td><td>0</td><td>42</td><td>100</td><td>100</td><td>4</td></tr>
+  <tr><td>Signal to noise</td><td></td><td>49 dB</td><td>49 dB</td><td>48 dB</td><td>42 dB</td></tr>
+</tbody></table></div>
+<h2 id="phones">Phones in Propagon's 5G network</h2>
+<p><code>PropagonInterface</code> is a wireless interface for any host or router of INET. One router is the gateway to the internet:</p>
+<pre><code>*.gateway.numWlanInterfaces = 1
+*.gateway.wlan[0].typename = "PropagonInterface"
+*.gateway.wlan[0].gateway = true
+*.phone[*].numWlanInterfaces = 1
+*.phone[*].wlan[0].typename = "PropagonInterface"
+*.propagon.flows = {"5060": "voice"}     # packets of this port take
+                                         # the flow "voice" in Propagon</code></pre>
+<p>There have to be as many phones as the network in Propagon has. If that is <a href="../cosim/#networks"><code>LiveCells</code></a>, their mobility modules say where they are. The interfaces record the packets into and from the 5G network, how long each was in there and what was dropped.</p>
+<p><code>simulations/phones</code> has a server, a cable of 10 ms, the gateway and phones, which download with TCP (<code>-c Download</code>) or answer UDP packets (<code>-c Echo</code>):</p>
+<pre><code>from propagon.stack import ProtocolBench
+
+cell = ProtocolBench(n_users=2, duration=1.0)
+r = CoSimulation(network=cell).run(
+    ["./run", "-u", "Cmdenv", "-c", "Download", "--*.phones=2",
+     "simulations/phones/omnetpp.ini"], cwd="propagon")
+r.flows()["data"]["DL"]       # packets, rate and delay in the 5G network</code></pre>
+<h2 id="checks">Checked against Propagon alone</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>INET with Propagon</th><th>Largest difference</th></tr></thead><tbody>
+  <tr><td>Signal-to-noise ratio of 131 Wi-Fi packets, in a ray-traced street, UMi and InH-Office</td><td>1e-13 dB</td></tr>
+  <tr><td>The same of 66 packets with fading over 20 MHz</td><td>1e-13 dB</td></tr>
+  <tr><td>Times at which 13,848 packets leave the 5G network, also with handovers</td><td>0.6 ps, the clock of OMNeT++ counts whole ps</td></tr>
+</tbody></table></div>
+<p>Downloads with the TCP of INET and with that of Propagon, over the same radio:</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Cell</th><th>INET</th><th>Propagon</th></tr></thead><tbody>
+  <tr><td>250 bits per resource block, no errors</td><td>5.90 Mbit/s</td><td>5.93 Mbit/s</td></tr>
+  <tr><td>700 bits, 10 % of the blocks sent twice</td><td>15.0 Mbit/s</td><td>15.1 Mbit/s</td></tr>
+  <tr><td>2,500 bits, 10 % of the blocks sent twice</td><td>53.1 Mbit/s</td><td>53.6 Mbit/s</td></tr>
+</tbody></table></div>
+<p>One second with two downloads takes 8 s of computing, 2 s of them in Propagon.</p>
+<h2 id="notes">Good to know</h2>
+<ul>
+<li>The 5G network carries IPv4 only. INET leaves out the checksums of its packets by default. Propagon then gets the headers with the right length and zeros instead of the data, which changes nothing.</li>
+<li>Two radios of the same node hear each other without loss. If that disturbs, give them different channels.</li>
+</ul>
+<h2 id="try">Try it</h2>
+<ul>
+<li>Example script: <a href="https://github.com/propagon/propagon/blob/main/examples/71_cosimulation.py"><code>examples/71_cosimulation.py</code></a></li>
+<li>Example simulations: <a href="https://github.com/propagon/propagon/tree/main/propagon/cosim/omnetpp/simulations"><code>simulations/wifi</code>, <code>simulations/phones</code></a></li>
+<li>API reference: <a href="../api/propagon.cosim.connectors/"><code>propagon.cosim.connectors</code></a></li>
+</ul>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/cosim-omnetpp.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../cosim-ns3/"><span>Previous</span>With ns-3</a><a class="next" href="../cosim-own/"><span>Next</span>Your own simulator</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#install">Install</a><a href="#channels">Channels</a><a href="#phones">Phones in Propagon's 5G network</a><a href="#checks">Checked against Propagon alone</a><a href="#notes">Good to know</a><a href="#try">Try it</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>
