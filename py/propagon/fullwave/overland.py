@@ -84,13 +84,6 @@ def _along(x):
     return x * (h0 - 1j * h1) - 2 / np.pi, (x * h1 + x * x * (h0 - 1j * h1)) / 3 - 2j / (3 * np.pi)
 
 
-def _bent(x):
-    """``int_0^x t H1(t) exp(jt) dt``: what the bend of the ground adds."""
-    x = np.maximum(np.asarray(x, float), 1e-12)
-    h0, h1 = _hankel(x)
-    return (x * x * (h1 + 1j * h0) - 2j * x * h1) / 3 - 4 / (3 * np.pi)
-
-
 def smooth_profile(x, z):
     """Slopes of a smooth curve through the points: ``height(q), slope(q), bend(q)``.
 
@@ -178,81 +171,64 @@ def _h01(x):
 
 
 @_fast
-def _turned(x, g):
-    """``int_0^x H0(t) exp(jt) exp(-jgt) (1, t) dt`` for small ``g x`` (below about 1.5)."""
-    if x <= 1e-9:
-        return 0j, 0j
-    h0, h1 = _h01(x)
-    u, v = x * (h1 + 1j * h0), x * h1
-    A, B, c, p = u / 1j - 2 / math.pi, 0j, 1.0 + 0j, 1.0                          # moments of t^m H0 exp(jt) and t^m H1 exp(jt)
-    r0, r1 = A, 0j
-    for m in range(1, 9):
-        p *= x
-        n = m - 1
-        B = (x * p * (h1 + 1j * h0) - 1j * (n + 2) * (p * h1 - (2j / math.pi if n == 0 else 0.0)) + 1j * n * (n + 2) * B) / (2 * n + 3)
-        A = (x * p * (h1 + 1j * h0) - m * B) / (1j * (m + 1))
-        r1 += c * A
+def _turned(x, g, h0, h1):
+    """``int_0^x t^n H0(t) exp(jt) exp(-jgt) dt`` and ``int_0^x t^(n + 1) H1(t) exp(jt) exp(-jgt) dt`` for ``n`` = 0, 1, 2
+    and ``g x`` below about 3. ``h0, h1``: :func:`_hankel` of ``x``. For numbers and arrays."""
+    f, u, p = x * (h1 + 1j * h0), x * h1, 1.0
+    A, B = -1j * f - 2 / math.pi, 0j                                              # the same without exp(-jgt), for t^m H0 and t^m H1
+    c, c1, c2, c3 = 1.0 + 0j, 0j, 0j, 0j                                          # series of exp(-jgt)
+    r0, r1, r2, q0, q1, q2 = A, 0j, 0j, 0j, 0j, 0j
+    for m in range(1, 18):
+        c3, c2, c1 = c2, c1, c
         c = c * (-1j * g) / m
-        r0 += c * A
-    return r0, r1
+        n = m - 1
+        B = (x * p * f - 1j * (n + 2) * (p * u - (2j / math.pi if n == 0 else 0j)) + 1j * n * (n + 2) * B) / (2 * n + 3)
+        p = p * x
+        A = (p * f - m * B) / (1j * (m + 1))
+        r0, r1, r2 = r0 + c * A, r1 + c1 * A, r2 + c2 * A
+        q0, q1, q2 = q0 + c1 * B, q1 + c2 * B, q2 + c3 * B
+    return r0, r1, r2, q0, q1, q2
 
 
 @_fast
-def _last(k, X, Z, NX, NZ, s, ds, turn, imp, i):
-    """The ground from the previous panel up to point ``i``, where the field goes in
-    straight lines (after its turn): weights of the values ``i``, ``i - 1``, ``i - 2``."""
-    j = i - 1
-    dx, dz, t1, t2, t3 = X[i] - X[j], Z[i] - Z[j], k * (s[i] - s[j]), k * (s[i] - s[j] + ds[j] / 2), k * (s[i] - s[j - 1])
-    R, R2 = math.sqrt(dx * dx + dz * dz), math.sqrt((X[i] - X[j - 1]) ** 2 + (Z[i] - Z[j - 1]) ** 2)
-    p, q = k * (R + s[j]), k * (R2 + s[j - 1])
-    f1, f2 = 0.25 * complex(math.cos(p), -math.sin(p)), 0.25 * complex(math.cos(q), -math.sin(q))
-    g = 0.5 * (turn[i] + turn[j]) / k
-    p0, p1 = _turned(t1, g)
-    own, first = p0 - p1 / t1, complex(math.cos(g * t1), math.sin(g * t1)) * p1 / t1
-    g = turn[j] / k
-    q0, q1 = _turned(t2, g)
-    p0, p1 = _turned(t1, g)
-    e = complex(math.cos(g * t1), math.sin(g * t1))
-    m0, m1 = e * (q0 - p0), e * (q1 - p1 - t1 * (q0 - p0))
-    older = m1 / (t3 - t1)
-    first += m0 - older
-    older = older * complex(math.cos(g * (t3 - t1)), math.sin(g * (t3 - t1)))
-    slope = f1 * 1j * k * ds[j] * _h01(k * R)[1] * (NX[j] * dx + NZ[j] * dz) / R
-    i0, i1 = 0.5 * (imp[0, i] + imp[0, j]), 0.5 * (imp[1, i] + imp[1, j])
-    return 0.25 * own * i0, slope + f1 * i0 * first, f2 * i0 * older, 0.25 * own * i1, slope + f1 * i1 * first, f2 * i1 * older
+def _parabolas(t1, t2, r0, r1, r2):
+    """From the integrals of ``1, t, t^2`` those of the three parabolas that are 1 at one of ``0, t1, t2`` and 0 at the others."""
+    return r0 + (r2 - (t1 + t2) * r1) / (t1 * t2), (r2 - t2 * r1) / (t1 * (t1 - t2)), (r2 - t1 * r1) / (t2 * (t2 - t1))
 
 
-def _nearest(k, X, Z, NX, NZ, s, ds, turn, imp):
-    """:func:`_last` for all points at once: three arrays ``(2, N)``."""
-    def turned(x, g):
-        h0, h1 = _hankel(x)
-        u, v = x * (h1 + 1j * h0), x * h1
-        A, B, c, p = u / 1j - 2 / np.pi, 0j, 1.0 + 0j, 1.0
-        r0, r1 = A, 0j
-        for m in range(1, 9):
-            p, n = p * x, m - 1
-            B = (x * p * (h1 + 1j * h0) - 1j * (n + 2) * (p * h1 - (2j / np.pi if n == 0 else 0.0)) + 1j * n * (n + 2) * B) / (2 * n + 3)
-            A = (x * p * (h1 + 1j * h0) - m * B) / (1j * (m + 1))
-            r1 = r1 + c * A
-            c = c * (-1j * g) / m
-            r0 = r0 + c * A
-        return r0, r1
+@_fast
+def _last(k, X, Z, NX, NZ, bend, s, ds, turn, imp, i, w):
+    """The ground from the previous panel up to point ``i``, with a parabola (after its turn) through the fields
+    at ``i``, ``i - 1`` and ``i - 2``: their weights ``w (2, 3)``. A straight line here would limit the whole solution."""
+    j, h = i - 1, i - 2
+    dx, dz, t1, t2, g = X[i] - X[j], Z[i] - Z[j], k * (s[i] - s[j]), k * (s[i] - s[h]), 0.5 * (turn[i] + turn[j]) / k
+    R, R2, half, end = math.sqrt(dx * dx + dz * dz), math.sqrt((X[i] - X[h]) ** 2 + (Z[i] - Z[h]) ** 2), 0.5 * k * ds[i], t1 + 0.5 * k * ds[j]
+    h0, h1 = _h01(half)
+    _, _, _, o0, o1, o2 = _turned(half, g, h0, h1)
+    h0, h1 = _h01(end)
+    r0, r1, r2, q0, q1, q2 = _turned(end, g, h0, h1)
+    own, other = -0.125j / k * bend[i], 0.25j * (NX[j] * dx + NZ[j] * dz) / (R * t1)              # the bend of the ground at the point and before it
+    a, b = g * t1 - k * (R + s[j]), g * t2 - k * (R2 + s[h])
+    f = (1.0 + 0j, complex(math.cos(a), math.sin(a)), complex(math.cos(b), math.sin(b)))
+    flat, near, far = _parabolas(t1, t2, r0, r1, r2), _parabolas(t1, t2, o0, o1, o2), _parabolas(t1, t2, q0, q1, q2)
+    for m in range(3):
+        tilt = own * near[m] + other * (far[m] - near[m])
+        w[0, m], w[1, m] = f[m] * (0.25 * flat[m] * imp[0, i - m] + tilt), f[m] * (0.25 * flat[m] * imp[1, i - m] + tilt)
+
+
+def _nearest(k, X, Z, NX, NZ, bend, s, ds, turn, imp):
+    """:func:`_last` for all points at once: ``(3, 2, N)``."""
+    turned, parabolas = (getattr(f, "py_func", f) for f in (_turned, _parabolas))
     i, j, h = slice(2, None), slice(1, -1), slice(0, -2)
-    dx, dz, t1, t2, t3 = X[i] - X[j], Z[i] - Z[j], k * (s[i] - s[j]), k * (s[i] - s[j] + ds[j] / 2), k * (s[i] - s[h])
-    R, R2 = np.hypot(dx, dz), np.hypot(X[i] - X[h], Z[i] - Z[h])
-    f1, f2 = 0.25 * np.exp(-1j * k * (R + s[j])), 0.25 * np.exp(-1j * k * (R2 + s[h]))
-    g = 0.5 * (turn[i] + turn[j]) / k
-    p0, p1 = turned(t1, g)
-    own, first = p0 - p1 / t1, np.exp(1j * g * t1) * p1 / t1
-    g = turn[j] / k
-    (q0, q1), (p0, p1), e = turned(t2, g), turned(t1, g), np.exp(1j * g * t1)
-    m0, m1 = e * (q0 - p0), e * (q1 - p1 - t1 * (q0 - p0))
-    older = m1 / (t3 - t1)
-    first = first + m0 - older
-    older = older * np.exp(1j * g * (t3 - t1))
-    slope = f1 * 1j * k * ds[j] * _hankel(k * R)[1] * (NX[j] * dx + NZ[j] * dz) / R
-    mean, out = 0.5 * (imp[:, i] + imp[:, j]), np.zeros((3, 2, len(X)), complex)
-    out[0][:, i], out[1][:, i], out[2][:, i] = 0.25 * own * mean, slope + f1 * mean * first, f2 * mean * older
+    dx, dz, t1, t2, g = X[i] - X[j], Z[i] - Z[j], k * (s[i] - s[j]), k * (s[i] - s[h]), 0.5 * (turn[i] + turn[j]) / k
+    R, R2, half, end = np.hypot(dx, dz), np.hypot(X[i] - X[h], Z[i] - Z[h]), 0.5 * k * ds[i], t1 + 0.5 * k * ds[j]
+    near, all_ = turned(half, g, *_hankel(half)), turned(end, g, *_hankel(end))
+    own, other = -0.125j / k * bend[i], 0.25j * (NX[j] * dx + NZ[j] * dz) / (R * t1)
+    f = 1.0, np.exp(1j * (g * t1 - k * (R + s[j]))), np.exp(1j * (g * t2 - k * (R2 + s[h])))
+    flat, near, far = parabolas(t1, t2, *all_[:3]), parabolas(t1, t2, *near[3:]), parabolas(t1, t2, *all_[3:])
+    out = np.zeros((3, 2, len(X)), complex)
+    for m, at in enumerate((i, j, h)):
+        out[m][:, i] = f[m] * (0.25 * flat[m] * imp[:, at] + own * near[m] + other * (far[m] - near[m]))
     return out
 
 
@@ -298,8 +274,11 @@ def _shares(k, dx, dz, along, NX, NZ, bend, s, ds, turn, imp):
         (F1, G1), (F0, G0) = _along(k * (t + d / 2)), _along(k * (t - d / 2))
         mean = (F1 - F0) / (k * d)
         lean = 6 / d * (t * mean - (G1 - G0) / (k * k * d))
-        n0, n1, n2 = _moments(-0.5 * d * turn[col])
-        f[:, row, col] = g[row, col] * np.stack([mean * (n0 - v * n2) - 1j * lean * n1, lean * n2 - 1j * mean * n1, mean * n2])
+        a = -0.5 * d * turn[col]
+        (n0, n1, n2), bow = _moments(a), 0.375 * grow[row, col] ** 2 * h0[row, col]                  # and its bow
+        f[:, row, col] = g[row, col] * np.stack([mean * (n0 - v * n2) - 1j * lean * n1 + bow * (n2 - n0 / 3),
+                                                 lean * n2 - 1j * mean * n1 - 1j * bow * a * (4 / 45 - 0.0127 * a * a),
+                                                 mean * n2 + bow * (4 / 45 - 0.0381 * a * a)])
     return np.stack([imp[0] * f + bent, imp[1] * f + bent])
 
 
@@ -368,7 +347,7 @@ def _march_numpy(k, X, Z, NX, NZ, bend, s, ds, turn, inc, imp, diag, start, firs
         W[:, j] = (after - before) / (a + b) * ds[j] * ds[j] / 4
     for j in range(1, first - 1):
         bow(j)
-    own, last, older = _nearest(k, X, Z, NX, NZ, s, ds, turn, imp)
+    own, last, older = _nearest(k, X, Z, NX, NZ, bend, s, ds, turn, imp)
     for a in range(first, N, block):
         b, old = min(a + block, N), a - 1                                        # panels before a - 1 have both neighbours
         away = min(int(np.searchsorted(X[:old], X[a] - 25.0 / k)), old)
@@ -441,8 +420,11 @@ if HAVE_NUMBA:
             F1, F0 = hi * (p0 - 1j * p1), lo * (q0 - 1j * q1)
             mean = (F1 - F0) / (k * ds)
             lean = 6 / ds * (along * mean - (hi * p1 + hi * F1 - lo * q1 - lo * F0) / (3 * k * k * ds))
-            return (g * (b0 + imp0 * (mean * (u0 * m0 - 1j * v0 * m1 + (w0 - veer * u0) * m2) + lean * (v0 * m2 - 1j * u0 * m1))),
-                    g * (b1 + imp1 * (mean * (u1 * m0 - 1j * v1 * m1 + (w1 - veer * u1) * m2) + lean * (v1 * m2 - 1j * u1 * m1))))
+            bow, n2, n3, n4 = 0.375 * grow * grow * h0, m2 - m0 / 3, a * (4 / 45 - 0.0127 * a * a), 4 / 45 - 0.0381 * a * a       # and its bow
+            return (g * (b0 + imp0 * (mean * (u0 * m0 - 1j * v0 * m1 + (w0 - veer * u0) * m2) + lean * (v0 * m2 - 1j * u0 * m1)
+                                      + bow * (u0 * n2 - 1j * v0 * n3 + w0 * n4))),
+                    g * (b1 + imp1 * (mean * (u1 * m0 - 1j * v1 * m1 + (w1 - veer * u1) * m2) + lean * (v1 * m2 - 1j * u1 * m1)
+                                      + bow * (u1 * n2 - 1j * v1 * n3 + w1 * n4))))
         return g * (b0 + imp0 * h0 * f0), g * (b1 + imp1 * h0 * f1)
 
     @njit(cache=True, fastmath=True, error_model="numpy")
@@ -531,7 +513,7 @@ if HAVE_NUMBA:
             if 0 < i < first - 1:
                 _bow(s, ds, turn, U, V, W, i)
             _parts(U, V, W, P, i)
-        group, chunk, away = 16, 1024, 25.0 / k
+        group, chunk, away, w = 16, 1024, 25.0 / k, np.empty((2, 3), np.complex128)
         for a in range(first, N, block):
             b, old = min(a + block, N), a - 1                                     # panels before a - 1 have both neighbours
             known = np.zeros((2, b - a), np.complex128)
@@ -558,10 +540,10 @@ if HAVE_NUMBA:
                                  U[0, j], V[0, j], W[0, j], U[1, j], V[1, j], W[1, j])
                     u += p
                     v += q
-                a0, a1, a2, b0, b1, b2 = _last(k, X, Z, NX, NZ, s, ds, turn, imp, i)
+                _last(k, X, Z, NX, NZ, bend, s, ds, turn, imp, i, w)
                 t = complex(math.cos(k * s[i]), math.sin(k * s[i]))
-                U[0, i] = (inc[0, i] - u - a1 * U[0, i - 1] - a2 * U[0, i - 2]) / (diag[0, i] + a0) * t
-                U[1, i] = (inc[1, i] - v - b1 * U[1, i - 1] - b2 * U[1, i - 2]) / (diag[1, i] + b0) * t
+                U[0, i] = (inc[0, i] - u - w[0, 1] * U[0, i - 1] - w[0, 2] * U[0, i - 2]) / (diag[0, i] + w[0, 0]) * t
+                U[1, i] = (inc[1, i] - v - w[1, 1] * U[1, i - 1] - w[1, 2] * U[1, i - 2]) / (diag[1, i] + w[1, 0]) * t
                 _bow(s, ds, turn, U, V, W, i - 1)
                 _parts(U, V, W, P, i - 1)
         return U, V, W
@@ -651,15 +633,18 @@ class TerrainWave:
     ground), ...]`` when it changes along the way. ``radius``: radius of the planet
     in m (``None``: flat); with air, multiply it by the usual factor (4/3 on Earth).
     ``smooth=False`` keeps the corners between the points of the profile.
-    ``detail``: step per period of the interference on the ground, smaller is
-    finer. ``elements``: ``(height, weight)`` of several sources around the
-    antenna's middle, for an upright array. ``length``: solve only up to this distance.
+    ``detail``: size of the pieces of ground in periods of the interference on it. With
+    the default, places that lose 60 dB more than in free space are right to about 1 dB,
+    and those that lose 70 dB to about 3 dB. ``0.075`` reaches 10 dB further, ``0.2``
+    (for fast maps) 10 dB less. ``elements``: ``(height, weight)`` of several sources
+    around the antenna's middle, for an upright array. ``length``: solve only up to
+    this distance.
     ``roughness``: standard deviation in m of the height of stones and ripples too
     small for the profile; they weaken the wave that the ground mirrors (Rayleigh).
     """
 
     def __init__(self, x, z, fc: float, height: float, ground="medium-dry-ground", radius: float | None = None,
-                 position: float = 0.0, smooth: bool = True, detail: float = 0.2, elements=((0.0, 1.0),), length: float | None = None,
+                 position: float = 0.0, smooth: bool = True, detail: float = 0.15, elements=((0.0, 1.0),), length: float | None = None,
                  roughness: float = 0.0):
         self.fc, self.height = float(fc), float(height)
         self.k = 2 * np.pi * self.fc / SPEED_OF_LIGHT
@@ -721,9 +706,9 @@ class TerrainWave:
         rate = (1 - np.cos(up_b)) + (1 - np.cos(up_f))
         width = self.detail * lam / np.maximum(rate, 1e-12)
         dist = np.hypot(X - xs, Z - zs)
-        width = np.minimum(width, 0.06 * dist)
+        width = np.minimum(width, 0.4 * self.detail * dist)
         rho = (1 + m * m) ** 1.5 / np.maximum(np.abs(c) + (1 / self.radius if self.radius else 0.0), 1e-12)
-        width = np.minimum(width, 0.06 * (lam * rho ** 2 / np.pi) ** (1 / 3))
+        width = np.minimum(width, 0.53 * self.detail * (lam * rho ** 2 / np.pi) ** (1 / 3))
         rough = np.ptp(self._z) > 1e-6 * (b - a)
         if rough:
             gap = np.interp(q, (self._x[1:] + self._x[:-1]) / 2, np.diff(self._x))
@@ -735,9 +720,9 @@ class TerrainWave:
             width = np.minimum(width, 0.2 * np.minimum(np.abs(q - sharp[i]), np.abs(q - sharp[i - 1])))
         width = np.maximum(width, 0.05 * lam)
         for i in range(1, len(q)):                                                 # neighbours differ by little
-            width[i] = min(width[i], width[i - 1] + 0.1 * (q[i] - q[i - 1]))
+            width[i] = min(width[i], width[i - 1] + self.detail / 3 * (q[i] - q[i - 1]))
         for i in range(len(q) - 2, -1, -1):
-            width[i] = min(width[i], width[i + 1] + 0.1 * (q[i + 1] - q[i]))
+            width[i] = min(width[i], width[i + 1] + self.detail / 3 * (q[i + 1] - q[i]))
         arc = np.sqrt(1 + m * m)
         dens = np.r_[0, np.cumsum(0.5 * (arc[1:] / width[1:] + arc[:-1] / width[:-1]) * np.diff(q))]
         N = max(int(np.ceil(dens[-1])), 8)
@@ -804,7 +789,7 @@ class TerrainWave:
 
     # ---- solution -----------------------------------------------------------------
     def _solve(self):
-        k, half = self.k, self.k * self.ds / 2
+        k = self.k
         self.imp = self._impedance()
         inc = np.stack([self._send(self.X, self.Z)] * 2)
         # behind the mast the wave runs away from the receiver: its local reflection is enough there
@@ -817,7 +802,7 @@ class TerrainWave:
         up = np.clip(self.arrive, 1e-9, np.pi - 1e-9)
         self.turn = k * (1 - np.cos(up))                                         # how fast the field times exp(jks) turns
         ahead = 2 / np.pi * up / np.sin(up)                                      # the ground just beyond each point
-        diag = 0.5 + self.imp * ahead / 4 - 1j * self.bend / (8 * k) * _bent(half)
+        diag = 0.5 + self.imp * ahead / 4
         march = _march_numba if HAVE_NUMBA else _march_numpy
         self._U, self._V, self._W = march(k, self.X, self.Z, self.NX, self.NZ, self.bend, self.s, self.ds, self.turn, inc, self.imp, diag, start, first, 128)
 

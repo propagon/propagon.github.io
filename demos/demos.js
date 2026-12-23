@@ -1074,13 +1074,13 @@ function hmSlice(host, r, mast) {
 runner('hm-run', async () => {
   const s = (await hmLoad()).places[$('hm-p').value], l = s.lines[$('hm-l').value], mast = Number($('hm-h').value);
   const r = await pgCall('planet_hills', { world: s.world, dz: l.dz, step: s.step, base: s.base, iron: s.iron, fc_ghz: Number($('hm-f').value), mast });
-  const at = d => { const i = r.r.findIndex(v => v >= d); return r.level[i < 0 ? r.r.length - 1 : i].toFixed(0) + ' dB'; };
+  const at = d => { const i = r.r.findIndex(v => v >= d); const v = r.level[i < 0 ? r.r.length - 1 : i]; return v < -70 ? 'below -70 dB' : v.toFixed(0) + ' dB'; };
   kpi('hm-kpi', [[r.seen + ' %', 'of the way sees the antenna'], [at(1000), 'against free space at 1 km'], [at(2900), 'at 2.9 km'], [r.good + ' %', 'of the way gets more than -110 dBm from 1 W'], [r.good_formula + ' %', 'of the way by the formula'],
     [(r.ms / 1000).toFixed(1) + ' s', 'computed in your browser'], ['v' + r.version, 'Propagon']]);
   hmSlice($('hm-c1'), r, mast);
-  lineChart($('hm-c2'), { xLabel: 'Distance (m)', yLabel: 'Level against free space (dB)', unit: 'dB', yRange: [Math.max(-120, Math.min(...r.level) - 5), 12], directLabels: false, series: [{ name: 'The wave', x: r.r, y: r.level, color: '#338ced' }, { name: 'ITU-R P.526', x: r.r, y: r.formula, dash: true, color: '#fbb315' }] });
-  const share = v => { const p = v.map((q, i) => 30 + q - 20 * Math.log10(4 * Math.PI * r.r[i] / 299.792458 * 1000 * Number($('hm-f').value))).sort((a, b) => b - a); const on = p.map((q, i) => [q, 100 * (i + 1) / p.length]).filter(([q]) => q >= -170 && q <= -40); return { x: on.map(q => q[0]), y: on.map(q => q[1]) }; };
-  lineChart($('hm-c3'), { xLabel: 'Received power from 1 W (dBm)', yLabel: 'Share of the way with at least this power (%)', unit: '%', xRange: [-170, -40], yRange: [0, 102], directLabels: false, series: [{ name: 'The wave', ...share(r.level), color: '#338ced' }, { name: 'ITU-R P.526', ...share(r.formula), dash: true, color: '#fbb315' }] });
+  lineChart($('hm-c2'), { xLabel: 'Distance (m)', yLabel: 'Level against free space (dB)', unit: 'dB', yRange: [Math.max(-70, Math.min(...r.level) - 5), 12], directLabels: false, series: [{ name: 'The wave', x: r.r, y: r.level.map(v => Math.max(-70, v)), color: '#338ced' }, { name: 'ITU-R P.526', x: r.r, y: r.formula.map(v => Math.max(-70, v)), dash: true, color: '#fbb315' }] });
+  const share = v => { const p = v.map((q, i) => 30 + q - 20 * Math.log10(4 * Math.PI * r.r[i] / 299.792458 * 1000 * Number($('hm-f').value))).sort((a, b) => b - a); const on = p.map((q, i) => [q, 100 * (i + 1) / p.length]).filter(([q]) => q >= -140 && q <= -40); return { x: on.map(q => q[0]), y: on.map(q => q[1]) }; };
+  lineChart($('hm-c3'), { xLabel: 'Received power from 1 W (dBm)', yLabel: 'Share of the way with at least this power (%)', unit: '%', xRange: [-140, -40], yRange: [0, 102], directLabels: false, series: [{ name: 'The wave', ...share(r.level), color: '#338ced' }, { name: 'ITU-R P.526', ...share(r.formula), dash: true, color: '#fbb315' }] });
 });
 
 // 8.0: a relay satellite over the hills around a lander

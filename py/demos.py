@@ -3114,7 +3114,7 @@ def planet_hills(world, dz, step=5.0, base=0.0, iron=8.0, fc_ghz=2.4, mast=5.0, 
     w, z = pp.MARS if world == "mars" else pp.MOON, np.cumsum(np.asarray(dz, float)) / 10
     x = step * np.arange(len(z))
     soil = pp.martian_soil() if world == "mars" else pp.lunar_soil(iron)
-    ant = fw.TerrainWave(x, z, fc, float(mast), ground=soil, radius=w.effective_radius, detail=0.35, length=length + 5)
+    ant = fw.TerrainWave(x, z, fc, float(mast), ground=soil, radius=w.effective_radius, detail=0.2, length=length + 5)
     # 1.5 m above the ground, power averaged over 24 m
     r = step * np.round(np.arange(30.0, length, 30.0) / step)
     near = (r[:, None] + (np.arange(8) / 8 - 0.4375) * 24).ravel()
@@ -3166,7 +3166,7 @@ def relay_view(place, orbit="LCRNS", fc_ghz=2.2, height=5.0):
         z = np.cumsum(np.asarray(lines[i], float)) / 10
         on = seen & (which == i)
         reach = np.clip(12 * height / np.tan(np.radians(max(up[on].min(), 0.5))), 100, 799)       # low waves meet the ground further away
-        wave = fw.TerrainWave(place["step"] * np.arange(len(z)), z, fc, float(height), ground=soil, radius=pp.MOON.radius, detail=0.35, length=reach)
+        wave = fw.TerrainWave(place["step"] * np.arange(len(z)), z, fc, float(height), ground=soil, radius=pp.MOON.radius, detail=0.2, length=reach)
         level[on] = 20 * np.log10(np.abs(wave.sky(up[on])) + 1e-6)
     edges = np.flatnonzero(np.diff(np.r_[0, seen.astype(int), 0]))
     gaps = np.diff(np.r_[0, edges, len(t)])[::2] / 30 if len(edges) else np.array([48.0])

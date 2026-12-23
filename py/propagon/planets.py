@@ -11,10 +11,10 @@
 
     pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far two antennas see each other
 
-Height maps come from NASA missions and are in the public domain; Propagon reads
-them from the U.S. Geological Survey's open archive on Amazon S3 and only
-downloads the part around the place. :data:`HEIGHT_MAPS` lists them with their
-credits.
+Height maps come from NASA's missions; the 59 m map of the Moon also uses JAXA's
+Kaguya and the 200 m map of Mars ESA's Mars Express. Propagon reads them from the
+U.S. Geological Survey's open archive on Amazon S3 and only downloads the part
+around the place. :data:`HEIGHT_MAPS` lists them with their credits.
 
 There is no air on the Moon, and so little on Mars that waves travel straight
 and nearly without loss: hills, craters, the short distance to the horizon and
@@ -118,6 +118,10 @@ HEIGHT_MAPS = {
     "apollo17-1.5m": HeightMap("moon", 1.5, _S3 + "Apollo17/APOLLO17_DTM_150CM.TIFF", "the Taurus-Littrow valley of Apollo 17",
                                "NASA/GSFC/Arizona State University, Lunar Reconnaissance Orbiter Camera; USGS"),
     "mars-463m": HeightMap("mars", 463.09, _S3 + "Mars_MGS_MOLA_DEM_mosaic_global_463m.tif", "the whole of Mars", _MOLA),
+    "mars-200m": HeightMap("mars", 200.0, _S3 + "Mars/HRSC_MOLA_Blend/Mars_HRSC_MOLA_BlendDEM_Global_200mp_v2.tif", "the whole of Mars",
+                           "ESA/DLR/FU Berlin, Mars Express HRSC; NASA/GSFC, Mars Orbiter Laser Altimeter; USGS"),
+    "jezero-1m": HeightMap("mars", 1.0, _S3 + "mars2020_trn/HiRISE/JEZ_hirise_soc_006_DTM_MOLAtopography_DeltaGeoid_1m_Eqc_latTs0_lon0_blend40.tif",
+                           "Perseverance's landing site in Jezero crater", "NASA/JPL-Caltech/University of Arizona, HiRISE; USGS"),
     "gale-1m": HeightMap("mars", 1.0, _S3 + "MSL_Gale_DEM_Mosaic_1m_v3.tif", "Curiosity's part of Gale crater",
                          "NASA/JPL-Caltech/University of Arizona, HiRISE; USGS"),
 }
@@ -144,6 +148,10 @@ def _choose(world, lat, lon, spacing, source, skip=None):
         raise ValueError("no height map covers this place")
     fine = [n for n in fits if spacing is not None and HEIGHT_MAPS[n].spacing <= spacing * 1.001]
     return ([n for n in fine if HEIGHT_MAPS[n].copies] or fine or fits[-1:])[0]
+
+
+def _spacing(info) -> float:
+    return info["dx"] * info["metres"]
 
 
 def _covered(info, lat, lon):
@@ -187,7 +195,7 @@ def fetch_profile(world, start, end=None, azimuth: float | None = None, length: 
     if azimuth is None or not length:
         raise ValueError("give the end of the line, or its azimuth and length")
     source = _choose(w, *travel(w, start, azimuth, np.linspace(0, length, 200)), spacing, source)
-    step = spacing or (HEIGHT_MAPS[source].spacing if source in HEIGHT_MAPS else geotiff_info(source)["dx"])
+    step = spacing or (HEIGHT_MAPS[source].spacing if source in HEIGHT_MAPS else _spacing(geotiff_info(source)))
     x = np.linspace(0, length, max(int(round(length / step)), 2) + 1)
     return x, _heights(source, *travel(w, start, azimuth, x), cache_dir, spacing)
 
@@ -207,7 +215,7 @@ def fetch_heights(world, lat: float, lon: float, size, spacing: float | None = N
     X, Y = np.meshgrid(np.array([-1, 1]) * wide / 2, np.array([-1, 1]) * high / 2)
     azimuth, reach = np.degrees(np.arctan2(X, Y)), np.hypot(X, Y)
     source = _choose(w, *travel(w, (lat, lon), azimuth, reach), spacing, source)
-    step = spacing or (HEIGHT_MAPS[source].spacing if source in HEIGHT_MAPS else geotiff_info(source)["dx"])
+    step = spacing or (HEIGHT_MAPS[source].spacing if source in HEIGHT_MAPS else _spacing(geotiff_info(source)))
     x, y = (np.arange(-int(q / 2 / step), int(q / 2 / step) + 1) * step for q in (wide, high))
     X, Y = np.meshgrid(x, y)
     d = np.hypot(X, Y)
@@ -238,7 +246,7 @@ def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, rea
     R, here = w.effective_radius, (lat, lon)
     near = _choose(w, *travel(w, here, az, 100.0), None, source)
     known = near in HEIGHT_MAPS
-    b, reach = (HEIGHT_MAPS[near].spacing if known else geotiff_info(near)["dx"]), reach or math.sqrt(2 * R * 6000.0)
+    b, reach = (HEIGHT_MAPS[near].spacing if known else _spacing(geotiff_info(near))), reach or math.sqrt(2 * R * 6000.0)
     eye = R + float(_heights(near, *travel(w, here, 0.0, 0.0), cache_dir)) + height
     top, start, step = np.full(len(az), -90.0), b, b
     while start < reach:

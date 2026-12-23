@@ -152,7 +152,7 @@ def _ground_of(scene, terrain):
     return m.surface.ground if getattr(getattr(m, "surface", None), "always", False) else m
 
 
-def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float = 0.2, average: float = 0.0, afar: bool | None = None):
+def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float = 0.15, average: float = 0.0, afar: bool | None = None):
     """The path records of a :class:`~propagon.raytrace.RayTracer` with the waves over its terrain.
 
     The options are those of ``RayTracer(terrain_waves={...})``. ``side``: receivers
@@ -210,7 +210,7 @@ def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float 
         def solve(angle=angle, reach=reach):
             s, z = terrain_slice(ter, tx, angle, reach + beyond, before)
             return TerrainWave(s, z, fc, mast, ground=ground, radius=ter.radius, detail=detail, length=reach + beyond, roughness=rough)
-        w = hills.wave((round(fc), *np.round(tx, 6), round(angle, 9), detail), reach, solve)
+        w = hills.wave((round(fc), *np.round(tx, 6), round(angle, 9), detail, rough), reach + 4 * lam + 0.5 * average, solve)      # some ground behind the last one
         _measure(w, x, up[who], step, average, who, out, az[who], tx, rx)
     if not ter.radius:                                                         # the straight way is known exactly
         away = np.linalg.norm(rx - tx, axis=1)

@@ -146,25 +146,37 @@ def _tail(k, Z, rho, start, stack, panels=18, order=8):
     return np.where(good, w_out, out)
 
 
-def _integrals(k, Z, rho, stack, order=8):
+def _path(k, Z, far, nmax, order=8, dense=1.0):
+    """Nodes, weights and end of the way through the plane of horizontal wavenumbers for distances up to ``far``.
+
+    It runs above the points ``k`` and ``k sqrt(eps)``, where the waves graze the ground. High antennas
+    get nothing from the waves that fade out before the second one. A panel holds half a turn of the phase
+    along the ground and in height; the latter turns fastest next to ``k``.
+    """
+    end = min(1.12 * k * nmax, float(np.hypot(k, 45.0 / max(Z, 1e-9)))) + 1.5 / max(far, 1 / k)
+    knee, lift = max(0.95 * end, 0.5 * (k + end)), min(0.3 * k, 1.5 / max(far, 1e-9))
+    t, u = np.linspace(0, np.pi / 2, 600), np.linspace(0, np.arccosh(end / k), 300)[1:]
+    kap = np.r_[k * np.sin(t), k * np.cosh(u)]
+    turns = (kap * max(far, 1 / k) + k * Z * np.r_[1 - np.cos(t), 1 + np.sinh(u)]) / np.pi + 9 * kap / end
+    edge = np.interp(np.linspace(0, turns[-1], int(np.ceil(dense * turns[-1])) + 1), turns, kap)
+    edge = np.union1d(edge, [0.5 * k, knee])
+    edge = edge + 1j * lift * np.interp(edge, [0, 0.5 * k, knee, end], [0, 1, 1, 0])
+    x, w = np.polynomial.legendre.leggauss(order)
+    step = np.diff(edge)[:, None]
+    return (edge[:-1, None] + step * (x + 1) / 2).ravel(), (step * w / 2).ravel(), end
+
+
+def _integrals(k, Z, rho, stack, **path):
     """Twelve integrals ``(12, n)`` over plane waves for horizontal distances ``rho`` and height sum ``Z``."""
     rho = np.asarray(rho, float)
     out = np.empty((12, len(rho)), complex)
     nmax = max(1.0, float(np.sqrt(np.asarray(stack[1])).real.max()))
-    x, w = np.polynomial.legendre.leggauss(order)
     left = np.arange(len(rho))
     while len(left):                                                               # distances within a factor of 2 share a path
         far = rho[left].max()
         sel = left[rho[left] >= far / 2] if far > 0.05 / k else left
         left = np.setdiff1d(left, sel)
-        end = 1.12 * k * nmax + 1.5 / max(far, 1 / k)
-        n = int(np.ceil(end * max(far, 0.5 * Z, 1.0 / k) / np.pi)) + 5
-        ed = np.linspace(0, end, n + 1)
-        h = end / n
-        t = (ed[:-1, None] + h / 2 * (x + 1)).ravel()
-        lift = min(0.3 * k, 1.5 / max(far, 1e-9))
-        kap = t + 1j * lift * np.sin(np.pi * t / end)
-        W = np.tile(h / 2 * w, n) * (1 + 1j * lift * np.pi / end * np.cos(np.pi * t / end))
+        kap, W, end = _path(k, Z, far, nmax, **path)
         acc = np.zeros((12, len(sel)), complex)
         block = max(1, 400_000 // len(sel))
         for a in range(0, len(kap), block):

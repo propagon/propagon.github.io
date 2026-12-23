@@ -146,7 +146,7 @@ paths.gain_db()</code></pre>
       <p>Try it in the live demos: <a href="../../demos/#moon">a mast on the Moon and on Mars</a>, and <a href="../../demos/#relay">a relay satellite over the lunar south pole</a>.</p>
       <h2 id="how">How it works</h2>
       <ul>
-        <li><b>Heights:</b> <code>fetch_heights</code> and <code>fetch_profile</code> read the public maps of NASA and the USGS, only the part you need. The finest maps have a height every 1 to 5 m. They cover the lunar south pole, Haworth crater, the Apollo 17 valley and Gale crater. Global maps cover the rest of the Moon with 59 and 118 m, and Mars with 463 m.</li>
+        <li><b>Heights:</b> <code>fetch_heights</code> and <code>fetch_profile</code> read public maps from the archive of the USGS, only the part you need. The finest maps have a height every 1 to 5 m. They cover the lunar south pole, Haworth crater and the Apollo 17 valley on the Moon, and Gale crater and Jezero crater on Mars, where the rovers Curiosity and Perseverance drive. Global maps cover the rest of the Moon with 59 and 118 m, and all of Mars with 200 m.</li>
         <li><b>The wave:</b> between two antennas the ground is a line of hills. An integral equation gives the exact field on this line, and one pass from the transmitter outwards solves it. The field bends around crests, reflects off slopes and focuses in hollows. No rays are searched.</li>
         <li><b>With the ray tracer:</b> <code>terrain_waves=True</code> adds this wave as one path (kind 11) with its delay and directions. Buildings, people and trees give their own paths as before. <code>terrain_waves=dict(average=40)</code> gives the power averaged over 40 m, for coverage maps.</li>
         <li><b>The ground:</b> lunar soil gets denser with depth, and its loss depends on its iron and titanium. <code>LayeredGround</code> describes ground in layers, with sharp or gradual borders.</li>
@@ -160,15 +160,27 @@ paths.gain_db()</code></pre>
       <p><label>Line <select id="mp-l"></select></label> <label>Frequency <select id="mp-f"><option value="high">2.4 GHz</option><option value="low">450 MHz</option></select></label></p>
       <div id="mp-c1"></div>
       <div id="mp-c2"></div>
-      <p>The table compares lines of 4 km in eight directions from each place at 2.4 GHz. A positive number means that the formula expects more loss than the wave has.</p>
+      <p>The chart ends 70 dB below free space. Deeper shadows hold no usable signal, and waves that go around the hills sideways, which we do not compute, would probably be stronger there.</p>
+      <p>The table compares lines of 4 km in eight directions from each place at 2.4 GHz. It counts the hidden places where the wave loses less than 60 dB beyond free space. A positive number means that the formula expects more loss than the wave has.</p>
       <div class="status" style="overflow-x:auto"><table>
         <thead><tr><th>Place</th><th>In view, median</th><th>Behind hills, median</th><th>Behind hills, spread</th></tr></thead>
         <tbody>
-          <tr><td>South pole of the Moon</td><td>+2.5 dB</td><td>-17.2 dB</td><td>17.3 dB</td></tr>
-          <tr><td>Apollo 17 valley</td><td>+2.7 dB</td><td>-3.8 dB</td><td>12.5 dB</td></tr>
-          <tr><td>Gale crater on Mars</td><td>+3.1 dB</td><td>+2.9 dB</td><td>5.8 dB</td></tr>
+          <tr><td>South pole of the Moon</td><td>+2.5 dB</td><td>-10.5 dB</td><td>7.6 dB</td></tr>
+          <tr><td>Apollo 17 valley</td><td>+2.7 dB</td><td>-2.0 dB</td><td>7.0 dB</td></tr>
+          <tr><td>Gale crater on Mars</td><td>+3.1 dB</td><td>+2.9 dB</td><td>5.4 dB</td></tr>
         </tbody></table></div>
-      <p>At the lunar south pole the formula is far too optimistic, because the crests there are long and round. A wave that creeps over a round crest loses much more than one that bends around an edge.</p>
+      <p>At the lunar south pole the formula is far too optimistic, because the crests there are long and round. A wave that creeps over a round crest loses much more than one that bends around an edge. Most hidden places there, 217 of 280, lose more than 60 dB.</p>
+      <h2 id="resolution">How fine must the map be?</h2>
+      <p>We kept fewer points of the 1.5 m map of the Apollo 17 valley and computed the same links again. The table shows how much the loss changes (rms), in view and at hidden places that lose less than 60 dB beyond free space. A height every 5 to 10 m is enough up to 2.4 GHz.</p>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Points every</th><th>450 MHz, in view</th><th>450 MHz, hidden</th><th>2.4 GHz, in view</th><th>2.4 GHz, hidden</th></tr></thead>
+        <tbody>
+          <tr><td>6 m</td><td>0.4 dB</td><td>0.3 dB</td><td>0.7 dB</td><td>0.5 dB</td></tr>
+          <tr><td>12 m</td><td>0.7 dB</td><td>0.6 dB</td><td>1.6 dB</td><td>0.9 dB</td></tr>
+          <tr><td>24 m</td><td>1.3 dB</td><td>1.2 dB</td><td>2.1 dB</td><td>2.1 dB</td></tr>
+          <tr><td>48 m</td><td>1.9 dB</td><td>2.5 dB</td><td>3.4 dB</td><td>4.5 dB</td></tr>
+        </tbody></table></div>
+      <h2 id="line">One line of heights</h2>
       <p>For one line of heights you need no scene:</p>
 <pre><code>import numpy as np
 from propagon import fullwave, planets
@@ -225,18 +237,18 @@ storm = planets.mars_dust(optical_depth=8.5, radius_um=4.1)
 1000 * storm.loss_db(32e9)               # dB per km
 planets.mars_air().loss_db(183.3e9)      # a line of water vapor</code></pre>
       <h2 id="exact">How exact is it?</h2>
-      <p>For a ball there is an exact solution. The chart shows the field over the ground of a small round world, far into the shadow behind its horizon. The two lines part only about 45 dB below the free field.</p>
+      <p>For a ball there is an exact solution. The chart shows the field over the ground of a small round world, far into the shadow behind its horizon. The two lines part only about 60 dB below the free field.</p>
       <p><label>World and antennas <select id="mp-b"></select></label></p>
       <div id="mp-c4"></div>
       <div class="status" style="overflow-x:auto"><table>
         <thead><tr><th>Compared with</th><th>In view (rms)</th><th>In the shadow (rms)</th></tr></thead>
         <tbody>
-          <tr><td>Flat ground, exact solution</td><td>0.01 to 0.05 dB</td><td></td></tr>
-          <tr><td>Balls of 60 and 200 m radius, exact solution</td><td>0.01 to 0.15 dB</td><td>0.01 to 0.53 dB</td></tr>
+          <tr><td>Flat ground and flat sea water, exact solution</td><td>0.00 to 0.06 dB</td><td></td></tr>
+          <tr><td>Balls of 60 and 200 m radius, exact solution, down to 60 dB below free space</td><td>0.01 to 0.15 dB</td><td>0.02 to 0.24 dB</td></tr>
           <tr><td>Hills with slopes up to 36 degrees, all waves solved together</td><td>0.01 to 0.02 dB</td><td>0.00 to 0.04 dB</td></tr>
-          <tr><td>Hills with slopes up to 55 degrees, all waves solved together</td><td>0.4 to 0.5 dB</td><td>0.2 to 2.1 dB</td></tr>
+          <tr><td>Hills with slopes up to 55 degrees, all waves solved together</td><td>0.4 to 0.5 dB</td><td>0.2 to 2.2 dB</td></tr>
         </tbody></table></div>
-      <p>A link must have the same loss in both directions. Over 66 links in hilly ground the median difference is 0.007 dB.</p>
+      <p>A link must have the same loss in both directions. Over 66 links in hilly ground the median difference is 0.006 dB.</p>
       <p>There is no published measurement of a link over hills on the Moon yet. We compared a drive over 10 km of farm land in Denmark at 970 MHz instead. The computed loss follows the measured one with a correlation of 0.91 and a spread of 5.5 dB, against 6.4 dB for ITU-R P.526. On average it is 9.5 dB too low. The published heights show no trees and houses, which probably explains most of this.</p>
       <h2 id="earth">Hills on Earth</h2>
       <p>The solver takes any height map. The air of the Earth bends waves a little, and <code>effective_radius</code> includes that.</p>
@@ -247,16 +259,17 @@ city = pg.Scene()
 hills.add_to(city, mesh=False)
 rt = pg.RayTracer(city, terrain_waves=dict(average=20))</code></pre>
       <h2 id="speed">Speed</h2>
-      <p>One line of 4 km takes 0.2 to 1.4 seconds between 450 MHz and 2.4 GHz with <code>pip install propagon[fast]</code>, and about five times longer without. A map of 100 x 100 places takes about a minute. The first use of a place downloads its heights in 5 to 30 seconds. After that they come from your disk.</p>
+      <p>One line of 4 km takes 0.1 to 0.6 seconds between 450 MHz and 2.4 GHz with <code>pip install propagon[fast]</code>, and 2 to 17 seconds without. A map of 100 x 100 places takes about a minute. The first use of a place downloads its heights in 5 to 30 seconds. After that they come from your disk.</p>
       <h2 id="limits">What is left out</h2>
       <ul>
         <li>A wave stays in the vertical slice between the two antennas. Waves that go around the side of a hill, or that a slope beside the link reflects, are not computed.</li>
         <li>Waves that come back from hills behind the receiver are not computed. For slopes above 50 degrees the errors grow to 2 dB.</li>
+        <li>Where a place loses more than about 70 dB beyond free space, the loss is uncertain by several dB. A finer <code>detail=0.075</code> goes 10 dB deeper.</li>
         <li>Stones that the height map does not show count only as a rough surface (<code>roughness</code>).</li>
         <li>Buildings and trees that stand on the ground give paths of their own, but the wave over the hills does not see them.</li>
         <li>Near the poles <code>skyline</code> sees only the hills inside the map of the polar region, which ends about 90 km from the south pole.</li>
       </ul>
-      <p style="font-size:14px;color:var(--mute)">Height maps: NASA/GSFC/MIT (LOLA and MOLA), JAXA (SELENE), NASA/GSFC/Arizona State University (LROC), NASA/JPL-Caltech/University of Arizona (HiRISE) and the USGS. Lunar soil and temperature: <a href="https://arxiv.org/abs/1711.00977">Hayne et al., 2017</a>. Radio telescopes: Zhang et al., 2012, as quoted in <a href="https://arxiv.org/abs/1312.5956">arXiv:1312.5956</a>. Apollo 17: <a href="https://arxiv.org/abs/2611.38758">arXiv:2611.38758</a>. Relay orbits: <a href="https://arxiv.org/abs/2510.25161">Iiyama and Gao, 2025</a>. Sky noise: <a href="https://arxiv.org/abs/1912.12699">Braun et al., 2019</a>. Dust: <a href="https://arxiv.org/abs/2008.01968">Chen-Chen et al., 2020</a>, and <a href="https://arxiv.org/abs/2412.10921">arXiv:2412.10921</a> for the lossy grains. Danish hills: Hviid et al., 1995, <a href="https://doi.org/10.1109/8.366349">doi:10.1109/8.366349</a>, read from figures in <a href="https://arxiv.org/abs/2603.02529">arXiv:2603.02529</a> and <a href="https://arxiv.org/abs/2611.32698">arXiv:2611.32698</a>. All numbers on this page come from <code>tools/check_planets.py</code> in the simulator.</p>
+      <p style="font-size:14px;color:var(--mute)">Height maps: NASA/GSFC/MIT (LOLA and MOLA), JAXA (SELENE), ESA/DLR/FU Berlin (Mars Express HRSC), NASA/GSFC/Arizona State University (LROC), NASA/JPL-Caltech/University of Arizona (HiRISE) and the USGS. Lunar soil and temperature: <a href="https://arxiv.org/abs/1711.00977">Hayne et al., 2017</a>. Radio telescopes: Zhang et al., 2012, as quoted in <a href="https://arxiv.org/abs/1312.5956">arXiv:1312.5956</a>. Apollo 17: <a href="https://arxiv.org/abs/2611.38758">arXiv:2611.38758</a>. Relay orbits: <a href="https://arxiv.org/abs/2510.25161">Iiyama and Gao, 2025</a>. Sky noise: <a href="https://arxiv.org/abs/1912.12699">Braun et al., 2019</a>. Dust: <a href="https://arxiv.org/abs/2008.01968">Chen-Chen et al., 2020</a>, and <a href="https://arxiv.org/abs/2412.10921">arXiv:2412.10921</a> for the lossy grains. Danish hills: Hviid et al., 1995, <a href="https://doi.org/10.1109/8.366349">doi:10.1109/8.366349</a>, read from figures in <a href="https://arxiv.org/abs/2603.02529">arXiv:2603.02529</a> and <a href="https://arxiv.org/abs/2611.32698">arXiv:2611.32698</a>. Except for the times, all numbers on this page come from <code>tools/check_planets.py</code> in the simulator.</p>
 <script src="../../assets/charts.js"></script>
 <script>
 (async () => {
@@ -284,7 +297,7 @@ rt = pg.RayTracer(city, terrain_waves=dict(average=20))</code></pre>
   fill('mp-b', Object.keys(d.exact).map(k => { const [r, h, p] = k.split(' '); return [k, `Radius ${r} m, antenna ${h} m high, ${p} waves`]; }), 2);
   const hills = () => { const s = d.sites[$('mp-l').value], v = s[$('mp-f').value], x = s.z.map((_, i) => i * s.step), low = Math.min(...s.z);
     line('mp-c1', { title: 'Height of the ground along the line', xLabel: 'Distance (m)', yLabel: 'Height (m)', unit: 'm', xRange: [0, 4000], series: [{ name: 'Its surface', x, y: s.z, color: '#9aa3ae' }], areas: [{ x: [0, ...x, x[x.length - 1]], y: [low, ...s.z, low], color: '#aab1bb', name: 'Ground' }] });
-    line('mp-c2', { title: 'Level over the hills', xLabel: 'Distance (m)', yLabel: 'Level against free space (dB)', unit: 'dB', xRange: [0, 4000], series: [{ name: 'The wave', x: s.r, y: v.wave.map(q => -q), color: '#338ced' }, { name: 'ITU-R P.526', x: s.r, y: v.formula.map(q => -q), dash: true, color: '#fbb315' }] }); };
+    line('mp-c2', { title: 'Level over the hills', xLabel: 'Distance (m)', yLabel: 'Level against free space (dB)', unit: 'dB', xRange: [0, 4000], series: [{ name: 'The wave', x: s.r, y: v.wave.map(q => Math.max(-70, -q)), color: '#338ced' }, { name: 'ITU-R P.526', x: s.r, y: v.formula.map(q => Math.max(-70, -q)), dash: true, color: '#fbb315' }] }); };
   const apollo = () => { const a = d.apollo[$('mp-a').value];
     line('mp-c3', { title: 'Level of a wire antenna on the ground of the Moon', xLabel: 'Distance (m)', yLabel: 'Level (dB)', unit: 'dB', series: [{ name: 'Rock below 18 m', x: a.r, y: a['two layers'], color: '#338ced' }, { name: 'One kind of soil', x: a.r, y: a['one kind of soil'], dash: true, color: '#fbb315' }] }); };
   const ball = () => { const e = d.exact[$('mp-b').value];
@@ -296,7 +309,7 @@ rt = pg.RayTracer(city, terrain_waves=dict(average=20))</code></pre>
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/full-wave-planets.html">Edit this page on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../full-wave-people/"><span>Previous</span>People and worn antennas</a><a class="next" href="../images-and-fast-maps/"><span>Next</span>Images and fast maps</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#how">How it works</a><a href="#map">Coverage maps</a><a href="#hills">Real hills against the usual formula</a><a href="#relays">Relay satellites</a><a href="#ground">Antennas on the ground: Apollo 17</a><a href="#noise">Temperature and noise</a><a href="#air">Air and dust of Mars</a><a href="#exact">How exact is it?</a><a href="#earth">Hills on Earth</a><a href="#speed">Speed</a><a href="#limits">What is left out</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#how">How it works</a><a href="#map">Coverage maps</a><a href="#hills">Real hills against the usual formula</a><a href="#resolution">How fine must the map be?</a><a href="#line">One line of heights</a><a href="#relays">Relay satellites</a><a href="#ground">Antennas on the ground: Apollo 17</a><a href="#noise">Temperature and noise</a><a href="#air">Air and dust of Mars</a><a href="#exact">How exact is it?</a><a href="#earth">Hills on Earth</a><a href="#speed">Speed</a><a href="#limits">What is left out</a></nav>
 </div>
 </main>
 <footer class="site">

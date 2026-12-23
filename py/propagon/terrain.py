@@ -213,7 +213,8 @@ def geotiff_info(src) -> dict:
             keys[gk[i]] = tags[34736][gk[i + 3]]
     pixel_is_point = keys.get(1025) == 2                # RasterPixelIsPoint
     item = dict(re.findall(r'<Item name="(SCALE|OFFSET)"[^>]*>([^<]+)<', tags.get(42112) or ""))      # GDAL's metadata
-    return dict(end=end, dx=scale[0], dy=scale[1], x0=tie[3] - tie[0] * scale[0], y0=tie[4] + tie[1] * scale[1],
+    metres = math.radians(float(keys.get(2057, 6378137.0))) if keys.get(1024) == 2 else 1.0      # length of a unit of the map
+    return dict(end=end, metres=metres, dx=scale[0], dy=scale[1], x0=tie[3] - tie[0] * scale[0], y0=tie[4] + tie[1] * scale[1],
                 nodata=float(nodata) if nodata not in (None, "") else None, pixel_is_point=pixel_is_point,
                 keys=keys, z_scale=float(item.get("SCALE", 1)), z_offset=float(item.get("OFFSET", 0)), copy="", after=after, copies=[], **_layout(tags))
 
@@ -229,7 +230,8 @@ def coarser_copy(src, info: dict, spacing: float | None) -> dict:
     """Many map files hold smaller copies of the map. This returns the layout of
     the smallest one whose pixels are not larger than ``spacing``. In a file
     without copies and compression it returns the layout of every n-th row."""
-    if not spacing or spacing < 1.9 * info["dy"]:
+    spacing = (spacing or 0.0) / info["metres"]
+    if spacing < 1.9 * info["dy"]:
         return info
     copies, s, half = info["copies"], None, 0.5 if info["pixel_is_point"] else 0.0
     try:
@@ -410,11 +412,13 @@ def read_geotiff(src, south=None, west=None, north=None, east=None, cache_dir=No
 
 
 class MapProjection:
-    """Map coordinates in metres of a GeoTIFF on a sphere, as used for the Moon and
-    Mars: equirectangular, polar stereographic or transverse Mercator."""
+    """Map coordinates of a GeoTIFF on a sphere, as used for the Moon and Mars:
+    metres (equirectangular, polar stereographic or transverse Mercator), or degrees."""
 
     def __init__(self, info: dict):
         k = info["keys"]
+        if k.get(1024) == 2:                                                               # latitude and longitude
+            k = {3075: 17, 2057: math.degrees(1.0)}
         self.kind = {17: "equirectangular", 15: "polar", 1: "mercator"}.get(k.get(3075))
         if self.kind is None or 2057 not in k:
             raise NotImplementedError("map projection not supported (equirectangular, polar stereographic and transverse Mercator are)")
@@ -424,7 +428,7 @@ class MapProjection:
         self.scale, self.east, self.north = k.get(3092, 1.0), k.get(3082, 0.0), k.get(3083, 0.0)
 
     def to_map(self, lat, lon):
-        """Latitude and longitude in degrees to map coordinates in metres."""
+        """Latitude and longitude in degrees to map coordinates."""
         la, lo, R = np.radians(np.asarray(lat, float)), np.radians(np.asarray(lon, float)) - self.lon0, self.radius
         lo = (lo + np.pi) % (2 * np.pi) - np.pi
         if self.kind == "equirectangular":
