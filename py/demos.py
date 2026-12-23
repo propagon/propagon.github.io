@@ -2981,7 +2981,7 @@ def band_room(band="57-66", walls="itu-glass", place="room", antennas=16):
     top = max(a.max(), b.max())
     dB = lambda x: np.round(20 * np.log10(np.maximum(x / top, 1e-4)), 1).tolist()     # noqa: E731
     # the beam over the band
-    turn, ff = np.arange(-60, 61, 2.0), np.linspace(lo, hi, 31)
+    turn, ff = np.linspace(-60, 60, 241), np.linspace(lo, hi, 41)
     look = p.dod[0, order[0]]
     y = (np.arange(n) - (n - 1) / 2) * 0.5 * pg.wavelength(fc)
     phase = 2 * np.pi / pg.SPEED_OF_LIGHT * y
