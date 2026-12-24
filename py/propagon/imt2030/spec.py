@@ -53,7 +53,7 @@ def _load() -> dict:
 
 def documents() -> list:
     """What an IMT-2030 evaluation rests on and whether it is published, as
-    checked on 22 December 2026: ``document``, ``title``, ``status``
+    checked on 24 December 2026: ``document``, ``title``, ``status``
     (``"published"``, ``"draft"`` or ``"waiting"``), ``url`` and ``used``
     (what this package takes from it)."""
     used = {"M.2576-0": "requirements", "M.2577-0": "methods, test environments, channel tables",

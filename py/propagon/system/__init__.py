@@ -262,4 +262,4 @@ from .carriers import carrier_aggregation, dual_connectivity, split_bearer  # no
 from .sidelink import SidelinkConfig, simulate_sidelink  # noqa: F401,E402
 from .mec import Tasks, plan_offloading, simulate_offloading  # noqa: F401,E402
 
-__version__ = "3.2.0"
+__version__ = "3.2.1"

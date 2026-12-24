@@ -150,6 +150,9 @@ class LiveTwin:
         path loss without line of sight (:class:`~propagon.twin.diffuse.Diffuse`).
     The other arguments go to :class:`~propagon.twin.LiveTracer`.
 
+    With numba (``pip install "propagon[fast]"``) a step takes about a quarter of
+    the time.
+
     >>> twin = LiveTwin("site.json", feeds=[Replay("monday.jsonl")])
     >>> twin.run(speed=10)                          # ten times as fast as it was
     >>> twin.map(spacing=10).summary()

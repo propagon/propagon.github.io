@@ -153,7 +153,7 @@ def _markdown(ev, link_budgets: bool) -> str:
                  r["versions"]["propagon"]) for i, r in enumerate(ev.runs)], ("Run", "Function", "Arguments", "Seconds", "Propagon"))
     out += ["", "## Documents", ""]
     out += _md([(d["document"], d["status"], d["used"], d["url"] or "") for d in documents()],
-               ("Document", "Status on 22 December 2026", "Used for", "Address"))
+               ("Document", "Status on 24 December 2026", "Used for", "Address"))
     return "\n".join(out) + "\n"
 
 
