@@ -795,6 +795,44 @@ runner('tw-run', async () => {
     `Twin fit: median slope ${r.fit.slope} dB per decade, ${r.fit.w_diff} of the Bullington loss, ${r.fit.w_clutter} dB per metre of clutter. Fit ${r.s_fit} s, radio maps ${r.s_maps} s.`;
 });
 
+// 6G evaluation toolkit (propagon.imt2030)
+let ivReport = null;
+let ivReference = null;
+runner('iv-run', async () => {
+  const r = await sysCall('imt2030_toolkit', { carriers: num('iv-n'), bw_mhz: num('iv-bw'), dl_layers: num('iv-dl'), dl_qm: num('iv-dq'),
+    ul_layers: num('iv-ul'), ul_qm: num('iv-uq'), slot: $('iv-slot').value, duplex: $('iv-dup').value, users: num('iv-users') });
+  const val = id => r.rows.find(x => x.id === id).value;
+  kpi('iv-kpi', [[`${r.met} of ${r.met + r.not_met}`, 'requirements met, of those evaluated here'], [val('peak_data_rate/DL') + ' Gbit/s', `peak rate over ${r.bandwidth} MHz (required 36)`],
+    [val('user_latency/HRLLC') + ' ms', 'delay of the radio link (required 1)'], [val('positioning/InF-ISAC') + ' m', 'positioning error at 90 % (required 0.75)'],
+    [(r.ms / 1000).toFixed(1) + ' s', 'run time']]);
+  const R = r.rows.filter(x => x.ratio != null);
+  lineChart($('iv-c1'), { xLabel: 'Requirement (numbered below)', yLabel: 'Times better than required', unit: '', xRange: [0.5, R.length + 0.5],
+    yRange: [0, Math.max(2, ...R.map(x => 1.08 * Math.min(x.ratio, 8)))], directLabels: false,
+    series: [{ name: 'Result', x: R.map((x, i) => i + 1), y: R.map(x => Math.min(x.ratio, 8)), stems: true, color: '#338ced' },
+             { name: 'Required', x: [0.5, R.length + 0.5], y: [1, 1], color: '#e76624', dash: true }] });
+  const e = r.errors.filter(isFinite), n = r.errors.length;
+  lineChart($('iv-c2'), { xLabel: 'Horizontal error (m)', yLabel: 'Share of phones', unit: 'm', yRange: [0, 1], directLabels: false,
+    series: [{ name: `${n} phones`, x: e, y: e.map((_, i) => (i + 1) / n), color: '#338ced' },
+             { name: 'Required for 90 %: 0.75 m', x: [0.75, 0.75], y: [0, 1], color: '#e76624', dash: true }] });
+  ivReference = ivReference || await window.propagonFile('../data/imt2030-reference.json').then(JSON.parse).catch(() => null);
+  const nr = ivReference;
+  const word = m => m == null ? '' : m ? '<span class="pill done">met</span>' : '<span class="pill wip">not met</span>';
+  const full = x => { const y = nr && nr.rows[x.id]; return y ? `${y.value} ${word(y.met)}` : ''; };
+  const body = r.rows.map(x => `<tr><td>${x.name}</td><td>${x.where}</td><td>${x.required} ${x.unit}</td>` +
+    (x.met == null ? '<td><span class="pill">run it yourself</span></td>' : `<td><b>${x.value}</b> ${word(x.met)}</td>`) +
+    (nr ? `<td>${full(x)}</td>` : '') + '</tr>').join('');
+  $('iv-table').innerHTML = `<table><thead><tr><th>Requirement (ITU-R M.2576)</th><th>Where</th><th>Required</th><th>Your technology</th>${nr ? '<th>5G NR, full evaluation</th>' : ''}</tr></thead><tbody>${body}</tbody></table>`;
+  $('iv-t3').textContent = `Compliance table: ${r.met} met, ${r.not_met} not met, ${r.open} not evaluated here`;
+  $('iv-src').textContent = 'Requirements in the chart: ' + R.map((x, i) => `${i + 1} ${x.name}${x.direction ? ' ' + x.direction : ''}`).join(', ') +
+    `. Peak rate after 3GPP TS 38.306, delays after TR 37.910. Propagon ${r.version}.`;
+  ivReport = r.report; $('iv-dl1').disabled = false;
+});
+$('iv-dl1').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ivReport], { type: 'text/html' })); a.download = 'imt2030_evaluation.html'; a.click();
+  URL.revokeObjectURL(a.href);
+});
+
 // System 3.0 module 4: IMT-2030 (6G) evaluation and ns-3 export
 // IM_EVAL / N3_EVAL: from docs/system-imt2030.json and docs/system-ns3.json of the simulator repository
 const IM_EVAL = /*IM_EVAL*/{"rows":[{"kpi":"Average spectral efficiency, DL (bit/s/Hz/TRxP)","scenario":"Indoor Hotspot","case":"InH-7GHz-64T","requirement":27.0,"value":16.975,"met":false},{"kpi":"5th percentile user spectral efficiency, DL (bit/s/Hz)","scenario":"Indoor Hotspot","case":"InH-7GHz-64T","requirement":0.9,"value":0.678,"met":false},{"kpi":"Area traffic capacity, DL (Mbit/s/m2, 400 MHz)","scenario":"Indoor Hotspot","case":"InH-7GHz-64T","requirement":40.0,"value":13.58,"met":false},{"kpi":"Average spectral efficiency, DL (bit/s/Hz/TRxP)","scenario":"Dense Urban","case":"DenseUrban-7GHz-128T","requirement":23.4,"value":19.307,"met":false},{"kpi":"5th percentile user spectral efficiency, DL (bit/s/Hz)","scenario":"Dense Urban","case":"DenseUrban-7GHz-128T","requirement":0.675,"value":0.631,"met":false},{"kpi":"5th percentile user data rate, DL (Mbit/s, 400 MHz)","scenario":"Dense Urban","case":"DenseUrban-7GHz-128T","requirement":300.0,"value":252.4,"met":false},{"kpi":"Average spectral efficiency, DL (bit/s/Hz/TRxP)","scenario":"Dense Urban","case":"DenseUrban-4GHz-128T","requirement":23.4,"value":19.765,"met":false},{"kpi":"5th percentile user spectral efficiency, DL (bit/s/Hz)","scenario":"Dense Urban","case":"DenseUrban-4GHz-128T","requirement":0.675,"value":0.712,"met":true},{"kpi":"5th percentile user data rate, DL (Mbit/s, 300 MHz)","scenario":"Dense Urban","case":"DenseUrban-4GHz-128T","requirement":300.0,"value":213.6,"met":false},{"kpi":"Average spectral efficiency, DL (bit/s/Hz/TRxP)","scenario":"Rural","case":"Rural-4GHz-128T","requirement":9.9,"value":19.121,"met":true},{"kpi":"5th percentile user spectral efficiency, DL (bit/s/Hz)","scenario":"Rural","case":"Rural-4GHz-128T","requirement":0.36,"value":0.547,"met":true},{"kpi":"Peak spectral efficiency, DL (bit/s/Hz)","scenario":"any","case":"NR maximum: 8 layers, 1024QAM","requirement":60.0,"value":58.43,"met":false},{"kpi":"Peak data rate, DL (Gbit/s over 600 MHz)","scenario":"any","case":"NR maximum: 8 layers, 1024QAM","requirement":36.0,"value":35.1,"met":false},{"kpi":"Peak spectral efficiency, UL (bit/s/Hz)","scenario":"any","case":"NR maximum: 4 layers, 256QAM","requirement":30.0,"value":25.0,"met":false},{"kpi":"Peak data rate, UL (Gbit/s over 600 MHz)","scenario":"any","case":"NR maximum: 4 layers, 256QAM","requirement":18.0,"value":15.0,"met":false},{"kpi":"Sensing: Detection probability","scenario":"Urban Macro","case":"Baseline 1, 9 TRPs","requirement":0.95,"value":0.996,"met":true},{"kpi":"Sensing: False alarm probability","scenario":"Urban Macro","case":"Baseline 1, 9 TRPs","requirement":0.05,"value":0.0,"met":true},{"kpi":"Sensing: Horizontal localization accuracy (m)","scenario":"Urban Macro","case":"Baseline 1, 9 TRPs","requirement":5.0,"value":0.838,"met":true},{"kpi":"Sensing: Vertical localization accuracy (m)","scenario":"Urban Macro","case":"Baseline 1, 9 TRPs","requirement":8.0,"value":0.377,"met":true},{"kpi":"Sensing: Velocity accuracy (m/s)","scenario":"Urban Macro","case":"Baseline 1, 9 TRPs","requirement":4.0,"value":0.616,"met":true},{"kpi":"Relative energy consumption, zero load (RU 0.0 %)","scenario":"Dense Urban","case":"TR 38.864 Set 1","requirement":null,"value":0.16,"met":null},{"kpi":"Relative energy consumption, very_low load (RU 1.8 %)","scenario":"Dense Urban","case":"TR 38.864 Set 1","requirement":null,"value":0.181,"met":null},{"kpi":"Relative energy consumption, low load (RU 7.0 %)","scenario":"Dense Urban","case":"TR 38.864 Set 1","requirement":null,"value":0.24,"met":null},{"kpi":"Relative energy consumption, light load (RU 24.3 %)","scenario":"Dense Urban","case":"TR 38.864 Set 1","requirement":null,"value":0.424,"met":null},{"kpi":"Peak spectral efficiency, DL (bit/s/Hz)","scenario":"any","case":"12 layers, 1024QAM (6G candidate)","requirement":60.0,"value":87.64,"met":true},{"kpi":"Peak data rate, DL (Gbit/s over 600 MHz)","scenario":"any","case":"12 layers, 1024QAM (6G candidate)","requirement":36.0,"value":52.6,"met":true},{"kpi":"Peak spectral efficiency, UL (bit/s/Hz)","scenario":"any","case":"4 layers, 1024QAM (6G candidate)","requirement":30.0,"value":31.25,"met":true},{"kpi":"Peak data rate, UL (Gbit/s over 600 MHz)","scenario":"any","case":"4 layers, 1024QAM (6G candidate)","requirement":18.0,"value":18.8,"met":true}]}/*END*/;

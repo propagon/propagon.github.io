@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>v9.0 · Evaluate a radio technology for 6G · Propagon docs</title>
+<meta name="description" content="Step-by-step tutorial for v9.0: evaluate a radio technology for 6g. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
+<link rel="stylesheet" href="../../../assets/chrome.css?v=3f13ab60">
+<link rel="stylesheet" href="../../../docs/docs.css?v=012ab76b">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../overview/" data-nav="overview">Overview</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../docs/api/" data-nav="api">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/contributing/" data-nav="project">Project</a><a href="../../../releases/" data-nav="releases">Releases</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v9.0 · Evaluate a radio technology for 6G</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v9.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span>Learn by example</span><i>2</i></summary>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>72</i></summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
+<a href="../../tutorials/v2-16/">v2.16 · WINNER II, mmMAGIC, measured cities and satellite fading</a>
+<a href="../../tutorials/v2-17/">v2.17 · Editable builders and consistency at both ends</a>
+<a href="../../tutorials/v2-18/">v2.18 · Neural radio maps</a>
+<a href="../../tutorials/v2-19/">v2.19 · Replay a drive, plot it and take it to MATLAB</a>
+<a href="../../tutorials/v2-21/">v2.21 · Compare every channel model on one link</a>
+<a href="../../tutorials/v2-22/">v2.22 · Benchmarks for AI channel models</a>
+<a href="../../tutorials/v2-23/">v2.23 · Learned calibration</a>
+<a href="../../tutorials/v2-24/">v2.24 · CSI compression and prediction</a>
+<a href="../../tutorials/v3-0/">v3.0 · The model hub: every trained model with its card</a>
+<a href="../../tutorials/v3-1/">v3.1 · Traffic, camera, LiDAR and a dataset for every scenario</a>
+<a href="../../tutorials/v3-2/">v3.2 · Results from other ray tracers</a>
+<a href="../../tutorials/v3-3/">v3.3 · Channels in other link simulators</a>
+<a href="../../tutorials/v4-0/">v4.0 · Look inside a dataset and compare decoders</a>
+<a href="../../tutorials/v4-1/">v4.1 · The network stack, layer 2</a>
+<a href="../../tutorials/v4-2/">v4.2 · Connection control</a>
+<a href="../../tutorials/v4-3/">v4.3 · The internet and applications</a>
+<a href="../../tutorials/v4-4/">v4.4 · O-RAN: xApps that steer the network</a>
+<a href="../../tutorials/v4-5/">v4.5 · Two base stations, direct links and edge servers</a>
+<a href="../../tutorials/v4-6/">v4.6 · Real programs over the simulated network</a>
+<a href="../../tutorials/v5-0/">v5.0 · Co-simulation with ns-3 and OMNeT++</a>
+<a href="../../tutorials/v6-0/">v6.0 · A twin that follows a live network</a>
+<a href="../../tutorials/v7-0/">v7.0 · Hardware in the loop, without the hardware</a>
+<a href="../../tutorials/v7-1/">v7.1 · Solve an antenna and the objects next to a link</a>
+<a href="../../tutorials/v7-2/">v7.2 · Hollow walls, coated windows and antenna panels</a>
+<a href="../../tutorials/v7-3/">v7.3 · Antennas on cars, aircraft and masts</a>
+<a href="../../tutorials/v7-4/">v7.4 · A car radar sees people, bicycles and drones</a>
+<a href="../../tutorials/v7-5/">v7.5 · Trees, forests and rain</a>
+<a href="../../tutorials/v7-6/">v7.6 · One ray trace for a whole band</a>
+<a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
+<a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
+<a href="../../tutorials/v9-0/" aria-current="page">v9.0 · Evaluate a radio technology for 6G</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+<a href="../../tutorials/link-3-5/">Link 3.5 · Every waveform and multiple access</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon System</span><i>15</i></summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../tutorials/">Tutorials</a><span>/</span>channel model</p>
+<h1>v9.0 · Evaluate a radio technology for 6G</h1> <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v9-0.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Run the tutorial in Colab</a>
+<p class="lead-s">An IMT-2030 (6G) technology evaluation with the published ITU-R methods.</p>
+<p>The ITU-R published the requirements, methods and templates for 6G in December 2026 (Reports M.2576, M.2577 and M.2578). This example describes a radio technology, evaluates it, writes the report, and repeats a run to check that the numbers can be reproduced. The technology is 5G NR: no 6G radio interface is specified yet.</p>
+<p>python examples/90_imt2030_evaluation.py # about 3 minutes python examples/90_imt2030_evaluation.py --full # every requirement, several hours</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 2 min on a 4-core CPU without a GPU, with Propagon 9.0.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v9.0 added</h2>
+<p>Release 9.0 of the roadmap. The new package <code>propagon.imt2030</code> evaluates a radio technology by the rules that the ITU-R published for IMT-2030 (6G) in December 2026: reports M.2576 (requirements), M.2577 (methods, test environments, channel tables) and M.2578 (forms). No 6G radio specification exists yet, so the technology that comes with it is 5G NR, as a reference. Limits: the simulations use the coding, reference signals and scheduling of 5G NR, so a technology with another waveform or code needs its own simulator for those rows. Uplink results are within about 25 % of those of 3GPP's members, so a result closer than that to its requirement counts as open. Guide <code>docs/imt2030.md</code>, example 90.</p>
+<ul><li>All 19 requirements, which make 51 assessed rows and 4 optional ones, each by the method of M.2577: calculation, inspection, system simulation, or system and link simulation. <code>plan("calculated")</code> takes seconds, <code>plan("quick")</code> about 20 minutes, <code>plan("full")</code> a few hours.</li><li><code>Candidate</code>: your own technology in a JSON or TOML file. Results of other simulators enter with their evidence.</li><li>Uplink multi-user MIMO for whole networks, with a receiver that estimates the interference from the reference signal.</li><li><code>report</code>, link budgets, the acceptance rules of M.2578, and <code>fill_template</code>, which fills in its official Word form.</li><li>Repeatable: a saved evaluation holds functions, arguments, seeds, versions and a checksum, and <code>verify</code> runs it again and compares. An evaluation that was interrupted goes on with <code>--resume</code>.</li><li>Command line <code>propagon imt2030</code>.</li><li>5G NR meets 40 of the 51 rows. It misses the downlink peak rate by 3 %, the indoor downlink, the uplink data rate in the city, video in both directions and positioning in the city (<code>docs/imt2030-nr.md</code>).</li><li>The requirements, test environments and channel tables are read from the official Word files (<code>tools/extract_imt2030_itu.py</code>). 1,148 of 1,152 channel values are the same as in Propagon's TR 38.901; the guide explains the other four.</li><li><code>SystemSimulation</code> frees the channels of a finished drop at once, and no longer copies the channels of large arrays while it sorts them. A dense urban network with 128 chains needs 5 GB instead of more than 10, with the same results.</li><li>The live twin keeps up with the network when other programs use all processor cores: 12 times faster there.</li></ul>
+<p>And 1 more change in the release notes.</p>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import os
+import sys
+import tempfile
+from pathlib import Path
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+from propagon.imt2030 import (Candidate, Evaluation, compare_channel_tables, documents, format_link_budget,  # noqa: E402
+                              link_budget_table, nr_reference, plan, report)</code></pre>
+<h2 id="step-2">2. Run it</h2>
+<pre><code class="language-python">if __name__ == "__main__":
+    out = Path(tempfile.mkdtemp(prefix="imt2030_"))
+
+    # 1. What is published, and what is still missing
+    for d in documents():
+        print(f"{d['document']:36s} {d['status']:10s} {d['used']}")
+
+    # 2. The channel model of the report against Propagon's
+    rows = compare_channel_tables(7.0)
+    print(f"\n{len(rows)} channel model values compared, {sum(not r['same'] for r in rows)} differ:")
+    for r in rows:
+        if not r["same"]:
+            print(f"  Table {r['table']}, {r['where']}, {r['parameter']}: ITU-R {r['itu']:g}, Propagon {r['propagon']:g}")
+
+    # 3. Describe the technology: start from 5G NR and change it
+    nr_reference().save(out / "candidate.json")
+    c = Candidate.load(out / "candidate.json")
+    c.name, c.dl_qm = "My study: NR with 4096QAM", 12
+    c.description = "A study, not a proposal."
+
+    # 4. Evaluate: calculated requirements first, then a few simulations
+    steps = plan("full") if "--full" in sys.argv else plan("calculated") + [
+        dict(function="mobility", args=dict(environment="RU-IC", speed_kmh=120.0)),
+        dict(function="mobility", args=dict(environment="RU-IC", speed_kmh=500.0)),
+        dict(function="connection_density", args={}),
+        dict(function="positioning", args=dict(environment="InF-ISAC", users=60)),
+        dict(function="sensing_factory", args=dict(drops=3, empty=3))]
+    ev = Evaluation(c, evaluator="Example")
+    ev.run(steps, progress=lambda i, n, s, t: print(f"[{i}/{n}] {s['function']} {s['args']} {t:.0f} s", flush=True))
+    print(ev.table())
+
+    # 5. A result from somewhere else needs evidence; what follows from it is calculated
+    ev.add_external("p5_se/DU-IC/DL", 0.70, "made-up number of this example, no measurement")
+    print("5th percentile user data rate:", ev.results["user_data_rate/DU-IC/DL"]["value"], "Mbit/s")
+
+    # 6. Acceptance, report and link budget
+    print(ev.acceptance())
+    ev.save(out / "evaluation.json")
+    report(ev, out / "evaluation.html", link_budgets=True)
+    print(format_link_budget(link_budget_table("DU-IC"))[:400])
+
+    # 7. Somebody else repeats a run from the saved file
+    for r in Evaluation.load(out / "evaluation.json").verify(["peak", "connection_density"]):
+        print(f"{r['requirement']:32s} {'same' if r['same'] else 'different'}")
+    print("files in", out)</code></pre>
+<pre class="out">Report ITU-R M.2576-0                published  requirements
+Report ITU-R M.2577-0                published  methods, test environments, channel tables
+Report ITU-R M.2578-0                published  templates and acceptance rules
+3GPP TR 38.914 V20.1.0               published  3GPP's own 6G requirements (propagon.system.imt2030)
+3GPP TR 38.901 V19.6.0               published  channel model (the tables of V19.5.0, which are the same), checked against the M.2577 tables
+3GPP TR 38.760-1 to -4               draft      nothing: the drafts still change
+3GPP 6G radio specifications         waiting    nothing: not written yet, the bundled candidate is 5G NR
+
+1152 channel model values compared, 4 differ:
+  Table A-18, InF, correlation distance: ITU-R 10, Propagon 11
+  Table A-18, UMi, correlation distance: ITU-R 11, Propagon 15
+  Table A-18, UMa, correlation distance: ITU-R 15, Propagon 50
+  Table A-30, CDL-i row 14, aod: ITU-R -72, Propagon -172
+[1/10] peak {} 0 s
+[2/10] latency {} 0 s
+[3/10] interruption {} 0 s
+[4/10] inspection {} 0 s
+[5/10] energy_unloaded {} 0 s
+[6/10] mobility {'environment': 'RU-IC', 'speed_kmh': 120.0} 29 s
+[7/10] mobility {'environment': 'RU-IC', 'speed_kmh': 500.0} 28 s
+[8/10] connection_density {} 15 s
+[9/10] positioning {'environment': 'InF-ISAC', 'users': 60} 7 s
+[10/10] sensing_factory {'drops': 3, 'empty': 3} 31 s
+requirement                                          required                 result  met
+peak_data_rate/DL                                       &gt;= 36                  42.07  yes
+peak_data_rate/UL                                       &gt;= 18                     30  yes
+user_data_rate/DU-IC/DL                                &gt;= 300                      -  open
+user_data_rate/DU-IC/UL                                 &gt;= 50                      -  open
+peak_se/DL                                              &gt;= 60                  70.11  yes
+peak_se/UL                                              &gt;= 30                     50  yes
+average_se/InH-IC/DL                                    &gt;= 27                      -  open
+average_se/InH-IC/UL                                 &gt;= 20.25                      -  open
+average_se/DU-IC/DL                                   &gt;= 23.4                      -  open
+average_se/DU-IC/UL                                   &gt;= 16.2                      -  open
+average_se/RU-IC/DL                                    &gt;= 9.9                      -  open
+average_se/RU-IC-D/DL                                    &gt;= 7                      -  open
+average_se/RU-IC/UL                                    &gt;= 4.8                      -  open
+average_se/RU-IC-D/UL                                    &gt;= 4                      -  open
+p5_se/InH-IC/DL                                        &gt;= 0.9                      -  open
+p5_se/InH-IC/UL                                       &gt;= 0.63                      -  open
+p5_se/DU-IC/DL                                       &gt;= 0.675                      -  open
+p5_se/DU-IC/UL                                        &gt;= 0.45                      -  open
+p5_se/RU-IC/DL                                        &gt;= 0.36                      -  open
+p5_se/RU-IC-D/DL                                       &gt;= 0.2                      -  open
+p5_se/RU-IC/UL                                       &gt;= 0.135                      -  open
+p5_se/RU-IC-D/UL                                      &gt;= 0.11                      -  open
+area_traffic_capacity/InH-IC/DL                         &gt;= 40                      -  open
+connection_density/UMa-MC/UL                     &gt;= 1,000,000          3,987,000,000  yes
+mobility/InH-IC/UL/10                                 &gt;= 2.25                      -  open
+mobility/DU-IC/UL/30                                  &gt;= 1.68                      -  open
+mobility/RU-IC/UL/120                                  &gt;= 1.2                  2.767  yes
+mobility/RU-IC/UL/500                                &gt;= 0.675                  1.871  yes
+interruption                                             &lt;= 0                      0  yes
+user_latency/IC                                          &lt;= 4                 0.5387  yes
+user_latency/HRLLC                                       &lt;= 1                 0.5387  yes
+control_latency/IC                                      &lt;= 20                  12.79  yes
+control_latency/HRLLC                                   &lt;= 20                  12.79  yes
+reliability/InF-HRLLC                            &gt;= 1 - 1e-05                      -  open
+composite/DU-IC/rate                          &gt;= DL 30, UL 10                      -  open
+composite/DU-IC/latency                &lt;= DL 10, UL 30, total 40                      -  open
+... (36 more lines)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="../../imt2030/">6G evaluation</a></li>
+<li>Try it in your browser: <a href="../../../system/#imt2030-toolkit">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/90_imt2030_evaluation.py"><code>examples/90_imt2030_evaluation.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v9-0.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="../../api/propagon.imt2030.spec/#documents"><code>documents</code></a> <a href="../../api/propagon.imt2030.channel/#compare_channel_tables"><code>compare_channel_tables</code></a> <a href="../../api/propagon.imt2030.candidate/#nr_reference"><code>nr_reference</code></a> <a href="../../api/propagon.imt2030.candidate/#Candidate.load"><code>Candidate.load</code></a> <a href="../../api/propagon.imt2030.candidate/#Candidate"><code>Candidate</code></a> <a href="../../api/propagon.imt2030.evaluation/#plan"><code>plan</code></a> <a href="../../api/propagon.imt2030.evaluation/#Evaluation"><code>Evaluation</code></a> <a href="../../api/propagon.imt2030.report/"><code>report</code></a> <a href="../../api/propagon.imt2030.linkbudget/#format_link_budget"><code>format_link_budget</code></a> <a href="../../api/propagon.imt2030.linkbudget/#link_budget_table"><code>link_budget_table</code></a> <a href="../../api/propagon.imt2030.evaluation/#Evaluation.load"><code>Evaluation.load</code></a></p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v8-0/"><span>Previous</span>v8.0 · Radio on the Moon and Mars, and over real hills</a><a class="next" href="../../tutorials/link-0-1/"><span>Next</span>Link 0.1 · Modulation and OFDM</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What v9.0 added</a><a href="#step-1">Set up</a><a href="#step-2">2. Run it</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js?v=a43e4077"></script>
+<script src="../../../docs/docs.js?v=7e7dced1"></script>
+</body>
+</html>

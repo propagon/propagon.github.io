@@ -27,6 +27,33 @@ import numpy as np
 
 __all__ = ["FollowConfig", "Follower", "Finding"]
 
+# A BLAS library gives larger matrices to several threads, which wait for each
+# other. Beside a program that keeps the cores busy, 2 ms then become half a
+# second, so everything here is worked out in pieces that stay in one thread.
+_TILE = 48
+
+
+def _whiten(K, b):
+    """``L^-1 b`` for the Cholesky factor ``L`` of ``K``, tile by tile."""
+    n, m = len(K), -(-len(K) // _TILE)
+    A, y = np.eye(m * _TILE), np.zeros((m * _TILE, b.shape[1]))
+    A[:n, :n], y[:n] = K, b
+    A, y = A.reshape(m, _TILE, m, _TILE).transpose(0, 2, 1, 3).copy(), y.reshape(m, _TILE, -1)
+    for j in range(m):
+        inverse = np.linalg.inv(np.linalg.cholesky(A[j, j]))
+        y[j] = inverse @ y[j]
+        P = A[j + 1:, j] @ inverse.T
+        y[j + 1:] -= P @ y[j]
+        i, k = np.tril_indices(m - j - 1)
+        A[j + 1 + i, j + 1 + k] -= P[i] @ P[k].transpose(0, 2, 1)
+    return y.reshape(m * _TILE, -1)[:n]
+
+
+def _times(a, b):
+    """``a @ b``, a few rows at a time."""
+    rows = max(1, 200_000 // b.size)
+    return np.concatenate([a[k:k + rows] @ b for k in range(0, max(len(a), 1), rows)])
+
 
 @dataclass
 class FollowConfig:
@@ -156,8 +183,8 @@ class Follower:
             i = np.arange(len(self) - n, len(self))
             last = float(self.t[i].max())
             k = self._k_offset(self.t[i], np.array([last]))[:, 0]
-            x = np.linalg.solve(self._covariance(n) + np.diag(self._robust(i)), np.c_[self.r[i], k])
-            self._offset = last, float(k @ x[:, 0]), float(k @ x[:, 1])
+            r, k = _whiten(self._covariance(n) + np.diag(self._robust(i)), np.c_[self.r[i], k]).T
+            self._offset = last, float(k @ r), float(k @ k)
         last, mean, known = self._offset
         w = 1.0 if t is None else float(np.exp(-max(0.0, float(t) - last) / self.config.offset_time))
         return w * mean, float(np.sqrt(max(self.config.offset_db ** 2 - w * w * known, 0.0)))
@@ -178,7 +205,7 @@ class Follower:
         noise = self._robust(np.arange(n))
         for a in range(0, N, chunk):
             q = xy[a:a + chunk]
-            far = np.sqrt(np.maximum(np.sum(q ** 2, 1)[:, None] + np.sum(self.xy ** 2, 1)[None] - 2 * q @ self.xy.T, 0))
+            far = np.sqrt(np.maximum(np.sum(q ** 2, 1)[:, None] + np.sum(self.xy ** 2, 1)[None] - 2 * _times(q, self.xy.T), 0))
             far = far / c.distance + age
             use = np.flatnonzero(far.min(1) < 5)            # beyond that a measurement says nothing locally
             if not len(use):
@@ -204,13 +231,8 @@ class Follower:
         i = np.arange(max(0, n - W - before), n)
         K = self._covariance(len(i))
         K[np.arange(len(i)), np.arange(len(i))] += self.v[i]
-        o, r, S = len(i) - W, self.r[i], K[-W:, -W:]
-        e = r[o:]
-        if o:
-            known = np.linalg.solve(K[:o, :o], np.c_[K[:o, o:], r[:o]])
-            S, e = S - K[o:, :o] @ known[:, :-1], e - K[o:, :o] @ known[:, -1]
-        white = np.linalg.inv(np.linalg.cholesky(S))
-        return np.clip(white @ e, -4, 4), white             # one wild value convinces nobody
+        x = _whiten(K, np.c_[self.r[i], np.eye(len(i))[:, -W:]])[-W:]
+        return np.clip(x[:, 0], -4, 4), x[:, 1:]            # one wild value convinces nobody
 
     def _starts(self, W, least: int = 8, step: float = 1.2) -> list:
         """Where among the newest ``W`` measurements a change may have begun:
@@ -266,7 +288,7 @@ class Follower:
 
     @staticmethod
     def _gain(z, white, D):
-        G = D @ white.T
+        G = _times(D, white.T)
         return 2 * G @ z - np.sum(G * G, 1)
 
     def gain(self, D) -> np.ndarray:

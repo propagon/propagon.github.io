@@ -2,7 +2,7 @@
 // so that the 3D view stays smooth while Python works.
 const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v0.29.5/full/';
 const say = (text, done, failed) => postMessage({ status: text, done: !!done, failed: !!failed });
-importScripts('files.js');
+importScripts('files.js?v=ac1f7a7e');
 let studio = null, running = '';
 
 const ready = (async () => {

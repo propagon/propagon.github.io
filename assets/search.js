@@ -46,7 +46,7 @@
     return out;
   };
   let idx = null, vocab = null, all = null, loading = null;
-  const load = () => loading || (loading = fetch(base + 'assets/search.json').then(r => r.json()).then(j => {
+  const load = () => loading || (loading = fetch(base + 'assets/search.json', { cache: 'no-cache' }).then(r => r.json()).then(j => {
     vocab = new Map(); all = new Set();
     idx = j.map(r => {
       const f = {

@@ -571,11 +571,11 @@ class Model:
             ki = ki / np.linalg.norm(ki, axis=1, keepdims=True)
         Z = None
         if factor is None:
-            if self._method(method) == "fast":
+            if self._method(method, max_unknowns) == "fast":
                 factor = self.factor(fc, formulation, alpha, "fast", tol)
             elif self.n_unknowns > max_unknowns:
-                raise MemoryError(f"{self.n_unknowns} unknowns need {self.n_unknowns ** 2 * 16 / 1e9:.1f} GB; "
-                                  f"use method='fast', a coarser mesh, or raise max_unknowns")
+                raise MemoryError(f"{self.n_unknowns} unknowns need {self.n_unknowns ** 2 * 16 / 1e9:.1f} GB; use "
+                                  + ("" if self.dielectrics else "method='fast', ") + "a coarser mesh, or raise max_unknowns")
             else:
                 Z = self.matrix(fc, formulation, 0.8 if alpha is None else alpha)
         n = self.n_unknowns
@@ -598,13 +598,18 @@ class Model:
         x = np.linalg.solve(Z, b) if factor is None else factor.solve(b)
         return Solution(self, float(fc), x, exc)
 
-    def _method(self, method):
+    def _method(self, method, limit=12000):
         if method == "auto":
+            if self.dielectrics or self.n_unknowns <= 6000:
+                return "direct"
             try:
                 import scipy.sparse  # noqa: F401
-            except ImportError:
-                return "direct"
-            return "direct" if self.dielectrics or self.n_unknowns <= 6000 else "fast"
+            except ImportError as e:
+                if self.n_unknowns <= limit:
+                    return "direct"
+                raise ImportError(f"{self.n_unknowns} unknowns need the fast method, and that one needs SciPy: "
+                                  f"pip install propagon[fast]") from e
+            return "fast"
         if method not in ("direct", "fast"):
             raise ValueError("method is 'auto', 'direct' or 'fast'")
         if method == "fast" and self.dielectrics:

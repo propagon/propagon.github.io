@@ -2,7 +2,7 @@
 
     python3 tools/build_menu.py        (tools/build_docs.py also runs it)
 
-Writes assets/menu.js, which assets/chrome.js loads on every page, and puts the same top-level
+Writes assets/menu.json, which assets/chrome.js loads on every page, and puts the same top-level
 links into the header of the pages that are written by hand. Columns filled from a docs group
 pick up new pages from docs/nav.json by themselves. Fails when a menu link has no target.
 """
@@ -76,9 +76,7 @@ def main():
     if bad:
         print("menu.json: no such page or anchor:", ", ".join(bad))
         sys.exit(1)
-    (ROOT / "assets" / "menu.js").write_text(
-        "/* Written by tools/build_menu.py from docs/menu.json and docs/nav.json; loaded by assets/chrome.js. */\n"
-        "window.PROPAGON_MENU = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
+    (ROOT / "assets" / "menu.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     for name, at in PAGES.items():
         f = ROOT / name
         s = f.read_text()

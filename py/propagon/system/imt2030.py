@@ -5,13 +5,13 @@ System 3.0, module 4 (System 3.0.0).
 
 TR 38.914 V20.1.0 (Release 20, "Study on 6G scenarios and requirements")
 holds the technical performance requirements that 3GPP takes from the ITU-R
-draft Report M.[IMT-2030.TECH PERF REQ] (not published), plus 3GPP-internal
-ones, and the 6G deployment scenarios. :func:`requirements` and
+(Report M.2576-0, published in December 2026), plus 3GPP-internal ones, and the 6G deployment scenarios. :func:`requirements` and
 :func:`scenario_38914` read them from ``data/imt2030_38914.json`` (built
 from the report by ``tools/extract_38914.py``, with the NR peak-rate
 constants of TS 38.306).
 
-The ITU-R evaluation guideline M.[IMT-2030.EVAL] is not public, so the
+This module predates the ITU-R evaluation guidelines (Report M.2577-0); the
+evaluation that follows them is :mod:`propagon.imt2030`. Here the
 system-level evaluation keeps the IMT-2020 method (Report ITU-R M.2412 as
 in :mod:`propagon.system.imt2020_se`: full buffer, multi-user MIMO from
 SRS, the same normalization and overhead) and the TR 38.914 layouts, which

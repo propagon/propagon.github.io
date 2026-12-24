@@ -321,7 +321,7 @@ def write_outputs(res: dict, out_dir) -> list:
 def main(argv=None) -> int:
     """The ``propagon`` command line: run, example, check, version, dataset, benchmark, emulate, cosim, edit, twin.
 
-    Returns the exit code."""
+    ``propagon imt2030`` evaluates a radio technology. Returns the exit code."""
     from . import __version__
     ap = argparse.ArgumentParser(prog="propagon", description="Propagon channel simulator")
     sub = ap.add_subparsers(dest="cmd")
@@ -338,6 +338,8 @@ def main(argv=None) -> int:
     g.add_argument("-n", "--samples", type=int, default=200, help="number of UEs")
     g.add_argument("--seed", type=int, default=0)
     g.add_argument("--out", default=None, help="output file (default <kind>.npz)")
+    from .imt2030.cli import add_parser as add_imt2030, run as run_imt2030
+    add_imt2030(sub)
     from .benchmarks.cli import add_parser as add_benchmark, run as run_benchmark
     add_benchmark(sub)
     from .stack.cli import add_parser as add_emulate, run as run_emulate
@@ -357,6 +359,8 @@ def main(argv=None) -> int:
         return run_studio(a)
     if a.cmd == "benchmark":
         return run_benchmark(a)
+    if a.cmd == "imt2030":
+        return run_imt2030(a)
     if a.cmd == "version":
         print(__version__)
     elif a.cmd == "example":

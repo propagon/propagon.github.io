@@ -14,9 +14,9 @@
 <link rel="manifest" href="/site.webmanifest?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../../assets/site.css">
-<link rel="stylesheet" href="../../assets/chrome.css">
-<link rel="stylesheet" href="../../docs/docs.css">
+<link rel="stylesheet" href="../../assets/site.css?v=4e161ae9">
+<link rel="stylesheet" href="../../assets/chrome.css?v=3f13ab60">
+<link rel="stylesheet" href="../../docs/docs.css?v=012ab76b">
 </head>
 <body>
 <header class="site" data-page="docs" data-base="../../">
@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>System menu</button><span class="dbar-t">6G evaluation and ns-3</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v8.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/" aria-current="true">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -64,6 +64,7 @@
 <p class="crumb"><a href="../">Docs</a><span>/</span><a href="../system/">System</a></p>
 <h1>6G evaluation and ns-3</h1> <span class="added">Added in System 3.0</span>
 <p class="lead-s">The requirements are the IMT-2030 technical performance requirements as 3GPP TR 38.914 lists them. Propagon runs the indoor hotspot of TR 38.914 (12 TRxPs on 120 m x 50 m) with the IMT-2020 evaluation method: full buffer, multi-user MIMO from SRS channel estimates, and the overhead of Report ITU-R M.2412. Choose the carrier, the base station ports and the number of layers, and a configuration for the TS 38.306 peak data rate. A run with 30 slots takes about 10 s. The table under the charts is the full scorecard of <code>examples/system/15_imt2030.py</code>.</p>
+<p>The ITU-R has published its own requirements and methods since. The <a href="../imt2030/">IMT-2030 evaluation toolkit</a> follows them and covers every requirement.</p>
 <h2 id="example">Example</h2>
 <pre><code>from propagon.system import imt2030, ns3
 
@@ -77,8 +78,8 @@ ns3.write_program("ns-3/scratch/")               # the ns-3 program that runs it
 cmp = ns3.compare(lb, ns3.read_results("run/results.txt"))</code></pre>
 <h2 id="details">How it works</h2>
 <p>The last module of System 3.0 scores Propagon networks against the 6G requirements and runs them in ns-3.</p>
-<p><b>The requirements.</b> ITU-R's IMT-2030 requirements and evaluation guideline are drafts that are not public. 3GPP's 6G study report TR 38.914 V20.1.0 reproduces the requirements and the deployment scenarios, and Propagon reads both from the report itself (<code>tools/extract_38914.py</code>). Most requirements are three times the IMT-2020 values: an average spectral efficiency of 27, 23.4 and 9.9 bit/s/Hz per TRxP in the indoor hotspot, dense urban and rural scenarios, a 5th percentile user spectral efficiency of 0.9, 0.675 and 0.36 bit/s/Hz, 300 Mbit/s for the 5th percentile user in dense urban, 40 Mbit/s/m² of area traffic capacity indoors, and a peak of 60 and 30 bit/s/Hz. Sensing is new, with a 95 % detection probability and 5 m horizontal accuracy in the urban macro.</p>
-<p><b>The evaluation.</b> Without the IMT-2030 guideline, Propagon keeps the IMT-2020 method of System 1.2 (full buffer, multi-user MIMO from SRS channel estimates, the overhead and normalization of Report ITU-R M.2412) on the TR 38.914 layouts, which are the IMT-2020 ones, with 6G carriers and arrays: 64 ports at 7 GHz indoors, and 128 ports (16 x 8 dual-polarized elements) at 7 GHz and 4 GHz in dense urban and rural, 4-port UEs and up to 16 layers. Data rates and capacity use the 300 or 400 MHz aggregated bandwidth. The peak rate is the TS 38.306 formula. Sensing comes from the TR 38.765 drone evaluation of System 2.0 and energy from the TR 38.864 power model of System 2.1.</p>
+<p><b>The requirements.</b> This module is older than the reports of the ITU-R, which came out in December 2026. It takes the requirements and the deployment scenarios from 3GPP's 6G study report TR 38.914 V20.1.0 (<code>tools/extract_38914.py</code>). Most requirements are three times the IMT-2020 values: an average spectral efficiency of 27, 23.4 and 9.9 bit/s/Hz per TRxP in the indoor hotspot, dense urban and rural scenarios, a 5th percentile user spectral efficiency of 0.9, 0.675 and 0.36 bit/s/Hz, 300 Mbit/s for the 5th percentile user in dense urban, 40 Mbit/s/m² of area traffic capacity indoors, and a peak of 60 and 30 bit/s/Hz. Sensing is new, with a 95 % detection probability and 5 m horizontal accuracy in the urban macro.</p>
+<p><b>The evaluation.</b> This module keeps the IMT-2020 method of System 1.2 (full buffer, multi-user MIMO from SRS channel estimates, the overhead and normalization of Report ITU-R M.2412) on the TR 38.914 layouts, which are the IMT-2020 ones, with 6G carriers and arrays: 64 ports at 7 GHz indoors, and 128 ports (16 x 8 dual-polarized elements) at 7 GHz and 4 GHz in dense urban and rural, 4-port UEs and up to 16 layers. Data rates and capacity use the 300 or 400 MHz aggregated bandwidth. The peak rate is the TS 38.306 formula. Sensing comes from the TR 38.765 drone evaluation of System 2.0 and energy from the TR 38.864 power model of System 2.1.</p>
 <div style="overflow-x:auto"><table><thead><tr><th>Requirement / Propagon (<code>examples/system/15_imt2030.py</code>)</th><th>Indoor hotspot, 7 GHz, 64 ports</th><th>Dense urban, 7 GHz, 128 ports</th><th>Dense urban, 4 GHz, 128 ports</th><th>Rural, 4 GHz, 128 ports</th></tr></thead><tbody>
   <tr><td>Average SE (bit/s/Hz/TRxP)</td><td>27 / 17.0</td><td>23.4 / 19.3</td><td>23.4 / 19.8</td><td>9.9 / <b>19.1</b></td></tr>
   <tr><td>5th percentile user SE (bit/s/Hz)</td><td>0.9 / 0.68</td><td>0.675 / 0.63</td><td>0.675 / <b>0.71</b></td><td>0.36 / <b>0.55</b></td></tr>
@@ -87,7 +88,7 @@ cmp = ns3.compare(lb, ns3.read_results("run/results.txt"))</code></pre>
 </tbody></table></div>
 <p>With 128 ports and 16 layers the dense urban spectral efficiency is 16 to 18 % above NR's 64-port IMT-2020 configuration (16.7) and rural a third above its best (14.4), and only rural meets the 6G values. The indoor hotspot stays far below 27: its 12 TRxPs are 20 m apart in one open room, so interference between them limits it, and more ports at each TRxP do not remove that. The requirements assume 6G techniques that the IMT-2020 method does not include, such as coordination between TRxPs. NR's largest configuration, 8 layers of 1024QAM on 100 MHz, peaks at 58.4 bit/s/Hz, just under the 60 required; 12 layers (87.6) meet it. Uplink needs 1024QAM (31.3 against 30). The drone sensing of System 2.0 with 9 TRPs fused meets all five urban macro sensing requirements (detection 99.6 %, no false alarms, 0.84 m horizontal and 0.38 m vertical), and the network uses 16 % of its full-load energy with no traffic.</p>
 <p><b>ns-3.</b> <code>export_network</code> writes a network's cells, users and radio configuration as a plain-text scenario, and <code>write_program</code> the program for ns-3.49 with 5G-LENA v5.3 that builds the same network on ns-3's own TR 38.901 channel, attaches the users, runs full-buffer downlink traffic and writes every user's SINR and throughput. On a 21-sector urban macro network at 3.5 GHz with 210 users per run, ns-3 and Propagon agree within 1 dB from the 5th to the 75th percentile of the downlink SINR, with and without shadow fading. Above it ns-3 is 3 to 6 dB higher, because it draws the LOS state and shadow fading of every sector on its own, where TR 38.901 and Propagon draw them per site. On the way, Propagon found an ns-3 bug: the TR 38.901 path loss model draws a new shadow fading value on a link's second evaluation, so 5G-LENA's initial access chose cells by shadow fading that the rest of the run never sees, and the 5th percentile SINR came out at −19.6 dB instead of −1.4 dB. The exported program works around it.</p>
-<p><b>Known limits.</b> 8-port UEs and more than 16 layers did not fit in the 15 GB of the build machine. The IMT-2020 method stands in for the unpublished IMT-2030 guideline. The ns-3 export covers one panel per cell, single-panel UEs, one carrier and downlink full buffer, and ns-3's throughput is reported but not compared.</p>
+<p><b>Known limits.</b> 8-port UEs and more than 16 layers did not fit in the 15 GB of the build machine. The method is that of IMT-2020. For the published IMT-2030 methods use the <a href="../imt2030/">evaluation toolkit</a>. The ns-3 export covers one panel per cell, single-panel UEs, one carrier and downlink full buffer, and ns-3's throughput is reported but not compared.</p>
 <p>Examples: <code>examples/system/15_imt2030.py</code> (about 25 minutes, 10 GB) and <code>examples/system/16_ns3.py</code> (with an ns-3 build, about 20 minutes). Tests: <code>tests/test_system_imt2030.py</code>.</p>
 <h2 id="try">Try it</h2>
 <ul>
@@ -114,7 +115,7 @@ cmp = ns3.compare(lb, ns3.read_results("run/results.txt"))</code></pre>
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../assets/chrome.js"></script>
-<script src="../../docs/docs.js"></script>
+<script src="../../assets/chrome.js?v=a43e4077"></script>
+<script src="../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>
