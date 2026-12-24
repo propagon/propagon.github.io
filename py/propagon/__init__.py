@@ -33,6 +33,7 @@ from .network import Layout  # noqa: F401
 from . import analysis, calibration_36873, mesh, ntn_calibration, orbit, raytrace, terrain  # noqa: F401
 from .terrain import Terrain, fetch_dem, read_geotiff  # noqa: F401
 from .raytrace import Paths, RayTracer  # noqa: F401
+from .wideband import BandAntenna, BandPaths  # noqa: F401
 from .rtcore import BVH  # noqa: F401
 from . import scattering  # noqa: F401
 from .scattering import BackscatteringPattern, DirectivePattern, LambertianPattern  # noqa: F401
@@ -49,6 +50,8 @@ from . import viewer  # noqa: F401  (2.9)
 from .viewer import show  # noqa: F401
 from .imaging import Camera, render, save_png  # noqa: F401  (2.13.1)
 from . import radar  # noqa: F401  (2.9)
+from . import fullwave  # noqa: F401  (7.1)
+from . import movers, radarscene  # noqa: F401  (7.4)
 from . import coverage, hybrid  # noqa: F401
 from .hybrid import HybridModel, hybrid_paths  # noqa: F401
 from . import measurement  # noqa: F401
@@ -80,4 +83,4 @@ from .scene import (ATTRIBUTION, Building, Scene, city_grid, fetch_osm, fetch_os
 from .backend import (available_backends, batch_frequency_response, get_backend,  # noqa: F401
                       set_backend, use_backend)
 
-__version__ = "6.0.0"
+__version__ = "8.0.0"

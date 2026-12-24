@@ -2478,7 +2478,7 @@ def radar_targets(target="car", fc_ghz=77.0, speed_kmh=50.0, max_depth=1):
     t0 = time.perf_counter()
     az = np.arange(0.0, 360.1, 2.0)
     if obj is not None:
-        S = radar.monostatic_pattern(obj.world_triangles() - np.array(pos), fc, az, 0.0)
+        S = radar.monostatic_pattern(obj, fc, az, 0.0)
         vv, hh = radar.rcs_dbsm(S, "VV"), radar.rcs_dbsm(S, "HH")
     else:
         # TR 38.901 vehicle, 5 scattering points: monostatic sum of the five sets
@@ -2505,6 +2505,679 @@ def radar_targets(target="car", fc_ghz=77.0, speed_kmh=50.0, max_depth=1):
                 triangles=int(e.info.get("triangles", 0) or 0), points=int(len(e.info.get("scattering_points", []))), v_max_dop=round(2 * v / lam, 1),
                 total_db=round(float(10 * np.log10(g[ok].sum())), 1) if ok.any() else None,
                 peak_rcs=round(float(np.nanmax(vv)), 1), median_rcs=round(float(np.nanmedian(vv)), 1))
+
+
+def full_wave(antenna="dipole", neighbour="head", gap_cm=2.0, fc_ghz=0.9):
+    """7.1: an antenna solved by the method of moments, alone and next to
+    another body: impedance over frequency, pattern, field map."""
+    import time
+    from propagon import fullwave as fw
+    warnings.simplefilter("ignore")
+    fc, gap = float(fc_ghz) * 1e9, float(gap_cm) / 100
+    lam = pg.wavelength(fc)
+    t0 = time.perf_counter()
+    if antenna == "yagi":
+        body, port = fw.yagi(np.array([0.482, 0.442, 0.428]) * lam, np.array([0.2, 0.2]) * lam, 0.003 * lam, segments=10)
+        front = 0.4 * lam
+    elif antenna == "loop":
+        body, port = fw.loop(1.05 * lam / (2 * np.pi), 0.002 * lam, segments=28)
+        R = np.array([[0.0, 0, 1], [1, 0, 0], [0, 1, 0]])            # stand it up, its axis along x
+        body, port = body.moved(rotation=R), port.moved(rotation=R)
+        front = 0.0
+    else:
+        body, port = fw.dipole(0.47 * lam, 0.002 * lam, segments=14)
+        front = 0.0
+    other, outline = None, None
+    if neighbour == "head":                                          # tissue-like liquid, 0.9 GHz values
+        r = 0.09
+        sigma = 0.97
+        other = fw.sphere(r, 0.075, center=(front + gap + r, 0, 0),
+                          material=41.5 - 1j * sigma / (2 * np.pi * fc * 8.854187817e-12))
+        t = np.linspace(0, 2 * np.pi, 49)
+        outline = (front + gap + r + r * np.cos(t), r * np.sin(t))
+    elif neighbour == "plate":
+        w = 0.5 * lam
+        other = fw.plate(w, w, w / 6)
+        other = other.moved((front + gap, 0, 0), np.array([[0.0, 0, 1], [0, 1, 0], [-1, 0, 0]]))
+        outline = (np.full(2, front + gap), np.array([-w / 2, w / 2]))
+    alone = fw.Model(body, port)
+    both = alone if other is None else fw.Model([body, other], port)
+    f = np.linspace(0.8, 1.2, 9) * fc
+    s11, z = [], []
+    for model in ((alone,) if other is None else (alone, both)):
+        zz = np.array([model.solve(x).impedance() for x in f])
+        z.append(zz)
+        s11.append(20 * np.log10(np.abs((zz - 50) / (zz + 50))))
+    sol0 = alone.solve(fc)
+    sol = sol0 if other is None else both.solve(fc)
+    ph = np.radians(np.arange(-180, 181, 5.0))
+
+    def cut(q):
+        F = q.far_field(np.pi / 2, ph)[..., 0]
+        return 10 * np.log10(np.maximum(4 * np.pi * (np.abs(F) ** 2).sum(-1) / (2 * fw.ETA0) / q.input_power()[0], 1e-6))
+    h, mid = 0.22, 0.5 * front + (0.05 if other is not None else 0.0)     # half height of the map, its centre (m)
+    gy, gx = np.linspace(-h, h, 41), mid + np.linspace(-1.45 * h, 1.45 * h, 59)
+    X, Y = np.meshgrid(gx, gy)
+    P = np.c_[X.ravel(), Y.ravel(), np.full(X.size, 0.03 * lam)]
+    keep = np.ones(X.size, bool)
+    if neighbour == "head":                                          # the solver knows the field outside
+        keep = np.linalg.norm(P - [front + gap + 0.09, 0, 0], axis=1) > 0.092
+    e = sol.fields(P[keep])[0][:, :, 0] / np.sqrt(2 * sol.input_power()[0])        # for 1 W into the antenna, rms
+    E = np.full(X.size, np.nan)
+    E[keep] = 20 * np.log10(np.linalg.norm(e, axis=1))
+    ms = round(1e3 * (time.perf_counter() - t0))
+    z0, z1 = sol0.impedance(), sol.impedance()
+    return dict(version=pg.__version__, unknowns=both.n_unknowns, ms=ms, f_mhz=_f(f / 1e6, 1), s11=[_f(x, 2) for x in s11],
+                z=[round(z1.real, 1), round(z1.imag, 1)], z0=[round(z0.real, 1), round(z0.imag, 1)],
+                eff=round(100 * float(sol.efficiency()[0]), 1), az=_f(np.degrees(ph), 0), g0=_f(cut(sol0), 2),
+                g=None if other is None else _f(cut(sol), 2), x=_f(100 * gx, 2), y=_f(100 * gy, 2),
+                e=[[None if np.isnan(v) else round(float(v), 1) for v in row] for row in E.reshape(X.shape)],
+                e_hi=round(float(np.nanpercentile(E, 99.5)), 1),
+                outline=None if outline is None else [_f(100 * outline[0], 2), _f(100 * outline[1], 2)])
+
+
+def object_shadow(size=1.0, fc_ghz=3.0):
+    """7.1: received power behind a metal box: the ray tracer alone, and with
+    the box solved by the method of moments."""
+    import time
+    from propagon import fullwave as fw
+    warnings.simplefilter("ignore")
+    fc = float(fc_ghz) * 1e9
+    lam = pg.wavelength(fc)
+    w, y = float(size) * lam, np.linspace(-0.8, 0.8, 65)
+    tx, rx = np.array([-1.0, 0, 0]), np.c_[np.full(65, 1.0), y, np.zeros(65)]
+    t0 = time.perf_counter()
+    empty = pg.Scene()
+    empty.ground_plane = False
+    rt = pg.RayTracer(empty, max_depth=1)
+    free = rt.trace(tx, rx, fc).gain_db(coherent=True)
+    box = fw.FullWaveObject(fw.box((w / 2, w, w), lam / 7), fc, name="box")
+    full = fw.trace_with_objects(rt, tx, rx, box, fc).gain_db(coherent=True) - free
+    ms = round(1e3 * (time.perf_counter() - t0))
+    plain = pg.Scene()                                               # the same box as an ordinary object of the scene
+    plain.ground_plane = False
+    m = fw.box((w / 2, w, w), 10.0)
+    plain.add_mesh(m.vertices, fw.mom.orient(m.vertices, m.faces), material="itu-metal")
+    rays = pg.RayTracer(plain, max_depth=1, diffraction=True).trace(tx, rx, fc).gain_db(coherent=True) - free
+    ok = lambda v: [round(float(a), 2) if np.isfinite(a) and a > -40 else None for a in v]      # noqa: E731
+    return dict(version=pg.__version__, unknowns=box.model.n_unknowns, ms=ms, y=_f(y, 3), full=ok(full), rays=ok(rays),
+                width_cm=round(100 * w, 1), deepest=round(float(full.min()), 1), middle=round(float(full[32]), 1))
+
+
+def wall_inside(wall="blocks", fc_ghz=3.5, pol="V", angle=30.0):
+    """7.2: one period of a wall solved by finite elements: the field in and
+    around it, its loss over angle and frequency next to a solid wall, and the
+    directions into which it sends the power."""
+    import time
+    from propagon import fullwave as fw
+    warnings.simplefilter("ignore")
+    fc, a = float(fc_ghz) * 1e9, min(max(float(angle), 0.0), 70.0)
+    c = 0 if pol == "V" else 1                                        # the holes, studs and bars stand upright
+    concrete, board = "itu-concrete", ("itu-plasterboard", 0.0125)
+    if wall == "studs":
+        cell, plain = fw.stud_wall(), [board, (1.0, 0.075), board]
+    elif wall == "bars":
+        cell, plain = fw.reinforced_wall(), [(concrete, 0.20)]
+    elif wall == "window":
+        cell, plain = fw.coated_window(), [("itu-glass", 0.006), (1.0, 0.012), ("itu-glass", 0.006)]
+    else:
+        cell, plain = fw.hollow_blocks(), [(concrete, 0.19)]
+    p, d = cell.period[0], cell.thickness
+    kw = dict(order=3, per_wave=2.2, grade=0)                         # within about 0.1 dB of a much finer mesh
+    through = lambda s: float(10 * np.log10(max(abs(s.transmission()[c, c]) ** 2, 1e-12)))                       # noqa: E731
+    every = lambda s: float(10 * np.log10(max(sum(o["power"][c] for o in s.orders() if o["side"] == "transmitted"), 1e-12)))      # noqa: E731
+    solid = lambda f, t: 20 * np.log10(np.abs(pg.materials.slab_coefficients(plain, f, np.cos(np.radians(np.atleast_1d(t))))[2 + c]))   # noqa: E731
+    t0 = time.perf_counter()
+    s = cell.solve(fc, a, **kw)
+    ms1 = 1e3 * (time.perf_counter() - t0)
+    q, x = np.linspace(-0.40, d + 0.50, 163), np.linspace(-0.45, 0.45, 122)
+    Q, X = np.meshgrid(q, x)
+    E = s.field(np.c_[X.ravel(), np.zeros(X.size), d - Q.ravel()])[:, :, c]
+    z = 20 * np.log10(np.maximum(np.linalg.norm(E, axis=1), 1e-4)).reshape(X.shape)
+    side = np.array([-0.45, 0.45])
+    edges = [(np.array([v, v]), side) for v in (0.0, d)]              # the outline of the wall and of what is in it
+    for i in range(int(np.floor(-0.45 / (p or 1.0))) - 1, int(np.ceil(0.45 / (p or 1.0))) + 1):
+        for bx, _, bz, _m in cell.boxes:
+            whole = p is None or bx == (0.0, p)                       # a layer: only its two faces
+            lo, hi = side if whole else np.clip(np.array(bx) + i * p, *side)
+            if whole and i == 0:
+                edges += [(np.array([d - v, d - v]), side) for v in bz]
+            elif not whole and hi > lo:
+                edges.append((d - np.array([bz[0], bz[1], bz[1], bz[0], bz[0]]), np.array([lo, lo, hi, hi, lo])))
+    ang = np.arange(0, 71, 5.0)
+    t0 = time.perf_counter()
+    sa = [cell.solve(fc, t, **kw) for t in ang]
+    f = np.linspace(0.6e9, 3.8e9, 33 if wall in ("blocks", "window") else 17)
+    sf = [cell.solve(v, a, **kw) for v in f]
+    ms = 1e3 * (time.perf_counter() - t0)
+    go = [(o["side"], float(np.degrees(np.arctan2(o["direction"][0], abs(o["direction"][2])))), 100 * float(o["power"][c])) for o in s.orders()]
+    fine = np.arange(0, 71, 2.0)
+    return dict(version=pg.__version__, unknowns=s.n_unknowns, ms_one=round(ms1), ms=round(ms), solves=len(ang) + len(f), thickness_cm=round(100 * d, 1),
+                loss=round(-through(s), 1), loss_all=round(-every(s), 1), loss_solid=round(-float(solid(fc, a)[0]), 1),
+                absorbed=round(100 * float(s.absorbed()[c]), 0), n_dir=sum(g[2] > 0.1 for g in go),
+                z=[_f(r, 1) for r in z], q=_f(100 * q, 1), x=_f(100 * x, 1), edges=[[_f(100 * u, 2), _f(100 * v, 2)] for u, v in edges],
+                ang=_f(ang, 0), a_wall=_f([-through(v) for v in sa], 2), a_all=_f([-every(v) for v in sa], 2), fine=_f(fine, 0), a_solid=_f(-solid(fc, fine), 2),
+                f=_f(f / 1e9, 2), f_wall=_f([-through(v) for v in sf], 2), f_all=_f([-every(v) for v in sf], 2),
+                f_solid=_f([-float(solid(v, a)[0]) for v in f], 2),
+                go=[[g[1], g[2]] for g in go if g[0] == "transmitted" and g[2] > 0.01], back=[[g[1], g[2]] for g in go if g[0] == "reflected" and g[2] > 0.01])
+
+
+def installed_antenna(platform="car", place="middle", fc_ghz=5.9):
+    """7.3: an antenna on a car roof, under an aircraft or beside a tower: the
+    pattern by physical optics with edge waves, next to the antenna alone."""
+    import time
+    from propagon import fullwave as fw
+    warnings.simplefilter("ignore")
+    fc = float(fc_ghz) * 1e9
+    lam = pg.wavelength(fc)
+    j = {"front": 0, "middle": 1, "rear": 2}[place]
+    t0 = time.perf_counter()
+    if platform == "tower":                                           # a dipole beside a square metal tower
+        body = fw.box((0.6, 0.6, 8.0), 20.0)
+        at, turn = np.array([0.3 + (0.3, 0.8, 1.5)[j], 0, 1.0]), None
+        shape = [[(-0.3, -4), (0.3, -4), (0.3, 4), (-0.3, 4)]]
+        alone = fw.Model(*fw.dipole(0.47 * lam, 0.004 * lam, segments=10)).solve(fc)
+    else:
+        if platform == "aircraft":
+            body = fw.aircraft(12.0, 0.25)
+            at, turn = np.array([(3.0, 0.5, -1.0)[j], 0, 0]), np.diag([1.0, -1.0, -1.0])
+            v = body[0].vertices
+            at[2] = v[np.abs(v[:, 0] - at[0]) < 0.2][:, 2].min()      # the lowest point of the hull there
+            v = v[np.abs(v[:, 1]) < 1e-6]
+            v = v[np.argsort(v[:, 0])]
+            shape = [np.r_[v[v[:, 2] >= 0], v[v[:, 2] < 0][::-1]][:, [0, 2]].tolist(),              # hull and fin from the side
+                     [(-5.52, 0.3), (-3.72, 0.65), (-5.28, 2.04), (-6.12, 2.04)]]
+        else:
+            body = fw.car_body(9.0)
+            at, turn = np.array([(0.05, -0.45, -0.95)[j], 0, 1.45]), None
+            shape = [[(-2.25, 0.25), (2.25, 0.25), (2.25, 0.72), (1.0, 0.92), (0.25, 1.45), (-1.15, 1.45), (-1.6, 0.92), (-2.25, 0.85)]]
+        alone = fw.Model(*fw.monopole(0.24 * lam, width=0.02 * lam, segments=6), ground=True).solve(fc)
+    inst = fw.Installed(alone, body, position=at, rotation=turn, gain="gain")
+    db = lambda F: 10 * np.log10(np.maximum(np.sum(np.abs(F[..., 0]) ** 2, 1), 1e-4))                                 # noqa: E731
+    unit = lambda t, p: np.c_[np.sin(t) * np.cos(p), np.sin(t) * np.sin(p), np.cos(t)]                                # noqa: E731
+    a = np.radians(np.arange(-180, 181, 2.0))
+    down = {"car": 85.0, "aircraft": 100.0, "tower": 90.0}[platform]
+    cuts = []
+    for d in (unit(a, 0 * a), unit(np.full(len(a), np.radians(down)), a)):
+        F = inst.field(d, parts=True)
+        cuts.append([db(F[:2].sum(0)), db(F.sum(0))])
+        # the antenna alone: over an endless plane, or in free space
+        if platform == "tower":
+            cuts[-1].append(db(F[0]))
+        else:
+            q = d if turn is None else d @ turn
+            X = alone.far_field(np.arccos(np.clip(q[:, 2], -1, 1)), np.arctan2(q[:, 1], q[:, 0]))[..., 0]
+            g = 4 * np.pi * np.sum(np.abs(X) ** 2, -1) / (2 * fw.ETA0) / alone.input_power()[0]
+            cuts[-1].append(np.where(q[:, 2] > -1e-9, 10 * np.log10(np.maximum(g, 1e-4)), np.nan))
+    el, az = np.arange(-90, 91, 6.0), np.arange(-180, 181, 6.0)
+    E, A = np.meshgrid(np.radians(el), np.radians(az), indexing="ij")
+    z = db(inst.field(unit(np.pi / 2 - E.ravel(), A.ravel()))).reshape(E.shape)
+    ms = round(1e3 * (time.perf_counter() - t0))
+    i = np.unravel_index(z.argmax(), z.shape)
+    hor = np.array(cuts[1][1])
+    ok = lambda v: [None if np.isnan(x) else round(float(x), 2) for x in v]                                         # noqa: E731
+    return dict(version=pg.__version__, ms=ms, facets=int(len(inst.facets["c"])), edges=0 if inst.w is None else int(len(inst.w)),
+                a=_f(np.degrees(a), 0), down=down, vert=[ok(c) for c in cuts[0]], hor=[ok(c) for c in cuts[1]], el=_f(el, 0), az=_f(az, 0),
+                shape=[[_f([q[0] for q in o], 3), _f([q[1] for q in o], 3)] for o in shape], at=_f(at[[0, 2]], 3),
+                z=[_f(r, 1) for r in z], top=round(float(z.max()), 1), top_el=float(el[i[0]]), top_az=float(az[i[1]]),
+                low=round(float(hor.min()), 1), high=round(float(hor.max()), 1), mean=round(float(10 * np.log10(np.mean(10 ** (hor / 10)))), 1))
+
+
+def mast_shadow(radius_cm=30.0, material="itu-metal", fc_ghz=5.9, pol="V"):
+    """7.3: the field around a round mast from above (reflection and creeping
+    waves), and a line of receivers behind it in the ray tracer."""
+    import time
+    from propagon import fullwave as fw
+    warnings.simplefilter("ignore")
+    fc, a = float(fc_ghz) * 1e9, float(radius_cm) / 100
+    k = 2 * np.pi * fc / pg.SPEED_OF_LIGHT
+    t0 = time.perf_counter()
+    mast = fw.Pillar((0, 0), a, 20.0, base=-10.0, material=material)
+    src = np.array([-30.0, 0, 0])
+    x, y = np.linspace(-1.2 * a, 7 * a, 165), np.linspace(-3.2 * a, 3.2 * a, 129)
+    X, Y = np.meshgrid(x, y)
+    P = np.c_[X.ravel(), Y.ravel(), np.zeros(X.size)]
+    out = np.hypot(P[:, 0], P[:, 1]) > 1.001 * a
+    waves, lit = fw.pillar_field(mast, src, P[out], fc)
+    R = np.linalg.norm(P[out] - src, axis=1)
+    u = lit.astype(complex)                                           # 1: the field without the mast
+    for q in waves:
+        u += np.where(q["ok"], q["f"][:, 0 if pol == "V" else 1] * R / q["length"] * np.exp(-1j * k * (q["length"] - R)), 0)
+    z = np.full(X.size, np.nan)
+    z[out] = 20 * np.log10(np.maximum(np.abs(u), 1e-3))
+    ms = round(1e3 * (time.perf_counter() - t0))
+    t0 = time.perf_counter()
+    scene = pg.Scene(ground_material="concrete")
+    rt = pg.RayTracer(scene, max_depth=1)
+    tx, s = np.array([-30.0, 0, 6.0]), np.linspace(-6 * a, 6 * a, 121)
+    rx = np.c_[np.full(121, 3.0), s, np.full(121, 1.5)]
+    c = 0 if pol == "V" else 1
+
+    def power(p):
+        return 10 * np.log10(np.sum(np.where(p.valid, np.abs(p.a[:, :, c, c]) ** 2, 0), 1))
+    clear = power(rt.trace(tx, rx, fc))
+    scene.add_pillar("mast", (0, 0), a, height=12, material=material)
+    p = rt.trace(tx, rx, fc)
+    round_ = power(p) - clear
+    n_creep = int(((p.kind == 9) & p.valid).sum(1).max())
+    scene.remove("mast")                                              # the same place taken by a square post
+    b = fw.box((2 * a, 2 * a, 12.0), 50.0, center=(0, 0, 6.0))
+    scene.add_mesh(b.vertices, b.faces, material=material)
+    square = power(pg.RayTracer(scene, max_depth=1, diffraction=True).trace(tx, rx, fc)) - clear
+    ms2 = round(1e3 * (time.perf_counter() - t0))
+    ok = lambda v: [None if not np.isfinite(q) else round(float(max(q, -60.0)), 2) for q in v]                        # noqa: E731
+    t = np.linspace(0, 2 * np.pi, 73)
+    return dict(version=pg.__version__, ms=ms, ms_rt=ms2, x=_f(100 * x, 1), y=_f(100 * y, 1), z=[ok(r) for r in z.reshape(X.shape)],
+                s=_f(100 * s, 1), round=ok(round_), square=ok(square), deepest=round(float(np.nanmin(round_)), 1), n_creep=n_creep,
+                wide=round(2 * a / pg.wavelength(fc), 1), outline=[_f(100 * a * np.cos(t), 2), _f(100 * a * np.sin(t), 2)])
+
+
+def moving_body(target="walk", speed=1.4, way="towards", street=False):
+    """7.4: a 77 GHz radar looks at a moving person, cyclist, car or drone: speed and distance over time, range and
+    speed at every moment, and lines that draw the body with the speed of every part."""
+    import time
+    from propagon import movers, radarscene
+    warnings.simplefilter("ignore")
+    t0 = time.perf_counter()
+    fc, drone, person = 77e9, target == "drone", target in ("walk", "run")
+    lam = pg.wavelength(fc)
+    speed = float(np.clip(float(speed), 0.0, 3.0 if target == "walk" else 6.0 if person else 20.0))
+    kw = dict(heading={"towards": 180.0, "away": 0.0, "across": 90.0}[way])
+    e1 = np.array([np.cos(np.radians(kw["heading"])), np.sin(np.radians(kw["heading"])), 0.0])
+    # the radar: its largest speed fits the body; the body passes the middle of the picture halfway through
+    top = 72.0 if drone else max((3.6 if person else 2.3) * speed, 3.0)
+    chirp = lam / (4 * top)
+    n, frames = (128, 24) if drone else (64, 24 if street and not person else 40)
+    gap = n * chirp if drone else max(min(0.05, 6.0 / max(frames * speed, 1e-9)), n * chirp)
+    span = frames * gap
+    middle = np.array([5.0, 0.0, 2.5]) if drone else np.array([10.0, 0.0, 0.0])
+    kw["position"] = middle - speed * span / 2 * e1
+    if person:
+        body = movers.pedestrian(speed, 1.75, style=target, **kw)
+    elif target == "cyclist":
+        body = movers.cyclist(speed, 1.75, spokes=20, **kw)
+    elif target == "car":
+        body = movers.car(speed, **kw)
+    else:
+        body = movers.multirotor(rpm=(5300, 5500, 5600, 5800), velocity=speed * e1, **kw)
+    tracer = None
+    if street:                                                        # concrete ground and a wall beside the way
+        sc = pg.Scene(ground_material="concrete")
+        sc.add_building([[0, 6.0], [24, 6.0], [24, 9], [0, 9]], 8.0, material="concrete")
+        tracer = pg.RayTracer(sc, max_depth=1)
+    rad = radarscene.Radar(fc=fc, bandwidth=600e6, n_samples=96, chirp_period=chirp, n_chirps=n, frame_period=None if drone else gap,
+                           position=(0, 0, 0.8), power_dbm=12.0, noise_figure_db=12.0, gain_dbi=28.0 if drone else 16.0)
+    data = rad.record(body, frames=frames, tracer=tracer, spacing=0.12, update=0.1, range_db=30.0)
+    ms = 1e3 * (time.perf_counter() - t0)
+    s = data.spectrogram(oversample=2, **(dict(window=64, hop=32) if drone else {}))
+    P, tr, r = data.range_time()
+    lo, hi = (2.0, 8.0) if drone else (4.0, 20.0 if street else 16.0)
+    near = (r >= lo) & (r <= hi)
+    whole = lambda z: np.round(z).astype(int).tolist()                # noqa: E731
+    noise = rad.noise_power
+    maps, moments = [], []
+    for f in range(0, frames, 2):
+        q = data.range_doppler(f)
+        maps.append(whole(q.db(0.0)[:, near]))
+        moments.append(float(q.time))
+    # the body: from the side, from the radar when it moves across, a drone from above
+    tm = np.array(moments)
+    look, ax = ((0, 0, -1.0), (0, 1)) if drone else ((1.0, 0, 0), (1, 2)) if way == "across" else ((0, 1.0, 0), (0, 2))
+    shapes = [[] for _ in tm]
+    ref = body.frame(tm)[1]
+    for name, x, v, closed in body.lines(tm, look, 20):
+        d = x - rad.position
+        towards = -np.sum(v * d, -1) / np.linalg.norm(d, axis=-1)
+        thin = any(w in name for w in ("spokes", "rim", "blade"))
+        u = np.take_along_axis(towards, np.abs(towards).argmax(1)[:, None], 1)[:, 0] if thin else towards.mean(1)
+        for k in range(len(tm)):
+            shapes[k].append([name, int(closed), np.round(x[k, :, ax[0]] - ref[k, ax[0]], 3).tolist(),
+                              np.round(x[k, :, ax[1]] - (ref[k, 1] if drone else 0), 3).tolist(), round(float(u[k]), 2)])
+    R = np.linalg.norm(body.centre(tm) - rad.position, axis=1)
+    low, high = s.edges(0.001 if drone else 0.01).T                   # leaves 1 % of the echo outside, as in the comparison with recordings
+    fast = max(np.percentile(high, 90), -np.percentile(low, 10))
+    return dict(ms=ms, speed=speed, time=s.time.round(4).tolist(), speeds=s.speed.round(3).tolist(), spectrum=whole(s.db(0.0).T), range=r[near].round(3).tolist(),
+                range_time=tr.round(4).tolist(), ranges=whole(10 * np.log10(np.maximum(P[:, near] / np.median(P), 1.0)).T), map_speed=q.speed.round(3).tolist(),
+                maps=maps, moments=np.round(moments, 4).tolist(), shapes=shapes, distance=R.round(2).tolist(), fast=float(fast), top=float(top),
+                snr=float(s.db(0.0).max()), parts=len(body.parts), version=pg.__version__, view=["above", "radar", "side"][0 if drone else 1 if way == "across" else 2])
+
+
+def tree_link(fc_ghz=28.0, plan="one", kind="oak", wind=5.0):
+    """7.5: a base station 6 m high and a phone behind trees: a map of the loss, the level over the distance, the
+    fading in the wind, and the directions from which the power arrives."""
+    import time
+    from propagon import volumes
+    warnings.simplefilter("ignore")
+    t0 = time.perf_counter()
+    fc, wind = float(fc_ghz) * 1e9, float(np.clip(float(wind), 0, 25))
+    medium = volumes.get_medium(kind)
+    o = medium.optics(fc)
+    tx, phone = np.array([0.0, 0.0, 6.0]), np.array([[44.0, 0.0, 1.5]])
+    rng = np.random.default_rng(6)
+    if plan == "one":
+        spots = [(26.0, 0.7, 9.0, 7.0)]
+    elif plan == "row":
+        spots = [(14.0, 0.8, 8.0, 5.0), (22.0, -0.7, 9.0, 6.0), (31.0, 0.6, 9.0, 6.5)]
+    else:
+        spots = []
+        while len(spots) < 34:
+            x, y = rng.uniform((10, -17), (52, 17))
+            if np.hypot(x - 44, y) > 3.6 and all(np.hypot(x - p[0], y - p[1]) > 3.4 for p in spots):
+                spots.append((x, y, rng.uniform(8, 12), rng.uniform(4.0, 6.0)))
+    sc = pg.Scene()
+    sc.ground_plane = False                                                  # only the trees
+    for x, y, h, w in spots:
+        sc.add_tree((x, y), height=h, width=w, crown_base=1.2 if plan == "forest" else 2.0, medium=medium, wind=wind,
+                    shape="cone" if "conifer" in kind else "ellipsoid", trunk_radius=0 if plan == "forest" else None)
+    crowns = list(sc.volumes.values())
+    free = lambda r: 20 * np.log10(pg.wavelength(fc) / (4 * np.pi * np.linalg.norm(r - tx, axis=-1)))     # noqa: E731
+    dB = lambda v: np.maximum(10 * np.log10(np.maximum(v, 1e-30)), -200.0)     # noqa: E731
+    # the map: power of all paths, beyond free space
+    x, y = np.linspace(0, 60, 31), np.linspace(-16, 16, 17)
+    X, Y = np.meshgrid(x, y)
+    grid = np.stack([X, Y, np.full(X.shape, 1.5)], -1).reshape(-1, 3)
+    p = pg.RayTracer(sc, max_depth=0, volume_walks=400, volume_rays=8).trace(tx, grid, fc)
+    level = (dB(np.sum(np.where(p.valid, p.path_gain(), 0), 1)) - free(grid)).reshape(X.shape)
+    alone = -o.loss_db() * sum(v.depth(tx, grid) for v in crowns).reshape(X.shape)[len(y) // 2]
+    # the phone: directions, and the time in the wind
+    rt = pg.RayTracer(sc, max_depth=0, volume_walks=3000, volume_rays=64)
+    times, amp, first = np.arange(0, 4, 0.05), [], None
+    for q in rt.trace_series(tx, phone, fc, times):
+        amp.append(np.sum(q.a[0, :, 0, 0] * np.exp(-2j * np.pi * np.mod(fc * q.delay[0], 1.0)) * q.valid[0]))
+        first = q if first is None else first
+    on, scattered = first.valid[0], first.valid[0] & (first.kind[0] == 10)
+    P = dB(first.path_gain()[0]) - free(phone)[0]
+    az = np.degrees(np.arctan2(first.doa[0, :, 1], -first.doa[0, :, 0]))
+    total = lambda s: round(float(dB(np.sum(10 ** (P[s] / 10)))), 1)     # noqa: E731
+    wave = 20 * np.log10(np.abs(amp)) - free(phone)[0]
+    turn = np.linspace(0, 2 * np.pi, 25)
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), x=x.tolist(), y=y.tolist(), z=np.round(level, 1).tolist(),
+                crowns=[[(a + w / 2 * np.cos(turn)).round(2).tolist(), (b + w / 2 * np.sin(turn)).round(2).tolist()] for a, b, _, w in spots],
+                tx=tx.tolist(), phone=phone[0].tolist(), depth=round(float(sum(v.depth(tx, phone)[0] for v in crowns)), 1),
+                loss=round(float(o.loss_db()), 2), scattered_share=round(float(100 * o.albedo)), direct=total(on & ~scattered), scattered=total(scattered),
+                all=total(on), along=np.round(level[len(y) // 2], 1).tolist(), alone=np.round(np.maximum(alone, -200), 1).tolist(),
+                t=times.round(2).tolist(), wave=np.round(wave, 2).tolist(), spread=round(float(np.std(wave)), 1),
+                az=np.round(az[scattered], 1).tolist(), power=np.round(P[scattered], 1).tolist(),
+                direct_az=np.round(az[on & ~scattered], 1).tolist(), direct_power=np.round(P[on & ~scattered], 1).tolist())
+
+
+def rain_link(rate, fc_ghz=38.0, km=1.85, margin_db=15.0, temperature_c=15.0):
+    """7.5: what a recorded rain event (mm/h, one value per minute) does to a radio link of ``km`` at ``fc_ghz``."""
+    import time
+    from propagon import volumes
+    t0 = time.perf_counter()
+    fc, km = float(np.clip(float(fc_ghz), 5, 200)) * 1e9, float(np.clip(float(km), 0.05, 30))
+    rate = np.asarray(rate, float)
+    steps = np.unique(np.r_[0.0, np.geomspace(0.2, max(rate.max(), 1.0), 12)])
+    db = np.array([[0.0, 0.0]] + [[1e3 * volumes.rain(float(r), temperature_c).optics(fc).loss_db(p) for p in "VH"] for r in steps[1:]])
+    loss = np.stack([np.interp(rate, steps, db[:, i]) for i in range(2)], 1) * km
+    itu = np.array([[float(pg.environment.rain_loss(fc, r, 1000.0, 0.0, p)) for p in "VH"] for r in steps])
+    levels = np.linspace(0, float(np.ceil(loss.max())), 41)
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), v=np.round(loss[:, 0], 2).tolist(), h=np.round(loss[:, 1], 2).tolist(),
+                largest=[round(float(q), 1) for q in loss.max(0)], out=[int(np.sum(loss[:, i] > margin_db)) for i in range(2)],
+                rate_max=round(float(rate.max()), 1), mm=round(float(rate.sum() / 60), 1),
+                levels=levels.round(2).tolist(), minutes=[[int(np.sum(loss[:, i] > q)) for q in levels] for i in range(2)],
+                steps=steps.round(2).tolist(), db=np.round(db, 2).tolist(), itu=np.round(itu, 2).tolist())
+
+
+def band_room(band="57-66", walls="itu-glass", place="room", antennas=16):
+    """7.6: an access point and a phone in a room or behind the corner of a corridor, traced once for a whole band:
+    impulse response, level of the strongest paths over the band, beam of the antennas, frequency response."""
+    import dataclasses
+    import time
+    warnings.simplefilter("ignore")
+    t0 = time.perf_counter()
+    lo, hi = (float(x) * 1e9 for x in band.split("-"))
+    fc, B, n = 0.5 * (lo + hi), hi - lo, int(antennas)
+    sc = pg.Scene(ground_material="itu-concrete")
+    if place == "room":
+        outline, ceiling = [(0, 0), (8, 0), (8, 5), (0, 5), (0, 0)], [(0, 0, 8, 5)]
+        ap, phone, depth = np.array([0.6, 0.7, 2.6]), np.array([6.2, 3.6, 1.2]), 2
+    else:                                                                      # a corridor, 2 m wide, around a solid block
+        outline, ceiling = [(0, 2), (0, 0), (12, 0), (12, 10), (10, 10)], [(0, 0, 12, 2), (10, 2, 12, 10)]
+        ap, phone, depth = np.array([2.5, 1.2, 2.6]), np.array([11.2, 3.5, 1.2]), 3
+        sc.add_building([(0, 2), (10, 2), (10, 10), (0, 10)], 3.0, material=walls)
+    sheet = lambda *p, m: sc.add_mesh(np.array(p, float), np.array([[0, 1, 2], [0, 2, 3]]), material=m)     # noqa: E731
+    for a, b in zip(outline[:-1], outline[1:]):
+        sheet((*a, 0), (*b, 0), (*b, 3), (*a, 3), m=walls)
+    for x0, y0, x1, y1 in ceiling:
+        sheet((x0, y0, 3), (x0, y1, 3), (x1, y1, 3), (x1, y0, 3), m="itu-plasterboard")
+    p = pg.RayTracer(sc, max_depth=depth, wall_model="slab", n_rays=4000).trace_band(ap, phone[None], (lo, hi), tol=0.02)
+    on = np.nonzero(p.valid[0])[0]
+    # the strongest paths, against open space of the same length, vertical polarization
+    f = np.linspace(lo, hi, 181)
+    level = lambda x: np.abs(p.a_at(x)[:, 0, on, 0, 0]) * 4 * np.pi * x[:, None] * p.delay[0, on]     # noqa: E731
+    curve, order = 20 * np.log10(np.maximum(level(f), 1e-9)), on[np.argsort(-p.path_gain()[0, on])][:4]
+
+    def name(j):
+        z = p.points[0, j, :, 2][np.isfinite(p.points[0, j, :, 2])]
+        what = ["floor" if v < 1e-3 else "ceiling" if v > 2.999 else "wall" for v in z]
+        if p.kind[0, j] != 1:
+            what = {0: "direct", 2: "around the corner"}.get(int(p.kind[0, j]), "corner and wall")
+        else:
+            what = " and ".join({1: w, 2: f"two {w}s", 3: f"three {w}s"}[what.count(w)] for w in dict.fromkeys(what))
+        return f"{what.capitalize()}, {p.delay[0, j] * pg.SPEED_OF_LIGHT:.1f} m"
+    # phase shifters that point the antennas along the strongest path in the middle of the band
+    array = pg.AntennaArray(rows=1, cols=n, polarization="V", fc=fc)
+    first = dataclasses.replace(p, valid=p.valid & (np.arange(p.valid.shape[1]) == order[0]))
+    w = np.conj(first.response(np.array([fc]), array)[0, 0, 0])
+    w = w / np.abs(w) / np.sqrt(n)
+    # the whole channel over the band, and with one amplitude per path
+    F = int(np.ceil(B * max(60e-9, 1.6 * float(np.ptp(p.delay[0, on])))))
+    g = lo + (np.arange(F) + 0.5) * B / F
+    H = p.response(g, array)[0, :, 0] @ w
+    one, many = (p.to_channel(array, taps=k)[0] for k in (1, None))
+    G, M = (c.frequency_response(1.0, carriers=g - fc, excess_delay=False)[0][:, 0] @ w for c in (one, many))
+    miss = lambda x: 100 * float(np.sqrt(np.mean(np.abs(x - H) ** 2) / np.mean(np.abs(H) ** 2)))     # noqa: E731
+    start = float(p.delay[0, on].min()) - 3e-9
+    window = np.hanning(F + 2)[1:-1]
+    t = np.arange(4 * F) / (4 * B)
+
+    echoes = lambda x: np.abs(np.fft.ifft(x * np.exp(2j * np.pi * g * start) * window, 4 * F))     # noqa: E731
+    a, b = echoes(H), echoes(G)
+    keep = t < min(60e-9, float(p.delay[0, on].max()) - start + 6e-9)
+    step = max(1, int(keep.sum() // 700))                                      # strongest value of every few samples
+    pool = lambda x: np.maximum.reduceat(x[keep], np.arange(0, keep.sum(), step))     # noqa: E731
+    top = max(a.max(), b.max())
+    dB = lambda x: np.round(20 * np.log10(np.maximum(x / top, 1e-4)), 1).tolist()     # noqa: E731
+    # the beam over the band
+    turn, ff = np.linspace(-60, 60, 241), np.linspace(lo, hi, 41)
+    look = p.dod[0, order[0]]
+    y = (np.arange(n) - (n - 1) / 2) * 0.5 * pg.wavelength(fc)
+    phase = 2 * np.pi / pg.SPEED_OF_LIGHT * y
+    beam = np.abs(np.exp(1j * phase * (ff[:, None, None] * np.sin(np.radians(turn))[:, None] - fc * look[1])).sum(-1)) / np.sqrt(n)
+    ahead = 20 * np.log10(np.abs(np.exp(1j * phase * ((ff - fc)[:, None] * look[1])).sum(-1)) / np.sqrt(n))
+    near = np.linspace(hi - min(0.12 * B, 0.6e9), hi, 241)                    # a close look at the upper end of the band
+    fine = p.response(near, array)[0, :, 0] @ w
+    coarse = one.frequency_response(1.0, carriers=near - fc, excess_delay=False)[0][:, 0] @ w
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), paths=len(on), used=len(p.nodes), copies=int(many.path_info["taps"]),
+                miss_one=round(miss(G)), miss_many=round(miss(M), 1), slope=round(float(10 * np.log10(p.power([lo])[0, 0] / p.power([hi])[0, 0])), 1),
+                f=(f / 1e9).round(3).tolist(), strongest=[name(j) for j in order], curves=[curve[:, list(on).index(j)].round(1).tolist() for j in order],
+                t=(1e9 * (t[keep][::step] + start)).round(3).tolist(), band=dB(pool(a)), one=dB(pool(b)),
+                turn=turn.tolist(), ff=(ff / 1e9).round(3).tolist(), beam=np.round(20 * np.log10(np.maximum(beam, 1e-2)), 1).T.tolist(),
+                look=round(float(np.degrees(np.arcsin(look[1]))), 1), edge=round(float(min(ahead[0], ahead[-1]) - ahead[len(ff) // 2]), 1),
+                g=(near / 1e9).round(4).tolist(), H=np.round(20 * np.log10(np.abs(fine) + 1e-12), 1).tolist(),
+                G=np.round(20 * np.log10(np.abs(coarse) + 1e-12), 1).tolist())
+
+
+def person_in_link(fc_ghz=28, who="adult", distance=2.0):
+    """7.7: somebody crosses a link of 8 m, ``distance`` m in front of the receiver: level over time, the shadow on a wall at the
+    receiver and the places where the waves pass, both at the darkest moment."""
+    import time
+    from propagon import bodies, movers
+    from propagon.environment import screen_loss
+    warnings.simplefilter("ignore")
+    t0 = time.perf_counter()
+    fc, d, z = float(fc_ghz) * 1e9, 8.0, 1.2
+    k, x = 2 * np.pi * fc / pg.SPEED_OF_LIGHT, d - float(distance)
+    tx, rx, bike = np.array([0, 0, z]), np.array([d, 0, z]), who == "cyclist"
+    v, height = (4.0, 1.8) if bike else (1.2, {"child": 1.2}.get(who, 1.8))
+    half = (1.25 if bike else 0.66) / v                                         # s, before and after the middle
+    sc = pg.Scene()
+    sc.ground_plane = False
+    kind = movers.cyclist if bike else movers.pedestrian
+    for i, (dx, phase) in enumerate(((0, {}),) if who != "two" else ((0, {}), (-0.7, dict(phase=0.3)))):
+        sc.add_body(kind(speed=v, height=height, position=(x + dx, -v * half, 0), heading=90, **phase), name=f"body {i}", roughness_m=0.003)
+    rt = pg.RayTracer(sc, max_depth=0)
+    t = np.linspace(0, 2 * half, 41 if who == "two" else 55)
+    series = rt.trace_series(tx, rx[None], fc, t)
+    free = pg.SPEED_OF_LIGHT / (4 * np.pi * fc * d)
+    h = np.array([np.sum(np.where(p.valid[0], p.a[0, :, 0, 0] * np.exp(-1j * k * (pg.SPEED_OF_LIGHT * p.delay[0] - d)), 0)) for p in series]) / free
+    level = 20 * np.log10(np.maximum(np.abs(h), 1e-6))
+    screen = None if bike or who == "two" else -np.array([screen_loss(tx, rx, (x, v * (q - half), 0.85 * height / 1.8), 0.3, 1.7 * height / 1.8, fc)[0] for q in t])
+    # the darkest moment: field on a wall at the receiver, and the waves of the link itself
+    i = int(np.argmin(level))
+    y, up = np.linspace(-1.6, 1.6, 53), np.linspace(0.05, 2.25, 37)
+    Y, Z = np.meshgrid(y, up)
+    wall, outlines, parts_seen = np.c_[np.full(Y.size, d), Y.ravel(), Z.ravel()], [], []
+    U = np.ones(len(wall), complex)
+    for body in sc.bodies.values():
+        U = U * bodies.factor(body.mover, tx, wall, fc, time=t[i])
+        parts = body.parts(t[i])
+        o = bodies.outline(parts, tx, k, 0.03)
+        on_wall = tx + (o.x - tx) * (d / (o.x - tx)[:, :1])
+        outlines += [[on_wall[np.r_[o.a[q], o.b[q[-1]]], j].round(3).tolist() for j in (1, 2)] for q in o.loops if len(q) > 5]
+        for shape, R, c in parts:
+            line = bodies.shadow_lines([shape], ((tx - c) @ R)[None], 40)[0][0] @ R.T + c
+            parts_seen.append([line[:, j].round(3).tolist() for j in (1, 2)])
+    p = series[i]
+    on = np.nonzero(p.valid[0] & (p.kind[0] == 9))[0]
+    size = 20 * np.log10(np.abs(p.a[0, on, 0, 0]) / free + 1e-9)
+    on, size = on[np.argsort(-size)][:9], np.sort(-size)[:9] * -1
+    points, detour = p.points[0, on, 0], 100 * (pg.SPEED_OF_LIGHT * p.delay[0, on] - d)
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), t=(t - half).round(4).tolist(), level=level.round(2).tolist(),
+                screen=None if screen is None else screen.round(2).tolist(), deepest=round(float(level.min()), 1), highest=round(float(level.max()), 1),
+                below=round(1e3 * float(np.mean(level < -3) * 2 * half)), at=round(float(t[i] - half), 2),
+                y=y.round(3).tolist(), z=up.round(3).tolist(), wall=np.round(20 * np.log10(np.maximum(np.abs(U), 1e-5)), 1).reshape(Y.shape).tolist(),
+                outlines=outlines, parts=parts_seen, points=[[round(float(v), 3) for v in (q[1], q[2], s, e)] for q, s, e in zip(points, size, detour)])
+
+
+def worn_antenna(place="belly", fc_ghz=2.45):
+    """7.7: an antenna on a person: the level of its wave all over the skin, and at three other places while the person walks."""
+    import time
+    from propagon import fullwave as fw
+    warnings.simplefilter("ignore")
+    t0 = time.perf_counter()
+    fc = float(fc_ghz) * 1e9
+
+    def person(speed):
+        sc = pg.Scene()
+        sc.ground_plane = False
+        anna = sc.add_person("anna", position=(0, 0), speed=speed, height=1.75)
+        worn = anna.hold("browse") if place == "phone" else anna.wear(place, axis="out")
+        return anna, worn, pg.RayTracer(sc, max_depth=0)
+
+    def surface(body, h):
+        b = fw.fuse(body.mover, h)
+        n, T = np.zeros(b.vertices.shape), b.vertices[b.faces]
+        for q in range(3):
+            np.add.at(n, b.faces[:, q], np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]))
+        return b.vertices, b.faces, n / np.linalg.norm(n, axis=1)[:, None]
+    # small dipoles that stand up on the skin, 1.76 dBi each
+    anna, worn, rt = person(0.0)
+    V, F, n = surface(anna, 0.11)
+    p = rt.trace(worn, V + 0.01 * n, fc)
+
+    def seen(d, axis):                                                       # a dipole along ``axis``, seen by both polarizations of waves along d
+        th, ph = np.arccos(np.clip(d[..., 2], -1, 1)), np.arctan2(d[..., 1], d[..., 0])
+        e = np.stack([np.cos(th) * np.cos(ph), np.cos(th) * np.sin(ph), -np.sin(th), -np.sin(ph), np.cos(ph), 0 * ph], -1).reshape(d.shape[:-1] + (2, 3))
+        return np.einsum("mnij,mnj->mni", e, np.broadcast_to(axis, d.shape))
+    a = np.where(p.valid[..., None, None], p.a, 0) * np.exp(-2j * np.pi * fc * np.where(p.valid, p.delay, 0))[..., None, None]
+    h = np.einsum("mni,mnij,mnj->m", seen(np.nan_to_num(p.doa), n[:, None]), a, seen(np.nan_to_num(p.dod), worn.orientation[:, 2]))
+    level = 20 * np.log10(np.maximum(1.5 * np.abs(h), 1e-9))
+    # a finer body to draw, with the levels of the nearest points on the same side
+    W, G, m = surface(anna, 0.045)
+    d = np.linalg.norm(W[:, None] - V, axis=2) + 0.15 * (1 - m @ n.T)
+    near = np.argsort(d, 1)[:, :5]
+    w = 1 / (np.take_along_axis(d, near, 1) + 0.01) ** 2
+    fine = np.sum(w * level[near], 1) / w.sum(1)
+    # to three other places during two steps
+    others = [q for q in ("belly", "left wrist", "right ear", "left ankle") if q != place][:3]
+    anna, walking, rt = person(1.3)
+    t, dipole = np.linspace(0, 1.1, 14), pg.AntennaArray(element="dipole")
+    series = [p.to_channel(dipole, dipole) for p in rt.trace_series(walking, [anna.wear(q, axis="out") for q in others], fc, t)]
+    series = 20 * np.log10(np.maximum(np.abs([[c.coeff.sum() for c in p] for p in series]).T, 1e-9))
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), vertices=W.round(3).ravel().tolist(), faces=G.ravel().tolist(),
+                level=fine.round(1).tolist(), at=np.round(worn.position, 3).tolist(), out=np.round(m[np.argmin(np.linalg.norm(W - worn.position, axis=1))], 3).tolist(), points=len(V),
+                half=round(float(np.median(level)), 1),
+                t=t.round(3).tolist(), others=others, series=series.round(1).tolist())
+
+
+def planet_hills(world, dz, step=5.0, base=0.0, iron=8.0, fc_ghz=2.4, mast=5.0, length=3000.0):
+    """8.0: the wave of a mast over real hills of the Moon or Mars: a picture of the slice, and the level 1.5 m above the ground
+    against the usual formula of ITU-R P.526."""
+    import time
+    from propagon import fullwave as fw, planets as pp
+    from propagon.itu.path_profile import PathProfile, delta_bullington
+    warnings.simplefilter("ignore")
+    t0, fc, hr = time.perf_counter(), float(fc_ghz) * 1e9, 1.5
+    w, z = pp.MARS if world == "mars" else pp.MOON, np.cumsum(np.asarray(dz, float)) / 10
+    x = step * np.arange(len(z))
+    soil = pp.martian_soil() if world == "mars" else pp.lunar_soil(iron)
+    ant = fw.TerrainWave(x, z, fc, float(mast), ground=soil, radius=w.effective_radius, detail=0.15, length=length + 5)
+    # 1.5 m above the ground, power averaged over 24 m
+    r = step * np.round(np.arange(30.0, length, 30.0) / step)
+    near = (r[:, None] + (np.arange(8) / 8 - 0.4375) * 24).ravel()
+    up = hr + ant.surface(near)
+    level = 10 * np.log10(np.mean(np.abs(ant._radiate(near, up)[0]).reshape(len(r), -1) ** 2, 1) + 1e-30)
+    seen = ant.visible(r, hr + ant.surface(r))
+    # ITU-R P.526 with the profile of the same ground
+    formula = []
+    for d in r:
+        n = max(int(d / step), 8)
+        formula.append(-delta_bullington(PathProfile(x[:n + 1] / 1000, z[:n + 1] - z[:n + 1].min()), float(mast), hr, fc / 1e9, w.effective_radius / 1000)["total"])
+    # the slice
+    on = x <= length
+    low, high = float(z[on].min()), max(float(z[on].max()), float(z[0]) + mast)
+    top = high + max(20.0, 0.12 * (high - low))
+    gx = np.linspace(length / 144, length * (1 - 1 / 144), 72)
+    gz = np.linspace(low, top, 40)
+    F = 20 * np.log10(np.abs(ant.picture(gx, gz)) + 1e-9)
+    free = 20 * np.log10(pg.SPEED_OF_LIGHT / (4 * np.pi * fc * r))
+    good = lambda L: round(100 * float(np.mean(30 + free + L > -110)))         # 1 W, antennas without gain
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), r=r.tolist(), level=level.round(1).tolist(), formula=np.round(formula, 1).tolist(),
+                seen=round(100 * float(np.mean(seen))), good=good(level), good_formula=good(np.array(formula)), panels=len(ant._s) if hasattr(ant, "_s") else 0,
+                x=x[on].tolist(), z=z[on].round(1).tolist(), gx=gx.round(1).tolist(), gz=gz.round(1).tolist(),
+                field=[[None if v != v else round(float(v), 1) for v in row] for row in F], horizon=round(float(w.horizon(mast)) / 1000, 1))
+
+
+def relay_view(place, orbit="LCRNS", fc_ghz=2.2, height=5.0):
+    """8.0: two days of a relay satellite over a lander near the lunar south pole: where it stands over the hills around the
+    lander, and the level of its wave with the reflections off the ground nearby."""
+    import time
+    from propagon import fullwave as fw, planets as pp
+    from propagon.orbit import ecef_to_enu, lunar_relays
+    warnings.simplefilter("ignore")
+    t0, fc = time.perf_counter(), float(fc_ghz) * 1e9
+    t = np.arange(0, 48 * 60 + 1.0, 2.0)                                        # minutes
+    sat = lunar_relays([orbit])
+    s = ecef_to_enu(sat.ecef(60 * t), place["lat"], place["lon"], place["base"] + height, pp.MOON.radius)[0]
+    far = np.linalg.norm(s, axis=1)
+    up, az = np.degrees(np.arcsin(s[:, 2] / far)), np.degrees(np.arctan2(s[:, 0], s[:, 1])) % 360
+    top = np.asarray(place["top"], float) / 10
+    hill = np.interp(az, 360 / len(top) * np.arange(len(top) + 1), np.r_[top, top[0]])
+    seen = up > hill
+    # ground around the lander: one slice in every tenth direction
+    level, lines = np.full(len(t), np.nan), place["dz"]
+    turn = 360 / len(lines)
+    which = np.round(az / turn).astype(int) % len(lines)
+    soil = pp.lunar_soil(8)
+    for i in np.unique(which[seen]):
+        z = np.cumsum(np.asarray(lines[i], float)) / 10
+        on = seen & (which == i)
+        reach = np.clip(12 * height / np.tan(np.radians(max(up[on].min(), 0.5))), 100, 799)       # low waves meet the ground further away
+        wave = fw.TerrainWave(place["step"] * np.arange(len(z)), z, fc, float(height), ground=soil, radius=pp.MOON.radius, detail=0.15, length=reach)
+        level[on] = 20 * np.log10(np.abs(wave.sky(up[on])) + 1e-6)
+    edges = np.flatnonzero(np.diff(np.r_[0, seen.astype(int), 0]))
+    gaps = np.diff(np.r_[0, edges, len(t)])[::2] / 30 if len(edges) else np.array([48.0])
+    speed = np.gradient(far, 60 * t)
+    keep = lambda v, d: [None if q != q else round(float(q), d) for q in v]
+    a, b = np.nanpercentile(level, [5, 95]) if seen.any() else (0.0, 0.0)
+    return dict(version=pg.__version__, ms=round(1e3 * (time.perf_counter() - t0)), hours=keep(t / 60, 3), up=keep(up, 2), az=keep(az, 1), seen=seen.astype(int).tolist(),
+                level=keep(level, 1), distance=keep(far / 1e6, 3), top=top.tolist(), share=round(100 * float(seen.mean()), 1), gap=round(float(gaps.max()), 1),
+                period=round(float(sat.orbit_period()[0]) / 3600, 1), highest=round(float(up.max())), low=round(float(a), 1), high=round(float(b), 1),
+                delay=[round(float(v) / 299792.458, 1) for v in ((far[seen].min(), far[seen].max()) if seen.any() else (0, 0))],
+                doppler=round(float(np.abs(speed[seen]).max()) * fc / 299792458.0 / 1e3, 1) if seen.any() else 0.0)
 
 
 def images_and_maps(view="map", absorber=True, rays=200_000, azimuth=-125.0, elevation=40.0, width=480):
@@ -3255,3 +3928,45 @@ def cross_tool(link=0, snr=-4.5, decoder="okfl", per_user=12):
     return dict(blocks=blocks.tolist(), ok=ok.astype(int).tolist(), los=case["los"].astype(int).tolist(), per_user=per,
                 sha=hashlib.sha256(np.packbits(bits[:ct.SAVED].astype(np.uint8))).hexdigest(),
                 seconds=[round(b - a, 1) for a, b in zip(t, t[1:])], version=pg.__version__)
+
+
+def test_chamber(model="UMi", mhz=3600.0, probes=16):
+    """7.0: a phone in a ring of probe antennas (TS 38.151)."""
+    from propagon.hil import Chamber
+    from propagon.hil.chamber import _data
+    c = Chamber(model, float(mhz) * 1e6, probes=int(probes), rng=1)
+    along = np.arange(0.0, 360.1, 3.0)                      # degrees between the two places on the circle
+    ring, street = (np.abs(c.spatial_correlation((270.0 - along) % 360, chamber=k)) for k in (True, False))
+    limits = sorted([(270.0 - a) % 360, low, high] for a, _, low, high in
+                    _data()["reference"]["spatial_correlation"][model][f"{float(mhz):g}"])
+    power = (np.abs(c._probe_gains()) ** 2).sum((0, 2, 3, 4))
+    checks = c.check()
+    return dict(version=pg.__version__, along=_f(along, 0), ring=_f(ring, 3), street=_f(street, 3),
+                limits=[_f(v, 3) for v in np.array(limits).T], angles=_f(c.probes, 1), power=_f(power / power.sum(), 4),
+                travel=float(c.travel), passed=all(k.passed for k in checks),
+                worst=round(next(k.worst for k in checks if "spatial" in k.name), 2), street_error=round(float(np.abs(ring - street).max()), 2))
+
+
+def signal_quality(model="NR-FR1-TM3.1", snr_db=30.0, backoff_db=12.0, offset_hz=300.0):
+    """7.0: a test model of TS 38.141-1 through an amplifier and noise, and what a signal analyser makes of it."""
+    import time
+    from propagon.hil import measure, test_model
+    from propagon.link.impairments import PowerAmplifier, spectrum
+    rng = np.random.default_rng()
+    w = test_model(model, 5, 15, duplex="FDD")
+    clean = w.waveform()[0]
+    x = clean if float(backoff_db) > 90 else PowerAmplifier("rapp", backoff_db=float(backoff_db))(clean)
+    n, used = x.size, np.abs(w.grid[0]) ** 2
+    noise = np.sqrt(used[used > 0].mean() / 10 ** (float(snr_db) / 10) / 2) * (rng.normal(size=(n, 2)) @ [1, 1j])
+    y = np.roll(x, int(rng.integers(n))) * np.exp(2j * np.pi * float(offset_hz) * np.arange(n) / w.sample_rate) + noise
+    t = time.perf_counter()
+    q = measure(y, w, loop=True)
+    ms = round(1e3 * (time.perf_counter() - t))
+    scheme = max(q.evm, key=lambda s: len(q.constellation[s]))
+    points = rng.permutation(q.constellation[scheme])[:1500]
+    f, psd = spectrum(y, w.sample_rate, nfft=256)
+    ref = spectrum(clean, w.sample_rate, nfft=256)[1]
+    psd, ref = (10 * np.log10(np.maximum(v / ref.max(), 1e-9)) for v in (psd, ref))
+    return dict(version=pg.__version__, scheme=scheme, evm=round(q.evm[scheme], 2), limit=q.limits[scheme],
+                passed=bool(q.passed), offset=round(q.frequency_error, 1), ms=ms, re=_f(points.real, 3),
+                im=_f(points.imag, 3), f=_f(f / 1e6, 3), psd=_f(psd, 1), clean=_f(ref, 1))

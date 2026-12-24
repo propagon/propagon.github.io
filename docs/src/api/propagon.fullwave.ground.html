@@ -1,0 +1,77 @@
+<p class="crumb-mod"><code>from propagon.fullwave import ground</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/ground.py">propagon/fullwave/ground.py</a></p>
+<p>Antennas close to layered ground.</p>
+<p>An antenna that lies on the ground, or stands less than a few wavelengths above it, does not send a ray that reflects. Part of its wave runs along the surface, part travels inside the ground, meets buried layers and comes back. This module computes the whole field of such an antenna above flat layers, exactly:</p>
+<pre><code class="language-python">soil = fw.LayeredGround([(3.0 - 0.01j, 5.0), (6.0 - 0.05j, None)])        # 5 m of dust on rock
+E, H = soil.field(8e6, source=(0, 0, 0.05), moment=(1, 0, 0), points=rx)   # a short wire on the ground
+soil.gain(435e6, tx, rx)                                                   # between two small upright antennas</code></pre>
+<p>The field above the ground is the free-space field plus an integral over plane waves, each reflected by the whole stack (Sommerfeld's integrals). The integrals run just above the real axis past all surface and guided waves, then in steps of half an oscillation that are extrapolated (Sidi's W algorithm). Checks: a perfect mirror to 8 digits, exchange of transmitter and receiver to 14 digits, the Apollo 17 measurements of 1972 between 1 and 16 MHz (<code>tools/check_planets.py</code>).</p>
+<p>Ground with layers can also be a material of a scene, see <a href="#LayeredGround.material"><code>LayeredGround.material</code></a>. Time convention <code>exp(+j w t)</code>, so losses are a negative imaginary part. Heights <code>z &gt; 0</code> are above the ground.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#LayeredGround"><code>LayeredGround</code></a></td><td>class · Flat ground made of layers.</td></tr>
+<tr><td><a href="#GroundSurface"><code>GroundSurface</code></a></td><td>class · What layered ground does to rays (used by the ray tracer).</td></tr>
+<tr><td><a href="#bessel_j012"><code>bessel_j012</code></a></td><td>Bessel functions J0, J1, J2 of complex numbers with a positive real part.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="LayeredGround" class="api-h"><span class="k">class</span>LayeredGround</h2>
+<div class="api-sig"><b>LayeredGround</b>(layers: list, name: str = 'layered ground', ramp: object = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/ground.py#L204">source</a></p>
+<p>Flat ground made of layers.</p>
+<p><code>layers</code>: <code>(material, thickness in m)</code> from the top down; the thickness of the last one is <code>None</code> (it has no end). A material is a complex relative permittivity (<code>3 - 0.01j</code>), a name or <a href="{{docs}}api/propagon.materials/#Material"><code>Material</code></a>, or a function of the frequency in Hz. <code>ramp</code>: half the depth in m over which the ground changes from each layer to the next (default: sharp borders).</p>
+<div class="api-meth">
+<h3 class="api-m" id="LayeredGround.from_profile"><span class="k">classmethod</span>from_profile</h3>
+<div class="api-sig"><b>from_profile</b>(eps, depth: float, layers: int = 24, name: str = 'graded ground', below=())</div>
+<p>Ground that changes smoothly: <code>eps(z)</code> (complex, <code>z</code> in m below the surface, arrays allowed) down to <code>depth</code>, constant below. The layers get thicker with depth and change gradually from one to the next, which is right for long and short waves. <code>below</code>: <code>(depth in m, material)</code> of solid ground further down.</p>
+<h3 class="api-m" id="LayeredGround.thickness"><span class="k">property</span>thickness</h3>
+
+<h3 class="api-m" id="LayeredGround.permittivity">permittivity</h3>
+<div class="api-sig"><b>permittivity</b>(fc: float)</div>
+<p>Complex relative permittivity of every layer at <code>fc</code> (Hz).</p>
+<h3 class="api-m" id="LayeredGround.reflection">reflection</h3>
+<div class="api-sig"><b>reflection</b>(fc: float, grazing_deg)</div>
+<p>Reflection coefficients <code>(R_TE, R_TM)</code> for plane waves that meet the ground at these angles above it (degrees); signs as in ITU-R P.2040.</p>
+<h3 class="api-m" id="LayeredGround.impedance">impedance</h3>
+<div class="api-sig"><b>impedance</b>(fc: float, grazing_deg=0.0)</div>
+<p>Surface impedance over 377 ohm for upright polarization, and surface admittance times 377 ohm for level polarization, for waves at this angle.</p>
+<h3 class="api-m" id="LayeredGround.field">field</h3>
+<div class="api-sig"><b>field</b>(fc: float, source, moment, points, free: bool = True)</div>
+<p>Electric (V/m) and magnetic (A/m) field <code>(n, 3)</code> at <code>points</code> of a short wire with current times length <code>moment</code> (A m, 3 numbers) at <code>source</code>. <code>source (m, 3)</code> and <code>moment (m, 3)</code> add up several of them. <code>free=False</code> leaves out the direct wave.</p>
+<h3 class="api-m" id="LayeredGround.wire_field">wire_field</h3>
+<div class="api-sig"><b>wire_field</b>(
+    fc: float,
+    length: float,
+    height: float,
+    points,
+    azimuth_deg: float = 0.0,
+    nodes: int = 7
+)</div>
+<p>Fields at <code>points</code> of a level wire over the origin with the current of a half-wave antenna (1 A in the middle, zero at both ends).</p>
+<h3 class="api-m" id="LayeredGround.gain">gain</h3>
+<div class="api-sig"><b>gain</b>(fc: float, tx, rx, tx_axis=(0, 0, 1), rx_axis=(0, 0, 1))</div>
+<p>Complex gain between two short antennas along <code>tx_axis</code> and <code>rx_axis</code>: <code>20 log10|gain|</code> is the path gain between antennas without gain (isotropic) that have the same polarization, as in the ray tracer.</p>
+<h3 class="api-m" id="LayeredGround.material">material</h3>
+<div class="api-sig"><b>material</b>(name: str | None = None, register: bool = True)</div>
+<p>This ground as a material of a scene: every reflected ray uses the coefficients of the whole stack for its angle.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="GroundSurface" class="api-h"><span class="k">class</span>GroundSurface</h2>
+<div class="api-sig"><b>GroundSurface</b>(ground: LayeredGround)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/ground.py#L362">source</a></p>
+<p>What layered ground does to rays (used by the ray tracer).</p>
+<div class="api-meth">
+<h3 class="api-m" id="GroundSurface.frame">frame</h3>
+<div class="api-sig"><b>frame</b>(normal)</div>
+
+<h3 class="api-m" id="GroundSurface.apply">apply</h3>
+<div class="api-sig"><b>apply</b>(M, ki, normal, fc, side='reflected', order=(0, 0), along=None)</div>
+<p>Field vectors <code>M (S, 3, C)</code> of waves along <code>ki (S, 3)</code> after the ground.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="bessel_j012" class="api-h"><span class="k">def</span>bessel_j012</h2>
+<div class="api-sig"><b>bessel_j012</b>(x)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/ground.py#L37">source</a></p>
+<p>Bessel functions <code>J0, J1, J2</code> of complex numbers with a positive real part.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (b2ca985) by <code>tools/build_api.py</code>.</p>

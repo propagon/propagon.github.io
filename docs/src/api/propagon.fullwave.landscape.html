@@ -1,0 +1,62 @@
+<p class="crumb-mod"><code>from propagon.fullwave import landscape</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/landscape.py">propagon/fullwave/landscape.py</a></p>
+<p>Real ground in the ray tracer: hills, craters and dunes (8.0).</p>
+<p>:</p>
+<pre><code class="language-python">site = pp.fetch_heights("moon", -89.45, -137.3, 8000, spacing=5)      # or propagon.fetch_dem(...) on Earth
+scene = pg.Scene()
+site.add_to(scene, mesh=False)
+scene.add_building(...)                                               # a habitat, a lander, a mast ...
+paths = pg.RayTracer(scene, terrain_waves=True).trace(tx, rx, 2.4e9)</code></pre>
+<p>Rays see a height map as thousands of flat triangles: each one reflects, each crest has several edges, and the sum depends on where the corners happen to lie. With <code>terrain_waves</code> the ray tracer solves the wave equation on the slice of ground below each path instead (<code>TerrainWave</code>), and keeps rays for buildings, vehicles, trees and people. Every receiver then gets</p>
+<ul><li>the straight path if it sees the antenna. As long as the wave off the ground takes less than one wavelength longer, both are one path (kind <code>"LOS"</code>) with their common field, since nothing can tell them apart;</li><li>otherwise a second path (kind <code>"terrain"</code>) with everything that the ground adds. It points to the place where the shortest way touches the ground;</li><li>behind a hill only the path of kind <code>"terrain"</code>. Its delay and directions are those of a string stretched over the crests.</li></ul>
+<p>A transmitter far above or beyond the map, such as a relay satellite, works too: then every receiver gets its own slice of ground, from the receiver to the hills on its horizon.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Hills"><code>Hills</code></a></td><td>class · What a ray tracer keeps between traces: the things that are not ground, and the slices solved last.</td></tr>
+<tr><td><a href="#terrain_slice"><code>terrain_slice</code></a></td><td>Distances and heights of the ground along a line of a Terrain, from before m behind start (x, y) to length m ahead. azimuth: angle in radians from the x axis (east) towards the y axis.</td></tr>
+<tr><td><a href="#over_terrain"><code>over_terrain</code></a></td><td>The path records of a RayTracer with the waves over its terrain.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Hills" class="api-h"><span class="k">class</span>Hills</h2>
+<div class="api-sig"><b>Hills</b>(triangles, most: int = 400000)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/landscape.py#L44">source</a></p>
+<p>What a ray tracer keeps between traces: the things that are not ground, and the slices solved last.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Hills.blocked">blocked</h3>
+<div class="api-sig"><b>blocked</b>(a, b)</div>
+<p>Whether buildings and objects stand between <code>a</code> and <code>b</code>.</p>
+<h3 class="api-m" id="Hills.wave">wave</h3>
+<div class="api-sig"><b>wave</b>(key, reach, solve)</div>
+<p>The slice <code>key</code>, solved up to <code>reach</code> m or further.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="terrain_slice" class="api-h"><span class="k">def</span>terrain_slice</h2>
+<div class="api-sig"><b>terrain_slice</b>(
+    terrain,
+    start,
+    azimuth: float,
+    length: float,
+    before: float = 0.0,
+    step: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/landscape.py#L71">source</a></p>
+<p>Distances and heights of the ground along a line of a <a href="{{docs}}api/propagon.terrain/#Terrain"><code>Terrain</code></a>, from <code>before</code> m behind <code>start (x, y)</code> to <code>length</code> m ahead. <code>azimuth</code>: angle in radians from the x axis (east) towards the y axis.</p>
+</div>
+<div class="api-obj">
+<h2 id="over_terrain" class="api-h"><span class="k">def</span>over_terrain</h2>
+<div class="api-sig"><b>over_terrain</b>(
+    rt,
+    tx,
+    rx,
+    fc,
+    recs,
+    side: float | None = None,
+    detail: float = 0.15,
+    average: float = 0.0,
+    afar: bool | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/landscape.py#L159">source</a></p>
+<p>The path records of a <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> with the waves over its terrain.</p>
+<p>The options are those of <code>RayTracer(terrain_waves={...})</code>. <code>side</code>: receivers at most this far (m) beside a common line share one slice of ground (default: a tenth of the spacing of the height map; maps use half a cell). <code>detail</code>: as in <a href="{{docs}}api/propagon.fullwave.overland/#TerrainWave"><code>TerrainWave</code></a>. <code>average</code>: length in m along the way over which the power at a receiver is averaged, for maps without the small ripples. <code>afar</code>: solve from each receiver towards the transmitter (default: when that is outside the map or higher than half its size).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (b2ca985) by <code>tools/build_api.py</code>.</p>

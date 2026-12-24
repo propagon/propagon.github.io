@@ -13,7 +13,8 @@ both edges are shaped by a raised-cosine ramp, and the suffix overlaps the next 
 
 Upconversion (Clause 5.4) adds the carrier and a per-symbol phase term ``exp(j 2 pi f0 (t -
 t_start - N_CP T_c))``; at complex baseband this term is a known constant phase per symbol and is
-left out (it is removed again at the receiver).
+left out (it is removed again at the receiver). Real transmitters send it: use
+:func:`phase_compensation` on signals to and from other equipment.
 """
 from __future__ import annotations
 
@@ -111,6 +112,23 @@ def ofdm_demodulate(x, carrier: Carrier, n_slots: int | None = None, cp_fraction
         ramp = np.exp(2j * np.pi * np.arange(N) * shift / N)
         out[:, :, s] = (F * ramp[None])[:, bins]
     return out[0] if squeeze else out
+
+
+def phase_compensation(carrier: Carrier, frequency: float, n_slots: int = 1, first_slot: int = 0) -> np.ndarray:
+    """The phase of every symbol ``(n_symbols,)`` that a transmitter at the carrier ``frequency``
+    (Hz) puts on its baseband signal, so that the upconversion of TS 38.211 Clause 5.4 starts
+    each symbol with phase zero while its oscillator runs on.
+
+    A transmitter multiplies its grid with it before :func:`ofdm_modulate`; a receiver
+    multiplies the grid of :func:`ofdm_demodulate` with its conjugate."""
+    slot = first_slot % carrier.slots_per_subframe
+    before = carrier.slot_samples(slot) if slot else 0
+    useful = before + carrier.symbol_starts(n_slots, first_slot) + carrier.cp_lengths(n_slots, first_slot)
+    per_subframe = carrier.slot_samples(carrier.slots_per_subframe)
+    useful = useful % per_subframe                             # the clause counts from the start of the subframe
+    # whole turns are taken out with integers: f0 t is some 10^7 turns
+    turns = useful * (int(round(frequency)) % int(carrier.sample_rate)) % int(carrier.sample_rate)
+    return np.exp(-2j * np.pi * turns / carrier.sample_rate)
 
 
 def psd(x, sample_rate: float, nfft: int = 1024, overlap: float = 0.5):

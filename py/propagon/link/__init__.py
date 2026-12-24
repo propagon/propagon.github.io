@@ -478,6 +478,7 @@ from .ofdm import (  # noqa: F401
                          ofdm_demodulate,
                          ofdm_modulate,
                          papr_ccdf,
+                         phase_compensation,
                          psd,
                          resource_grid,
 )

@@ -1,0 +1,122 @@
+<p class="crumb-mod"><code>from propagon.fullwave import walls</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py">propagon/fullwave/walls.py</a></p>
+<p>Walls with an inside, in the ray tracer.</p>
+<p>The ray tracer knows walls made of flat layers. Hollow bricks, partition walls on studs, reinforced concrete and windows with a patterned coating are not: their inside repeats every few centimetres, about as long as the wave. This module solves one period of such a wall (<a href="{{docs}}api/propagon.fullwave.cell/#Cell"><code>Cell</code></a>) and gives it to the ray tracer as a material:</p>
+<pre><code class="language-python">wall = fw.wall_material("hollow blocks", fw.hollow_blocks())
+scene.add_box(..., material=wall)                  # or name it anywhere a material goes
+rt = pg.RayTracer(scene, wall_model="slab", refraction=True)</code></pre>
+<p>Reflections and wall crossings then use the exact 2 x 2 matrices of the structure for the direction of every ray. A period longer than half a wavelength also sends power into other directions than the mirror direction, like a grating does with light; the tracer adds these as paths of kind 8.</p>
+<p>The dimensions in the ready-made walls are examples. Measure your wall.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#WallSurface"><code>WallSurface</code></a></td><td>class · What a periodic wall does to rays from any direction.</td></tr>
+<tr><td><a href="#wall_material"><code>wall_material</code></a></td><td>A Material with the inside of cell.</td></tr>
+<tr><td><a href="#hollow_blocks"><code>hollow_blocks</code></a></td><td>A wall of hollow blocks or bricks with upright holes along the length of a block and rows of them through its thickness; web is the thickness of the material between them (all in metres).</td></tr>
+<tr><td><a href="#stud_wall"><code>stud_wall</code></a></td><td>A partition wall: a board on both sides of upright studs. stud is "metal" for C-shaped sheet-metal studs with flange and gauge (sheet thickness), or a material for solid ones flange wide. filling: air or insulation.</td></tr>
+<tr><td><a href="#reinforced_wall"><code>reinforced_wall</code></a></td><td>Concrete with upright steel bars in one or two layers. A real mesh also has horizontal bars, which mostly act on horizontal polarisation.</td></tr>
+<tr><td><a href="#coated_window"><code>coated_window</code></a></td><td>Double glazing (panes: glass, gap, glass in metres) with an energy-saving coating of resistance ohm per square on the inner side of the outer pane.</td></tr>
+<tr><td><a href="#corrugated_sheet"><code>corrugated_sheet</code></a></td><td>Corrugated metal: a sine wave of period and depth (crest to trough), in steps steps per flank.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="WallSurface" class="api-h"><span class="k">class</span>WallSurface</h2>
+<div class="api-sig"><b>WallSurface</b>(
+    cell: Cell,
+    axis: str = 'horizontal',
+    detail: float = 0.3,
+    orders: bool = True,
+    **solver
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L38">source</a></p>
+<p>What a periodic wall does to rays from any direction.</p>
+<p><code>axis</code>: <code>"horizontal"</code> when the <code>x</code> axis of the cell runs along the ground and its <code>y</code> axis up (hollow blocks, studs), <code>"vertical"</code> when <code>x</code> points up (corrugated sheets with horizontal waves, blinds). On roofs and floors "along the ground" is along the longest side. The wave always meets the upper face of the cell first. <code>detail</code>: phase step (radians) between the directions solved in advance; rays between them are interpolated. <code>orders=False</code> leaves out the extra directions. <code>order</code>, <code>per_wave</code> and <code>grade</code> go to <a href="{{docs}}api/propagon.fullwave.cell/#Cell.solve"><code>solve</code></a>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="WallSurface.solution">solution</h3>
+<div class="api-sig"><b>solution</b>(fc, u)</div>
+<p><a href="{{docs}}api/propagon.fullwave.cell/#CellSolution"><code>CellSolution</code></a> for a wave along <code>u</code> (cell axes, <code>u[2] &lt; 0</code>), stored.</p>
+<h3 class="api-m" id="WallSurface.tensors">tensors</h3>
+<div class="api-sig"><b>tensors</b>(fc, u, order=(0, 0), side='reflected')</div>
+<p>2 x 2 matrices <code>(S, 2, 2)</code> from the tangential field <code>(E_x, E_y)</code> of waves along <code>u (S, 3)</code> to that of the outgoing <code>order</code>.</p>
+<h3 class="api-m" id="WallSurface.frame">frame</h3>
+<div class="api-sig"><b>frame</b>(normal, along=(1.0, 0.0, 0.0))</div>
+<p>Axes <code>(S, 3, 3)</code> (rows x, y, z) of the cell on a wall seen from the side of <code>normal (S, 3)</code>; <code>along</code>: the longest side, for level faces.</p>
+<h3 class="api-m" id="WallSurface.shift">shift</h3>
+<div class="api-sig"><b>shift</b>(order, fc)</div>
+<p>What an order adds to the direction cosines along x and y.</p>
+<h3 class="api-m" id="WallSurface.apply">apply</h3>
+<div class="api-sig"><b>apply</b>(M, ki, normal, fc, side='reflected', order=(0, 0), along=(1.0, 0.0, 0.0))</div>
+<p>Field vectors <code>M (S, 3, C)</code> of waves along <code>ki (S, 3)</code> after the wall, and the directions they leave in. <code>along</code>: see <code>frame</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="wall_material" class="api-h"><span class="k">def</span>wall_material</h2>
+<div class="api-sig"><b>wall_material</b>(
+    name: str,
+    cell: Cell,
+    base=None,
+    axis: str = 'horizontal',
+    register: bool = True,
+    **options
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L137">source</a></p>
+<p>A <a href="{{docs}}api/propagon.materials/#Material"><code>Material</code></a> with the inside of <code>cell</code>.</p>
+<p><code>base</code>: the plain material used where only a homogeneous one is possible (diffraction at edges, <code>wall_model="half-space"</code>); by default the one that fills the cell. <code>axis</code> and <code>options</code>: see <a href="#WallSurface"><code>WallSurface</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="hollow_blocks" class="api-h"><span class="k">def</span>hollow_blocks</h2>
+<div class="api-sig"><b>hollow_blocks</b>(
+    length: float = 0.39,
+    thickness: float = 0.19,
+    web: float = 0.03,
+    holes: int = 2,
+    rows: int = 1,
+    material='itu-concrete'
+) -&gt; Cell</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L154">source</a></p>
+<p>A wall of hollow blocks or bricks with upright <code>holes</code> along the <code>length</code> of a block and <code>rows</code> of them through its <code>thickness</code>; <code>web</code> is the thickness of the material between them (all in metres).</p>
+</div>
+<div class="api-obj">
+<h2 id="stud_wall" class="api-h"><span class="k">def</span>stud_wall</h2>
+<div class="api-sig"><b>stud_wall</b>(
+    spacing: float = 0.4,
+    depth: float = 0.075,
+    board: float = 0.0125,
+    stud='metal',
+    flange: float = 0.04,
+    gauge: float = 0.001,
+    filling=1.0,
+    material='itu-plasterboard'
+) -&gt; Cell</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L166">source</a></p>
+<p>A partition wall: a board on both sides of upright studs. <code>stud</code> is <code>"metal"</code> for C-shaped sheet-metal studs with <code>flange</code> and <code>gauge</code> (sheet thickness), or a material for solid ones <code>flange</code> wide. <code>filling</code>: air or insulation.</p>
+</div>
+<div class="api-obj">
+<h2 id="reinforced_wall" class="api-h"><span class="k">def</span>reinforced_wall</h2>
+<div class="api-sig"><b>reinforced_wall</b>(
+    thickness: float = 0.2,
+    spacing: float = 0.15,
+    radius: float = 0.006,
+    cover: float = 0.03,
+    layers: int = 2,
+    material='itu-concrete'
+) -&gt; Cell</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L183">source</a></p>
+<p>Concrete with upright steel bars in one or two <code>layers</code>. A real mesh also has horizontal bars, which mostly act on horizontal polarisation.</p>
+</div>
+<div class="api-obj">
+<h2 id="coated_window" class="api-h"><span class="k">def</span>coated_window</h2>
+<div class="api-sig"><b>coated_window</b>(
+    panes=(0.006, 0.012, 0.006),
+    resistance: float = 4.0,
+    pitch: float | None = None,
+    line: float = 0.0002,
+    glass='itu-glass'
+) -&gt; Cell</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L194">source</a></p>
+<p>Double glazing (<code>panes</code>: glass, gap, glass in metres) with an energy-saving coating of <code>resistance</code> ohm per square on the inner side of the outer pane. <code>pitch</code>: with a grid of uncoated lines <code>line</code> wide every <code>pitch</code> metres, as in windows made to let radio through.</p>
+</div>
+<div class="api-obj">
+<h2 id="corrugated_sheet" class="api-h"><span class="k">def</span>corrugated_sheet</h2>
+<div class="api-sig"><b>corrugated_sheet</b>(period: float = 0.076, depth: float = 0.018, steps: int = 6) -&gt; Cell</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/walls.py#L208">source</a></p>
+<p>Corrugated metal: a sine wave of <code>period</code> and <code>depth</code> (crest to trough), in <code>steps</code> steps per flank.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (b2ca985) by <code>tools/build_api.py</code>.</p>

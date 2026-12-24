@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Test signals and their quality · Propagon docs</title>
+<meta name="description" content="NR test models and reference channels of 3GPP, and what a signal analyser measures: EVM, frequency and clock error. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Test signals</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v8.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span>Getting started</span><i>6</i></summary>
+<a href="../">Overview</a>
+<a href="../install/">Installation</a>
+<a href="../quickstart/">Quick start</a>
+<a href="../phone-app/">Phone app</a>
+<a href="../concepts/">Concepts</a>
+<a href="../quadriga/">For QuaDRiGa users</a>
+</details>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>18</i></summary>
+<a href="../scenarios/">Scenarios</a>
+<a href="../scenario-families/">More scenarios</a>
+<a href="../other-models/">Terrain and other models</a>
+<a href="../builders/">Builders</a>
+<a href="../drives-plots-matlab/">Plots and MATLAB</a>
+<a href="../indoor-factory/">Indoor factory</a>
+<a href="../release-19/">Release 19 and FR3</a>
+<a href="../parameter-tables/">Parameter tables</a>
+<a href="../antennas/">Antennas</a>
+<a href="../antenna-toolbox/">Antenna toolbox</a>
+<a href="../tracks/">Tracks and nodes</a>
+<a href="../layouts/">Layouts and channel tools</a>
+<a href="../simulation/">Simulation</a>
+<a href="../segments/">Long tracks</a>
+<a href="../multi-frequency/">Multi-frequency</a>
+<a href="../dual-mobility/">Dual mobility</a>
+<a href="../spatial-consistency/">Spatial consistency</a>
+<a href="../ground-polarization/">Ground and polarization</a>
+</details>
+<details class="dgroup dfold"><summary><span>6G extensions</span><i>7</i></summary>
+<a href="../sub-thz/">Sub-THz and absorption</a>
+<a href="../ris/">RIS</a>
+<a href="../near-field/">Near field and XL-MIMO</a>
+<a href="../ntn/">Satellites (NTN)</a>
+<a href="../orbits/">Orbits, meshes, analysis</a>
+<a href="../isac/">Sensing (ISAC)</a>
+<a href="../imt2030/">6G evaluation</a>
+</details>
+<details class="dgroup dfold"><summary><span>Site-specific channels</span><i>17</i></summary>
+<a href="../site-maps/">3D site maps</a>
+<a href="../ray-tracing/">Ray tracer</a>
+<a href="../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../interaction-physics/">Interaction physics</a>
+<a href="../moving-scenes/">Moving scenes</a>
+<a href="../radio-maps/">Radio maps</a>
+<a href="../gradients/">Gradients</a>
+<a href="../scene-files/">Scene files and viewer</a>
+<a href="../ray-tracer-files/">Other ray tracers</a>
+<a href="../link-tools/">Link simulators</a>
+<a href="../radar/">Radar targets</a>
+<a href="../images-and-fast-maps/">Images and fast maps</a>
+<a href="../terrain/">Materials and terrain</a>
+<a href="../coverage/">Coverage and site planning</a>
+<a href="../hybrid/">Hybrid channels</a>
+<a href="../measurement-calibration/">Measurement calibration</a>
+<a href="../statistical-model/">Statistical model</a>
+</details>
+<details class="dgroup dfold"><summary><span>Full-wave accuracy</span><i>8</i></summary>
+<a href="../full-wave/">Full-wave solver</a>
+<a href="../full-wave-walls/">Walls with an inside</a>
+<a href="../full-wave-platforms/">Cars, aircraft and masts</a>
+<a href="../full-wave-radar/">Radar and moving bodies</a>
+<a href="../full-wave-volumes/">Trees and weather</a>
+<a href="../full-wave-band/">Whole bands</a>
+<a href="../full-wave-people/">People and worn antennas</a>
+<a href="../full-wave-planets/">The Moon and Mars</a>
+</details>
+<details class="dgroup dfold"><summary><span>Live digital twin</span><i>3</i></summary>
+<a href="../live-twin/">The live twin</a>
+<a href="../scene-editor/">3D scene editor</a>
+<a href="../twin-feeds/">Connect a network</a>
+</details>
+<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>10</i></summary>
+<a href="../ai-datasets/">AI/ML datasets</a>
+<a href="../differentiable-channel/">Differentiable channel</a>
+<a href="../generative-models/">Generative models</a>
+<a href="../neural-radio-maps/">Neural radio maps</a>
+<a href="../benchmarks/">Benchmarks</a>
+<a href="../learned-calibration/">Learned calibration</a>
+<a href="../model-hub/">Model hub</a>
+<a href="../cli/">Setup files and ns-3</a>
+<a href="../gpu/">GPU backends</a>
+<a href="../link-level-models/">Link-level models</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Hardware in the loop</span><i>4</i></summary>
+<a href="../hardware/">Radios and the channel emulator</a>
+<a href="../open-5g-stacks/">Open 5G stacks</a>
+<a href="../test-signals/" aria-current="page">Test signals</a>
+<a href="../over-the-air/">Over-the-air tests</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span>Hardware in the loop</p>
+<h1>Test signals and their quality</h1> <span class="added">Added in v7.0</span>
+<p class="lead-s">The standard signals with which 3GPP tests base stations, ready for a radio or a signal generator, and the measurement that a signal analyser makes of them. <a href="../../demos/#signalquality">Try it in the browser</a>.</p>
+<h2 id="models">Test models</h2>
+<pre><code>from propagon.hil import test_model
+
+w = test_model("NR-FR1-TM3.1", bandwidth_mhz=20, scs_khz=30)
+w.save("tm31.wv")          # Rohde &amp; Schwarz; .wiq for Keysight, .sigmf-meta for others
+x = w.waveform()           # or as an array, 10 or 20 ms long</code></pre>
+<p>All 15 test models of TS 38.141-1 and 38.141-2, NR-FR1-TM1.1 to 3.3 and NR-FR2-TM1.1 to 3.1a, for every channel bandwidth and subcarrier spacing, FDD and TDD. Those for subband full duplex and for NB-IoT inside the band are missing.</p>
+<h2 id="channels">Reference channels</h2>
+<pre><code>from propagon.hil import reference_channel
+
+w = reference_channel("G-FR1-A5-8")                # TS 38.104 Annex A
+b = w.channel.decode(samples_of_a_slot, slot=0)    # Propagon's receiver
+b.ok, b.snr_db</code></pre>
+<p>The 141 fixed reference channels test the receiver of a base station. All 146 block sizes printed in the document come out right (five channels appear in two tables).</p>
+<h2 id="quality">Signal quality</h2>
+<pre><code>from propagon.hil import load_iq, measure, test_model
+
+w = test_model("NR-FR1-TM3.1", 20, 30)
+q = measure(load_iq("recording.sigmf-meta").samples, w, loop=True)
+print(q)            # EVM 64QAM 1.33 % (limit 9 %); frequency error ...; clock error ...
+q.constellation     # the received points, for a plot</code></pre>
+<p><code>measure</code> finds the signal in a recording, takes out the frequency and clock error, and computes the error vector magnitude after TS 38.141-1 Annex H, next to the limit. On a noisy signal it gives 3.846 %, and so does the separate code of <a href="../link-impairments/">Propagon Link</a>.</p>
+<h2 id="cli">From the command line</h2>
+<pre><code>python -m propagon.hil waveform NR-FR1-TM3.1 tm31.wv --bandwidth 20 --scs 30
+python -m propagon.hil quality NR-FR1-TM3.1 recording.sigmf-meta --bandwidth 20 --scs 30</code></pre>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/test-signals.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../open-5g-stacks/"><span>Previous</span>Open 5G stacks</a><a class="next" href="../over-the-air/"><span>Next</span>Over-the-air tests</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#models">Test models</a><a href="#channels">Reference channels</a><a href="#quality">Signal quality</a><a href="#cli">From the command line</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

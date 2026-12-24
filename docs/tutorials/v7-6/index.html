@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>v7.6 · One ray trace for a whole band · Propagon docs</title>
+<meta name="description" content="Step-by-step tutorial for v7.6: one ray trace for a whole band. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css">
+<link rel="stylesheet" href="../../../assets/chrome.css">
+<link rel="stylesheet" href="../../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../overview/" data-nav="overview">Overview</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../docs/api/" data-nav="api">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../releases/" data-nav="releases">Releases</a><a href="../../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v7.6 · One ray trace for a whole band</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v8.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span>Learn by example</span><i>2</i></summary>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>72</i></summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
+<a href="../../tutorials/v2-16/">v2.16 · WINNER II, mmMAGIC, measured cities and satellite fading</a>
+<a href="../../tutorials/v2-17/">v2.17 · Editable builders and consistency at both ends</a>
+<a href="../../tutorials/v2-18/">v2.18 · Neural radio maps</a>
+<a href="../../tutorials/v2-19/">v2.19 · Replay a drive, plot it and take it to MATLAB</a>
+<a href="../../tutorials/v2-21/">v2.21 · Compare every channel model on one link</a>
+<a href="../../tutorials/v2-22/">v2.22 · Benchmarks for AI channel models</a>
+<a href="../../tutorials/v2-23/">v2.23 · Learned calibration</a>
+<a href="../../tutorials/v2-24/">v2.24 · CSI compression and prediction</a>
+<a href="../../tutorials/v3-0/">v3.0 · The model hub: every trained model with its card</a>
+<a href="../../tutorials/v3-1/">v3.1 · Traffic, camera, LiDAR and a dataset for every scenario</a>
+<a href="../../tutorials/v3-2/">v3.2 · Results from other ray tracers</a>
+<a href="../../tutorials/v3-3/">v3.3 · Channels in other link simulators</a>
+<a href="../../tutorials/v4-0/">v4.0 · Look inside a dataset and compare decoders</a>
+<a href="../../tutorials/v4-1/">v4.1 · The network stack, layer 2</a>
+<a href="../../tutorials/v4-2/">v4.2 · Connection control</a>
+<a href="../../tutorials/v4-3/">v4.3 · The internet and applications</a>
+<a href="../../tutorials/v4-4/">v4.4 · O-RAN: xApps that steer the network</a>
+<a href="../../tutorials/v4-5/">v4.5 · Two base stations, direct links and edge servers</a>
+<a href="../../tutorials/v4-6/">v4.6 · Real programs over the simulated network</a>
+<a href="../../tutorials/v5-0/">v5.0 · Co-simulation with ns-3 and OMNeT++</a>
+<a href="../../tutorials/v6-0/">v6.0 · A twin that follows a live network</a>
+<a href="../../tutorials/v7-0/">v7.0 · Hardware in the loop, without the hardware</a>
+<a href="../../tutorials/v7-1/">v7.1 · Solve an antenna and the objects next to a link</a>
+<a href="../../tutorials/v7-2/">v7.2 · Hollow walls, coated windows and antenna panels</a>
+<a href="../../tutorials/v7-3/">v7.3 · Antennas on cars, aircraft and masts</a>
+<a href="../../tutorials/v7-4/">v7.4 · A car radar sees people, bicycles and drones</a>
+<a href="../../tutorials/v7-5/">v7.5 · Trees, forests and rain</a>
+<a href="../../tutorials/v7-6/" aria-current="page">v7.6 · One ray trace for a whole band</a>
+<a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
+<a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
+<a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+<a href="../../tutorials/link-3-5/">Link 3.5 · Every waveform and multiple access</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon System</span><i>15</i></summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../tutorials/">Tutorials</a><span>/</span>channel model</p>
+<h1>v7.6 · One ray trace for a whole band</h1> <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v7-6.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Run the tutorial in Colab</a>
+<p class="lead-s">One ray trace for a whole band (7.6).</p>
+<p>Walls, edges and antennas change with the frequency. The tracer searches the paths once and finds their amplitudes at as many frequencies as they need.</p>
+<p>Runs in a few seconds. python examples/85_one_trace_for_a_whole_band.py</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 4 s on a 4-core CPU without a GPU, with Propagon 8.0.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v7.6 added</h2>
+<p>Ray tracing over a whole band.</p>
+<ul><li><code>RayTracer.trace_band(tx, rx, (57e9, 66e9))</code> searches the paths once and finds their amplitudes at as many frequencies as they need (5 to 257, chosen by itself for 1 % error or <code>tol</code>). In between, amplitudes are interpolated after the extra delay of every path was taken out. Works with every kind of path: walls with a front and a back, periodic walls, edges, scattering, masts, objects, trees and rain.</li><li><code>BandPaths</code>: <code>a_at</code> (amplitudes at any frequency of the band), <code>at</code> (ordinary <code>Paths</code>), <code>power</code>, <code>response</code> (with antenna arrays, each element with its true distance, so beams turn with the frequency), <code>impulse_response</code>, <code>receive</code> (what arrives when any waveform is sent) and <code>to_channel</code> for every other part of Propagon: each path becomes as many copies as its changes over the band need, or one (<code>taps=1</code>).</li><li><code>BandAntenna</code>: an antenna with a pattern of its own at every frequency. <code>BandAntenna.over(band, pattern)</code> finds out how many solutions of <code>propagon.fullwave</code> it takes.</li><li>Checks (<code>tools/check_band.py</code>, results in <code>docs/fullwave-band-benchmark.json</code>): amplitudes over a band agree with one trace per frequency within 0.03 %; pulses from 3.1 to 10.6 GHz around a metal corner agree with the exact solution (Biot and Tolstoy) within 0.3 %. Around corners of concrete, brick and glass the loss is 0.8 to 1.2 dB (rms) from an integral equation solved for the whole block, before the fix 1.9 to 2.3 dB; around dry wood 3 dB.</li><li>A gypsum board measured from 8 to 12 GHz (Zenodo 15610052): the frequency that it reflects least is found within 0.3 GHz at 30, 40, 50 and 60 degrees. The level is 1.5 to 3.9 dB too high (the size of the board is not published).</li><li>Example <code>examples/85_one_trace_for_a_whole_band.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import fullwave as fw</code></pre>
+<h2 id="step-2">2. A street whose walls have a front and a back</h2>
+<pre><code class="language-python">street = pg.Scene()
+for (x, y), material in zip(((-30, 0), (30, 0), (0, 40), (0, -40)), ("concrete", "brick", "itu-glass", "concrete")):
+    street.add_building([(x - 12, y - 11), (x + 12, y - 11), (x + 12, y + 11), (x - 12, y + 11)], 15, material=material)
+tracer = pg.RayTracer(street, wall_model="slab")
+tx, rx = [0.0, 5.0, 8.0], [[5.0, -14.0, 1.5], [-3.0, 17.0, 1.5]]
+paths = tracer.trace_band(tx, rx, (57e9, 66e9))
+print(f"street, 57 to 66 GHz: {paths.valid.sum()} paths, amplitudes known at {len(paths.nodes)} frequencies, "
+      f"largest error in between {100 * paths.error:.2f} % with half of them")
+strongest = np.argsort(-paths.path_gain()[0])[:4]
+for j in strongest:
+    gain = 20 * np.log10(np.linalg.norm(paths.a_at(np.linspace(57e9, 66e9, 200))[:, 0, j], axis=(1, 2)))
+    print(f"  {pg.raytrace.KIND_NAMES[paths.kind[0, j]]:12s} {paths.delay[0, j] * 1e9:6.1f} ns, {gain.min():7.1f} to {gain.max():6.1f} dB over the band, "
+          f"energy {abs(paths.late[0, j]) * 1e9:.2f} ns later")</code></pre>
+<pre class="out">street, 57 to 66 GHz: 48 paths, amplitudes known at 257 frequencies, largest error in between 0.13 % with half of them
+  LOS            69.0 ns,   -92.1 to  -90.9 dB over the band, energy 0.00 ns later
+  reflection     72.8 ns,   -97.0 to  -95.9 dB over the band, energy 0.00 ns later
+  reflection    123.2 ns,  -108.8 to -104.3 dB over the band, energy 0.32 ns later
+  reflection    152.3 ns,  -107.1 to -105.8 dB over the band, energy 0.00 ns later</pre>
+<h2 id="step-3">3. What one amplitude per path misses, and channels that keep it</h2>
+<pre><code class="language-python">f = np.linspace(57e9, 66e9, 1001)
+H = paths.response(f)
+for copies in (1, 5, None):
+    channel = paths.to_channel(taps=copies)[0]
+    G = channel.frequency_response(1.0, carriers=f - paths.fc, excess_delay=False)[0]
+    miss = np.sqrt(np.mean(np.abs(G - H[0]) ** 2) / np.mean(np.abs(H[0]) ** 2))
+    print(f"channel with {channel.path_info['taps']} copies of every path: response off by {100 * miss:.1f} %")</code></pre>
+<pre class="out">channel with 1 copies of every path: response off by 30.3 %
+channel with 5 copies of every path: response off by 19.2 %
+channel with 33 copies of every path: response off by 0.5 %</pre>
+<h2 id="step-4">4. A short pulse around the corner of a metal container</h2>
+<pre><code class="language-python">yard = pg.Scene()
+yard.add_building([(0, 0), (6, 0), (6, 6), (0, 6)], 3, material="metal")
+corner = pg.RayTracer(yard, max_depth=1).trace_band([4.0, -2.0, 1.5], [[-0.8, 1.2, 1.5]], (3.1e9, 10.6e9))
+t, h = corner.impulse_response()
+p = np.abs(h[0, :, 0, 0]) ** 2
+low, high = (corner.power([x])[0, 0] for x in (3.1e9, 10.6e9))
+print(f"around the corner: first energy after {t[np.argmax(p &gt; 0.01 * p.max())] * 1e9:.1f} ns, {10 * np.log10(low / high):.1f} dB more at 3.1 than at 10.6 GHz "
+      f"({20 * np.log10(10.6 / 3.1):.1f} dB in free space)")</code></pre>
+<pre class="out">around the corner: first energy after 19.5 ns, 15.9 dB more at 3.1 than at 10.6 GHz (10.7 dB in free space)</pre>
+<h2 id="step-5">5. 64 antennas with phase shifters set for 145 GHz</h2>
+<p>The beam turns with the frequency.</p>
+<pre><code class="language-python">array = pg.AntennaArray(rows=1, cols=64, polarization="V", fc=145e9)
+angle = np.radians(45)
+steer = np.exp(-1j * np.pi * np.sin(angle) * np.arange(64)) / 8
+field = pg.RayTracer(pg.Scene(), max_depth=0).trace_band([0, 0, 10.0], [[30 * np.cos(angle), 30 * np.sin(angle), 10.0]], (140e9, 150e9))
+for x in (140e9, 145e9, 150e9):
+    got = np.abs(field.response([x], array)[0, 0, 0] @ steer) / (pg.SPEED_OF_LIGHT / (4 * np.pi * x * 30))
+    print(f"beam at 45 degrees, {x / 1e9:.0f} GHz: {20 * np.log10(got):.1f} dBi")</code></pre>
+<pre class="out">beam at 45 degrees, 140 GHz: 6.4 dBi
+beam at 45 degrees, 145 GHz: 18.1 dBi
+beam at 45 degrees, 150 GHz: 6.4 dBi</pre>
+<h2 id="step-6">6. A wire of 40 mm, solved at as many frequencies as it needs</h2>
+<pre><code class="language-python">wire = fw.Model(*fw.dipole(0.04, radius=1e-3, segments=20))
+antenna = pg.BandAntenna.over((3.1e9, 10.6e9), lambda x: wire.solve(x).pattern_array(res_deg=6.0))
+print(f"wire antenna: {len(antenna.freqs)} solutions")
+for elevation in (0, 50):
+    e = np.radians(elevation)
+    to = [[5 * np.cos(e), 0.0, 20 + 5 * np.sin(e)]]
+    link = pg.RayTracer(pg.Scene(), max_depth=0).trace_band([0, 0, 20.0], to, (3.1e9, 10.6e9))
+    gain = 20 * np.log10(np.abs(link.response(np.array([3.5e9, 7e9, 10.5e9]), tx_array=antenna)[0, :, 0, 0])
+                         / (pg.SPEED_OF_LIGHT / (4 * np.pi * np.array([3.5e9, 7e9, 10.5e9]) * 5)))
+    print(f"  {elevation} degrees up: {gain[0]:.1f}, {gain[1]:.1f} and {gain[2]:.1f} dBi at 3.5, 7 and 10.5 GHz")</code></pre>
+<pre class="out">wire antenna: 27 solutions
+  0 degrees up: 2.0, -1.3 and -1.1 dBi at 3.5, 7 and 10.5 GHz
+  50 degrees up: -3.1, -13.6 and 2.6 dBi at 3.5, 7 and 10.5 GHz</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="../../full-wave-band/">Whole bands</a></li>
+<li>Try it in your browser: <a href="../../../demos/#band">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/85_one_trace_for_a_whole_band.py"><code>examples/85_one_trace_for_a_whole_band.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v7-6.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="../../api/propagon.scene/#Scene"><code>pg.Scene</code></a> <a href="../../api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="../../api/propagon.raytrace/"><code>pg.raytrace</code></a> <a href="../../api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="../../api/propagon.fullwave/"><code>fw</code></a> <a href="../../api/propagon.wideband/#BandAntenna.over"><code>pg.BandAntenna.over</code></a> <a href="../../api/propagon.wideband/#BandAntenna"><code>pg.BandAntenna</code></a></p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v7-5/"><span>Previous</span>v7.5 · Trees, forests and rain</a><a class="next" href="../../tutorials/v7-7/"><span>Next</span>v7.7 · People in links and antennas on the body</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What v7.6 added</a><a href="#step-1">Set up</a><a href="#step-2">2. A street whose walls have a front and a back</a><a href="#step-3">3. What one amplitude per path misses, and channels that keep it</a><a href="#step-4">4. A short pulse around the corner of a metal container</a><a href="#step-5">5. 64 antennas with phase shifters set for 145 GHz</a><a href="#step-6">6. A wire of 40 mm, solved at as many frequencies as it needs</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js"></script>
+<script src="../../../docs/docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<p class="crumb-mod"><code>from propagon.hil import files</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/hil/files.py">propagon/hil/files.py</a></p>
+<p>IQ recordings and playback files.</p>
+<p><a href="#save_iq"><code>save_iq</code></a> writes a waveform for a signal generator or a radio, and <a href="#load_iq"><code>load_iq</code></a> reads one. The ending of the name chooses the format:</p>
+<p>==================  ====================================================== <code>.sigmf-meta</code>     SigMF, the open format for recordings (two files: <code>.sigmf-data</code>     the samples and their description) <code>.wv</code>             signal generators of Rohde &amp; Schwarz (SMW, SMBV, SMU) <code>.wiq</code>, <code>.bin</code>  signal generators of Keysight (MXG, EXG): 16-bit</p>
+<blockquote><p>integers, big-endian, I and Q in turn</p></blockquote>
+<p><code>.cf32</code>           complex float32, little-endian: GNU Radio, UHD, srsRAN <code>.cs16</code>, <code>.sc16</code>  16-bit integers, little-endian: UHD, bladeRF <code>.npz</code>            NumPy ==================  ======================================================</p>
+<p><a href="#save_taps"><code>save_taps</code></a> writes the tapped delay line of a channel for lab channel emulators. The makers do not publish the files of their emulators, so it writes plain tables (<code>.csv</code>, <code>.mat</code>, <code>.npz</code>) for their import tools.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Recording"><code>Recording</code></a></td><td>class · Samples (n_antennas, n) with their sample rate and centre frequency (Hz), or None where the file does not say. info: what else it says.</td></tr>
+<tr><td><a href="#save_iq"><code>save_iq</code></a></td><td>Write the samples x (n,) or (n_antennas, n).</td></tr>
+<tr><td><a href="#load_iq"><code>load_iq</code></a></td><td>Read a recording. sample_rate and n_antennas are for the formats that hold nothing but samples (.cf32, .cs16, .bin).</td></tr>
+<tr><td><a href="#save_taps"><code>save_taps</code></a></td><td>Write the tapped delay line of a channel (see as_source) as a table for the import tool of a channel emulator, .csv, .mat or .npz.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Recording" class="api-h"><span class="k">class</span>Recording</h2>
+<div class="api-sig"><b>Recording</b>(
+    samples: np.ndarray,
+    sample_rate: float | None = None,
+    frequency: float | None = None,
+    info: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/files.py#L34">source</a></p>
+<p>Samples <code>(n_antennas, n)</code> with their sample rate and centre frequency (Hz), or None where the file does not say. <code>info</code>: what else it says.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Recording.duration"><span class="k">property</span>duration</h3>
+<p>Seconds.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="save_iq" class="api-h"><span class="k">def</span>save_iq</h2>
+<div class="api-sig"><b>save_iq</b>(
+    path,
+    x,
+    sample_rate: float,
+    frequency: float | None = None,
+    scale: float | None = None,
+    description: str = ''
+) -&gt; Path</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/files.py#L74">source</a></p>
+<p>Write the samples <code>x</code> <code>(n,)</code> or <code>(n_antennas, n)</code>.</p>
+<p><code>scale</code>: factor for the integer formats, whose full scale is 1. Without it the highest value becomes full scale, as generators like it, and the <code>.wv</code> file says by how much the power lies below it. Returns the path.</p>
+</div>
+<div class="api-obj">
+<h2 id="load_iq" class="api-h"><span class="k">def</span>load_iq</h2>
+<div class="api-sig"><b>load_iq</b>(path, sample_rate: float | None = None, n_antennas: int = 1) -&gt; Recording</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/files.py#L136">source</a></p>
+<p>Read a recording. <code>sample_rate</code> and <code>n_antennas</code> are for the formats that hold nothing but samples (<code>.cf32</code>, <code>.cs16</code>, <code>.bin</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="save_taps" class="api-h"><span class="k">def</span>save_taps</h2>
+<div class="api-sig"><b>save_taps</b>(path, channel, times=None) -&gt; Path</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/files.py#L182">source</a></p>
+<p>Write the tapped delay line of a <code>channel</code> (see <a href="{{docs}}api/propagon.hil.emulator/#as_source"><code>as_source</code></a>) as a table for the import tool of a channel emulator, <code>.csv</code>, <code>.mat</code> or <code>.npz</code>.</p>
+<p><code>times</code> (s): when to sample it; a recorded channel has its own. The table has the time, receive and transmit antenna, path, delay (ns) and the real and imaginary part of the gain. The mean power of an antenna pair is 1; <code>gain_db</code> in the file is what was taken out.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (b2ca985) by <code>tools/build_api.py</code>.</p>

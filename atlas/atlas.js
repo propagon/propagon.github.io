@@ -9,7 +9,9 @@
   const mb = b => (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + ' MB';
   const pct = v => v == null ? '–' : Math.round(100 * v) + ' %';
   const envName = e => ({ 'dense-urban': 'dense urban', 'indoor-office': 'indoor office', 'indoor-factory': 'indoor factory' }[e] || e || '');
-  let lib = null, all = [], shown = [], sel = null, svg = null, tip = null;
+  let lib = null, libs = [], all = [], shown = [], sel = null, svg = null, tip = null;
+  const STEP = 50;                       // table rows shown at first, and added per click
+  let limit = STEP;
 
   function svgEl(tag, at, parent) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (parent) parent.appendChild(e); return e; }
 
@@ -42,17 +44,32 @@
   }
   function move(ev) { const r = $('a-map').getBoundingClientRect(); tip.style.left = Math.min(ev.clientX - r.left + 12, r.width - 220) + 'px'; tip.style.top = (ev.clientY - r.top + 12) + 'px'; }
 
+  function libRow(s) {
+    const l = libs.find(x => x.library === s.library) || (s.library ? null : lib);
+    if (!l || !l.library) return '';
+    const doi = l.doi ? ` · DOI <a href="https://doi.org/${esc(l.doi)}">${esc(l.doi)}</a>` : '';
+    return `<dt>Library</dt><dd>${esc(l.title || l.library)}${doi}</dd>`;
+  }
+
   function filter() {
     const q = $('a-q').value.trim().toLowerCase(), ct = $('a-cont').value, env = $('a-env').value, fc = $('a-fc').value;
+    const lb = $('a-lib') ? $('a-lib').value : '';
     shown = all.filter(s => (!q || q.split(/\s+/).every(w => `${s.name} ${s.city} ${s.country}`.toLowerCase().includes(w)))
+      && (!lb || s.library === lb)
       && (!ct || s.continent === ct) && (!env || s.environment === env)
       && (!fc || (s.carriers_ghz || []).some(c => Math.abs(c - Number(fc)) < 1e-6)));
-    drawDots(); table();
-    $('a-note').textContent = `${shown.length} of ${all.length} scenarios shown.`;
+    limit = STEP; drawDots(); table();
+    $('a-note').textContent = `${shown.length} of ${all.length} scenarios match.`;
   }
 
   function table() {
-    const rows = shown.map(s => `<tr data-n="${esc(s.name)}" class="${sel === s.name ? 'sel' : ''}"><td><code>${esc(s.name)}</code></td><td>${esc(s.city)}</td><td>${esc(s.country)}</td><td>${esc(envName(s.environment))}</td>
+    const list = shown.slice(0, limit);
+    if (sel && !list.some(s => s.name === sel)) { const s = shown.find(x => x.name === sel); if (s) list.push(s); }
+    const rest = shown.length - Math.min(limit, shown.length);
+    $('a-more').hidden = rest <= 0;
+    $('a-more-btn').textContent = `Show ${Math.min(STEP, rest)} more`;
+    $('a-all-btn').textContent = `Show all ${shown.length}`;
+    const rows = list.map(s => `<tr data-n="${esc(s.name)}" class="${sel === s.name ? 'sel' : ''}"><td><code>${esc(s.name)}</code></td><td>${esc(s.city)}</td><td>${esc(s.country)}</td><td>${esc(envName(s.environment))}</td>
       <td>${s.n_buildings ?? ''}</td><td>${(s.rx_sets && s.rx_sets.grid) || ''}</td><td>${pct((s.los_share || {})['28GHz'])}</td><td>${s.bytes ? mb(s.bytes) : ''}</td>
       <td>${s.url ? `<a href="${esc(s.url)}" download>Download</a>` : ''}</td></tr>`).join('');
     $('a-rows').innerHTML = rows || '<tr><td colspan="9">No scenario matches.</td></tr>';
@@ -72,7 +89,7 @@
       <dt>Devices</dt><dd>${Object.entries(s.tx_sets || {}).map(([k, v]) => v + ' ' + k).join(', ')} → ${Object.entries(s.rx_sets || {}).map(([k, v]) => v + ' ' + k).join(', ')}</dd>
       <dt>Carriers</dt><dd>${(s.carriers_ghz || []).join(', ')} GHz</dd><dt>Paths</dt><dd>${(s.n_paths || 0).toLocaleString()}</dd>
       <dt>Line of sight</dt><dd>${los}</dd><dt>File</dt><dd>${s.bytes ? mb(s.bytes) : ''}${s.url ? ` · <a href="${esc(s.url)}" download>download</a>` : ''}</dd>
-      <dt>SHA-256</dt><dd><code style="font-size:12px">${esc((s.sha256 || '').slice(0, 32))}…</code></dd></dl>
+      <dt>SHA-256</dt><dd><code style="font-size:12px">${esc((s.sha256 || '').slice(0, 32))}…</code></dd>${libRow(s)}</dl>
       <pre><code>from propagon import atlas
 sc = atlas.load("${esc(s.name)}")
 p = sc.paths("bs", "grid", 28e9)</code></pre></div><div class="prev" id="a-prev"></div>`;
@@ -105,8 +122,16 @@ p = sc.paths("bs", "grid", 28e9)</code></pre></div><div class="prev" id="a-prev"
     await drawMap();
     try { lib = await (await fetch('../data/atlas/library.json')).json(); }
     catch (e) { $('a-rows').innerHTML = '<tr><td colspan="9">The library index could not be loaded.</td></tr>'; return; }
-    const base = lib.base_url || '';
-    all = Object.entries(lib.scenarios || {}).map(([name, e]) => Object.assign({}, e, { name, url: base ? base.replace(/\/$/, '') + '/' + (e.file || name + '.pgs') : null }));
+    all = Object.entries(lib.scenarios || {}).map(([name, e]) => {
+      const base = e.base_url || lib.base_url || '';
+      return Object.assign({}, e, { name, url: base ? base.replace(/\/$/, '') + '/' + (e.file || name + '.pgs') : null });
+    });
+    libs = lib.libraries || [];
+    if (libs.length > 1) {
+      $('a-cont').parentElement.insertAdjacentHTML('beforebegin', '<label>Library<select id="a-lib"><option value="">all</option></select></label>');
+      libs.forEach(l => $('a-lib').insertAdjacentHTML('beforeend', `<option value="${esc(l.library)}">${esc(String(l.library).replace(/^atlas-/, 'Library '))} (${all.filter(x => x.library === l.library).length})</option>`));
+      $('a-lib').addEventListener('input', filter);
+    }
     const uniq = k => [...new Set(all.map(s => s[k]).filter(Boolean))].sort();
     uniq('continent').forEach(c => $('a-cont').insertAdjacentHTML('beforeend', `<option>${esc(c)}</option>`));
     uniq('environment').forEach(c => $('a-env').insertAdjacentHTML('beforeend', `<option value="${esc(c)}">${esc(envName(c))}</option>`));
@@ -116,6 +141,8 @@ p = sc.paths("bs", "grid", 28e9)</code></pre></div><div class="prev" id="a-prev"
     $('a-stats').innerHTML = [[all.length, 'scenarios'], [countries, 'countries'], [cont, 'continents'], [paths.toLocaleString(), 'traced paths'], [(tot / 1e9).toFixed(1) + ' GB', 'in total']]
       .map(([v, l]) => `<span><b>${v}</b>${l}</span>`).join('');
     ['a-q', 'a-cont', 'a-env', 'a-fc'].forEach(id => $(id).addEventListener('input', filter));
+    $('a-more-btn').addEventListener('click', () => { limit += STEP; table(); });
+    $('a-all-btn').addEventListener('click', () => { limit = Infinity; table(); });
     filter();
   })();
 })();

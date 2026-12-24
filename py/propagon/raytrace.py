@@ -53,13 +53,17 @@ Interaction physics (2.5)
 -------------------------
 ``refraction=True`` lets line-of-sight and reflected paths pass through up to
 ``max_transmissions`` walls, each a thin slab of its material (TE and TM slab
-transmission, direction unchanged), so indoor receivers get paths as well.
+transmission, direction unchanged), so indoor receivers get paths as well. The
+rays that look for reflections go on behind walls too (8.0), and up to
+``ALL_PAIRS`` pairs of faces, about 60 houses, every pair is tried.
 ``mixed=True`` adds paths that combine one edge diffraction or one diffuse
 scattering with a reflection before and/or after it (R-D, D-R, R-D-R, R-S, S-R,
 R-S-R), found by the image method from the reflected source or receiver.
-Candidates come from ray fans: faces seen from the transmitter, from three points
-on every edge and from every receiver, with an extra band of low-elevation rays
-for walls seen at grazing angles down long streets. Diffuse scattering takes a
+In small scenes (up to ``ALL_FACES`` pairs of an edge and a face, about 25 houses)
+the edge paths try every face. Otherwise candidates come from ray fans: faces seen
+from the transmitter, from three points on every edge and from every receiver, with
+an extra band of low-elevation rays for walls seen at grazing angles down long
+streets, and faces with a centre in sight. Diffuse scattering takes a
 :mod:`propagon.scattering` pattern (Lambertian, directive, backscattering) per
 material and a cross-polarization share; ``diffraction_lit_region=False`` keeps
 only diffraction into the shadow. ``Paths.interactions`` gives the type of every
@@ -67,6 +71,7 @@ interaction point and ``Paths.transmissions`` the walls crossed.
 """
 from __future__ import annotations
 
+import contextlib
 import math
 from dataclasses import dataclass, field
 
@@ -79,11 +84,16 @@ from .scene import Scene
 
 KIND_LOS, KIND_REFLECTION, KIND_DIFFRACTION, KIND_PENETRATION, KIND_SCATTERING = 0, 1, 2, 3, 4
 KIND_NAMES = {0: "LOS", 1: "reflection", 2: "diffraction", 3: "penetration", 4: "scattering",
-              5: "random cluster", 6: "statistical"}   # 5: propagon.hybrid, 6: propagon.tcsl
+              5: "random cluster", 6: "statistical",   # 5: propagon.hybrid, 6: propagon.tcsl
+              7: "object", 8: "grating", 9: "creeping",                # 7 to 9: propagon.fullwave
+              10: "volume",                                             # propagon.volumes
+              11: "terrain"}                                            # propagon.fullwave.landscape
 GROUND = -2           # face id of the ground plane in path records
 # interaction types along a path (Paths.interactions, 2.5)
 INTER_NONE, INTER_REFLECTION, INTER_DIFFRACTION, INTER_SCATTERING = 0, 1, 2, 3
 NO_FACE = -9          # "no reflection here" in mixed-path candidates
+ALL_FACES = 30_000    # up to this many pairs of an edge and a face, mixed paths try all of them
+ALL_PAIRS = 100_000   # up to this many pairs of faces, paths with two reflections try all of them
 
 
 # --------------------------------------------------------------------------- #
@@ -247,7 +257,7 @@ class _Edges:
     building: np.ndarray    # (E,)
 
 
-def _build_edges(scene: Scene) -> _Edges:
+def _build_edges(scene: Scene, terrain: bool = True) -> _Edges:
     """Diffracting edges of the buildings: convex vertical corners and the
     roof edges (wall-roof wedges, 90 degree interior angle)."""
     rows = []
@@ -294,7 +304,7 @@ def _build_edges(scene: Scene) -> _Edges:
             bis = bis / max(np.linalg.norm(bis), 1e-12)
             rows.append((np.r_[c, base], np.array([0.0, 0.0, 1.0]), top - base, n_w,
                          np.r_[v_prev, 0.0], np.r_[nout, 0.0], np.r_[bis, 0.0], mw, mw, bi))
-    rows += _mesh_edges(scene)
+    rows += _mesh_edges(scene, terrain)
     if not rows:
         z = np.zeros((0, 3))
         return _Edges(z, z, np.zeros(0), np.zeros(0), z, z, z, np.zeros(0, int), np.zeros(0, int), np.zeros(0, int))
@@ -305,12 +315,13 @@ def _build_edges(scene: Scene) -> _Edges:
                   building=np.array(cols[9], int))
 
 
-def _mesh_edges(scene: Scene, tol: float = 1e-4) -> list:
+def _mesh_edges(scene: Scene, terrain: bool = True, tol: float = 1e-4) -> list:
     """Diffracting edges of the static triangle meshes (2.9): edges shared by
     two triangles that meet at a convex angle, and free edges (screens, n = 2).
     Face normals follow the triangles' winding (outward for closed meshes, as
-    in Sionna RT); edges on the ground plane are left out."""
-    blocks = [b for b in scene._blocks if b["building"] < 0]
+    in Sionna RT); edges on the ground plane are left out, and with
+    ``terrain=False`` those of the terrain (8.0)."""
+    blocks = [b for b in scene._blocks if b["building"] < 0 and (terrain or not b.get("terrain"))]
     if not blocks:
         return []
     tris = np.concatenate([b["tris"] for b in blocks])
@@ -599,7 +610,7 @@ def path_doppler(tx, points, interactions, dod, doa, valid, fc, tx_velocity, rx_
             vq = np.zeros(Q.shape)
             free = np.ones(len(Q), bool)
             for o in moving:
-                on = free & _on_triangles(Q, o.world_triangles())
+                on = free & (o.holds(Q) if hasattr(o, "holds") else _on_triangles(Q, o.world_triangles()))
                 if on.any():
                     vq[on] = o.point_velocity(Q[on])
                     free &= ~on
@@ -620,6 +631,18 @@ def path_doppler(tx, points, interactions, dod, doa, valid, fc, tx_velocity, rx_
                 term = np.einsum("npj,npj->np", V[:, :, i], S[:, :, i + 1] - S[:, :, i])
                 f = f + np.where(has[:, :, i], term, 0.0)
     return np.where(valid, f / lam, 0.0)
+
+
+def _worn(q) -> list:
+    """(7.7) ``[(row, antenna), ...]`` of the antennas among the positions ``q`` that a body wears (:class:`~propagon.onbody.Worn`)."""
+    items = [q] if hasattr(q, "pose") else q if isinstance(q, (list, tuple)) else ()
+    return [(i, w) for i, w in enumerate(items) if hasattr(w, "pose")]
+
+
+def _moved(q, x, v, t):
+    """(7.7) The antennas ``q`` after ``t`` seconds: positions ``x`` move with the velocities ``v``, worn ones follow their body."""
+    on = dict(_worn(q))
+    return x + v * t if not on else q if hasattr(q, "pose") else [on.get(i, x[i] + v[i] * t) for i in range(len(x))]
 
 
 # --------------------------------------------------------------------------- #
@@ -659,7 +682,11 @@ class Paths:
         segment passes through, in order (refraction).
     scatter_phase : (2.8) ``(N, P, 2)`` random unit phases of the co- and
         cross-polarized scattered field (1 for other paths).
-    These three let :mod:`propagon.difftrace` rebuild every path exactly.
+    sway : (7.5) ``(N, P)`` part of ``doppler`` that comes from moving leaves,
+        branches and drops (Hz), ``None`` without volumes.
+    tx_axes, rx_axes : (7.7) ``(3, 3)`` and ``(N, 3, 3)`` turns of antennas that
+        people wear or hold; :meth:`to_channel` uses them unless told otherwise.
+    ``tiles``, ``crossings`` and ``scatter_phase`` let :mod:`propagon.difftrace` rebuild every path exactly.
     """
 
     tx: np.ndarray
@@ -683,6 +710,15 @@ class Paths:
     tiles: np.ndarray | None = None
     crossings: np.ndarray | None = None
     scatter_phase: np.ndarray | None = None
+    sway: np.ndarray | None = None
+    tx_axes: np.ndarray | None = None
+    rx_axes: np.ndarray | None = None
+
+    def _turns(self, i, tx_orientation, rx_orientation) -> tuple:
+        """Orientations of both antennas for receiver ``i``: as given, as worn, or along the axes of the scene."""
+        still = (0.0, 0.0, 0.0)
+        a = tx_orientation if tx_orientation is not None else still if self.tx_axes is None else self.tx_axes
+        return a, rx_orientation if rx_orientation is not None else still if self.rx_axes is None else self.rx_axes[i]
 
     @property
     def n_rx(self):
@@ -724,13 +760,15 @@ class Paths:
     def los(self) -> np.ndarray:
         return np.any(self.valid & (self.kind == KIND_LOS), axis=1)
 
-    def to_channel(self, tx_array=None, rx_array=None, tx_orientation=(0.0, 0.0, 0.0),
-                   rx_orientation=(0.0, 0.0, 0.0), rx_index=None, times=None) -> list:
+    def to_channel(self, tx_array=None, rx_array=None, tx_orientation=None, rx_orientation=None, rx_index=None, times=None) -> list:
         """One :class:`~propagon.Channel` per receiver (or for ``rx_index``),
         coefficients ``(1, n_rx_ports, n_tx_ports, P)`` with the antenna field
         patterns, array phases, the path polarization matrices and the carrier
         phase exp(-j 2 pi fc tau) of each path (``a`` itself excludes it); absolute
         delays.
+
+        ``tx_orientation``, ``rx_orientation``: ``(bearing, downtilt, slant)`` in degrees or a rotation matrix, by
+        default along the axes of the scene, for antennas that people wear or hold (7.7) as they wear them.
 
         ``times`` (2.6, seconds) gives ``T`` snapshots around this trace: each
         path keeps its geometry and turns by its Doppler shift,
@@ -748,10 +786,11 @@ class Paths:
         for i in idx:
             v = self.valid[i]
             dod, doa, A = self.dod[i, v], self.doa[i, v], self.a[i, v]
-            Ft_t, Ft_p = tx_array.field_gcs(dod, tx_orientation)          # (P, S)
-            Fr_t, Fr_p = rx_array.field_gcs(doa, rx_orientation)          # (P, U)
-            ph_t = np.exp(1j * k * dod @ tx_array.positions_gcs(tx_orientation).T)
-            ph_r = np.exp(1j * k * doa @ rx_array.positions_gcs(rx_orientation).T)
+            turn_t, turn_r = self._turns(i, tx_orientation, rx_orientation)
+            Ft_t, Ft_p = tx_array.field_gcs(dod, turn_t)                  # (P, S)
+            Fr_t, Fr_p = rx_array.field_gcs(doa, turn_r)                  # (P, U)
+            ph_t = np.exp(1j * k * dod @ tx_array.positions_gcs(turn_t).T)
+            ph_r = np.exp(1j * k * doa @ rx_array.positions_gcs(turn_r).T)
             G = (Fr_t[:, :, None] * (A[:, 0, 0, None, None] * Ft_t[:, None] + A[:, 0, 1, None, None] * Ft_p[:, None])
                  + Fr_p[:, :, None] * (A[:, 1, 0, None, None] * Ft_t[:, None] + A[:, 1, 1, None, None] * Ft_p[:, None]))
             G = G * ph_r[:, :, None] * ph_t[:, None, :]
@@ -888,7 +927,10 @@ class RayTracer:
         and roofs. Each crossing is a thin slab of the wall's material
         (``Material.thickness`` or ``layers``, ITU-R P.2040 slab transmission,
         TE and TM, the direction does not change). Receivers inside buildings
-        then get paths too. Replaces the ``penetration`` loss model.
+        then get paths too. Replaces the ``penetration`` loss model. In towns
+        of more than about 60 houses, ``n_rays=200000`` finds almost all paths
+        with two reflections behind walls; with the default, about 3 % of the
+        links into a house lack more than 1 dB.
     max_transmissions : walls a path may cross in total (default 2: one
         building, in and out).
     mixed : (2.5) add paths that combine one edge diffraction or one diffuse
@@ -903,7 +945,15 @@ class RayTracer:
     scattering_xpd : (2.5) share ``K_x`` of the scattered power that goes into
         the cross polarization (0 keeps the polarization).
     mixed_rays, mixed_band : (2.5) rays per fan (over the sphere) and azimuths of
-        the low-elevation band used to find the faces of mixed paths.
+        the low-elevation band used to find the faces of mixed paths in larger scenes.
+    volume_rays, volume_walks : (7.5) rays per receiver and random walks for the waves that trees,
+        forests and weather scatter.
+    body_rays : (7.7) rays that bend around a person or another body per path, at most; the rest joins the strongest.
+        0 keeps the direction of the straight path and gives their sum, which is faster.
+    terrain_waves : (8.0) solve the wave equation over the terrain of the scene
+        (:class:`~propagon.fullwave.TerrainWave`) instead of using rays that hills reflect and that bend over
+        their crests. Rays that meet buildings or other things stay. ``True``, or a dict of the options of
+        :func:`propagon.fullwave.landscape.over_terrain`.
     """
 
     def __init__(self, scene: Scene, max_depth: int = 2, los: bool = True, reflection: bool = True,
@@ -914,7 +964,8 @@ class RayTracer:
                  engine: str = "bvh", refraction: bool = False, max_transmissions: int = 2,
                  mixed: bool = False, diffraction_lit_region: bool = True,
                  scattering_pattern="lambertian", scattering_xpd: float = 0.0, mixed_rays: int = 96,
-                 mixed_band: int = 360):
+                 mixed_band: int = 360, volume_rays: int = 48, volume_walks: int = 4000, body_rays: int = 6,
+                 terrain_waves=False):
         if not 0 <= max_depth <= 3:
             raise ValueError("max_depth must be between 0 and 3")
         self.scene = scene
@@ -934,6 +985,9 @@ class RayTracer:
         if engine not in ("bvh", "brute"):
             raise ValueError("engine is 'bvh' or 'brute'")
         self.engine = engine
+        # 8.0 waves over terrain; the slices already solved are kept
+        self.terrain_waves = (dict(terrain_waves) if isinstance(terrain_waves, dict) else dict() if terrain_waves else None) \
+            if getattr(scene, "terrain", None) is not None else None
         self._geometry()
         # 2.5 interaction physics
         self.use_refraction = bool(refraction)
@@ -950,6 +1004,12 @@ class RayTracer:
         if not 0.0 <= scattering_xpd <= 1.0:
             raise ValueError("scattering_xpd is in [0, 1]")
         self.scattering_xpd = float(scattering_xpd)
+        # 7.5 volumes: trees, forests, weather
+        self.volume_rays, self.volume_walks = int(volume_rays), int(volume_walks)
+        # 7.7 people and other bodies
+        self.body_rays = int(body_rays)
+        # 7.6 bands: the band of trace_band and the answers kept between its frequencies
+        self._memo = self._band = None
 
     # ------------------------------------------------------------------ #
     def _geometry(self):
@@ -957,12 +1017,24 @@ class RayTracer:
         when the scene was edited or its objects moved)."""
         scene = self.scene
         self.faces = _build_faces(scene)
-        self.edges = _build_edges(scene)
+        self.edges = _build_edges(scene, self.terrain_waves is None)
+        self._side = None
         self.tris = scene.triangles()[0]
         self.blocker = _Blocker(scene)
         self.bvh = BVH(self.tris) if self.engine == "bvh" else None
+        self._hills = None
+        blocks = scene._all_blocks()
+        ground = np.concatenate([np.full(len(b["tris"]), bool(b.get("terrain"))) for b in blocks]) if blocks else np.zeros(0, bool)
+        self._ground_face = np.zeros(len(self.faces.normal), bool)               # faces that belong to the terrain
+        self._ground_face[self.faces.tri_face[ground]] = True
+        if self.terrain_waves is not None:
+            from .fullwave.landscape import Hills
+            self._hills = Hills(self.tris[~ground])
+        elif getattr(scene, "terrain", None) is not None and not getattr(scene, "terrain_mesh", True):
+            raise ValueError("this scene has a terrain without triangles: use RayTracer(scene, terrain_waves=True)")
         self._edge_fan_cache = None
         self._tile_cache = None
+        self._sides = {}
         self._scene_version = scene.version
 
     def update(self):
@@ -973,6 +1045,11 @@ class RayTracer:
     # ------------------------------------------------------------------ #
     def _blocked(self, a, b, margin: float = 1e-3):
         """Any-hit test of segments on the active backend (BVH or brute force)."""
+        if self._memo is not None:
+            return self._memo("blocked", self._ask_blocked, np.atleast_2d(np.asarray(a, float)), np.atleast_2d(np.asarray(b, float)), margin)
+        return self._ask_blocked(a, b, margin)
+
+    def _ask_blocked(self, a, b, margin):
         if self.bvh is not None:
             a = np.atleast_2d(np.asarray(a, float))
             b = np.atleast_2d(np.asarray(b, float))
@@ -983,6 +1060,11 @@ class RayTracer:
 
     def _cast(self, o, d, t_max=None):
         """Closest hit ``(t, triangle)`` of rays (unit directions) closer than ``t_max``."""
+        if self._memo is not None:
+            return self._memo("cast", self._ask_cast, np.asarray(o, float), np.asarray(d, float), t_max)
+        return self._ask_cast(o, d, t_max)
+
+    def _ask_cast(self, o, d, t_max):
         if self.bvh is not None:
             return self.bvh.closest_hit(o, d, t_max=t_max)
         return self.scene.cast(o, d, t_max=t_max)
@@ -1060,67 +1142,113 @@ class RayTracer:
     # ------------------------------------------------------------------ #
     def _reflection_sequences(self, tx):
         """Candidate face sequences of order >= 2 from a shoot-and-bounce launch."""
-        return self._launch(np.asarray(tx, float).reshape(1, 3))[0]
+        tx = np.asarray(tx, float).reshape(1, 3)
+        return self._launch(tx)[0] if self._memo is None else self._memo("launch", self._launch, tx)[0]
 
     def _launch(self, txs):
-        """Shoot-and-bounce launch of ``n_rays`` rays from every transmitter in
-        ``txs (M, 3)`` at once; returns one set of face sequences (order >= 2)
-        per transmitter. All rays of all transmitters share each closest-hit
-        query, the step that runs on the compute backend."""
+        """Face sequences (order >= 2) that a wave may take from every transmitter
+        in ``txs (M, 3)``, one set per transmitter: the faces that ``n_rays`` rays
+        hit one after the other. With ``refraction`` the rays also go on behind up
+        to ``max_transmissions`` walls (8.0). In small scenes (up to ``ALL_PAIRS``
+        pairs of faces) every pair in reach joins them, which without ``refraction``
+        starts at a face in sight (8.0)."""
         M = len(txs)
         out = [set() for _ in range(M)]
-        if self.max_depth < 2 or self.n_rays <= 0 or M == 0:
+        if self.max_depth < 2 or M == 0:
             return out
-        R = self.n_rays
-        src = np.repeat(np.arange(M), R)
-        o = np.repeat(np.asarray(txs, float), R, 0)
-        d = np.tile(_fibonacci_sphere(R), (M, 1))
-        hist = np.full((M * R, self.max_depth), -1)
-        alive = np.ones(M * R, bool)
-        for depth in range(self.max_depth):
-            idx = np.nonzero(alive)[0]
-            if not len(idx):
-                break
-            tg = np.full(len(idx), np.inf)
+        txs = np.asarray(txs, float)
+        walls = self.max_transmissions if self.use_refraction else 0
+        small = (len(self.faces.normal) + 1) ** 2 <= ALL_PAIRS
+        first = [set() for _ in range(M)]
+        if self.n_rays > 0 and not (small and self.use_refraction and self.max_depth == 2):
+            some = M if not walls else 8                              # rays multiply behind walls: fewer transmitters at once
+            for m0 in range(0, M, some):
+                for i, seq in self._bounce(txs[m0:m0 + some], walls):
+                    (out if len(seq) > 1 else first)[m0 + i].add(seq)
+        if small:
+            for i, tx in enumerate(txs):
+                seen = None if self.use_refraction else self._centres_seen(tx[None])[0] | {q[0] for q in first[i]}
+                out[i].update(map(tuple, self._pairs_in_reach(tx, seen).tolist()))
+        return out
+
+    def _bounce(self, txs, walls: int):
+        """Yields ``(transmitter, faces)`` for every sequence of up to
+        ``max_depth`` faces that reflects one of ``n_rays`` rays, which cross up to
+        ``walls`` walls. All rays of all transmitters share each closest-hit query,
+        the step that runs on the compute backend."""
+        M, R = len(txs), self.n_rays
+        src, o, d = np.repeat(np.arange(M), R), np.repeat(txs, R, 0), np.tile(_fibonacci_sphere(R), (M, 1))
+        hist, count, left = np.full((M * R, self.max_depth), NO_FACE), np.zeros(M * R, int), np.full(M * R, walls)
+        while len(src):
+            tg = np.full(len(src), np.inf)
             if self.use_ground:
                 with np.errstate(divide="ignore", invalid="ignore"):
-                    tg = (self.scene.ground_z - o[idx, 2]) / d[idx, 2]
+                    tg = (self.scene.ground_z - o[:, 2]) / d[:, 2]
                 tg = np.where((tg > 1e-6) & np.isfinite(tg), tg, np.inf)
             # the ground hit bounds the search: boxes beyond it are skipped
-            t, tri = self._cast(o[idx], d[idx], t_max=tg)
-            if len(self.faces.tri_face):
-                face = np.where(tri >= 0, self.faces.tri_face[np.maximum(tri, 0)], -1)
-            else:                                                     # empty scene
-                face = np.full(len(tri), -1)
+            t, tri = self._cast(o, d, t_max=tg)
+            face = np.where(tri >= 0, self.faces.tri_face[np.maximum(tri, 0)], NO_FACE) if len(self.faces.tri_face) else np.full(len(tri), NO_FACE)
             if self.use_ground:
                 g = tg < t
-                t = np.where(g, tg, t)
-                face = np.where(g, GROUND, face)
-            hitm = np.isfinite(t)
-            alive[idx[~hitm]] = False
-            idx, t, face = idx[hitm], t[hitm], face[hitm]
-            hist[idx, depth] = face
+                t, face = np.where(g, tg, t), np.where(g, GROUND, face)
+            hit = np.isfinite(t)
+            src, d, hist, count, left, face = (x[hit] for x in (src, d, hist, count, left, face))
+            o = o[hit] + t[hit, None] * d
+            on = (left > 0) & (face != GROUND)                        # these also go on behind the wall
+            if on.any() and self._ground_face.any():
+                on[on] = ~self._ground_face[face[on]]
+            behind = [x[on] for x in (src, o, d, hist, count, left - 1)]
+            hist[np.arange(len(hist)), count] = face
+            count += 1
+            row = src
+            for x in hist.T:                                          # number the different rows, one column after the other
+                _, at, row = np.unique(row * (len(self.faces.normal) - NO_FACE) + x - NO_FACE, return_index=True, return_inverse=True)
+            for i, seq in zip(src[at].tolist(), hist[at].tolist()):
+                yield i, tuple(x for x in seq if x != NO_FACE)
             n, _, _ = self._face_geom(face)
-            o[idx] = o[idx] + t[:, None] * d[idx]
-            dd = d[idx]
-            d[idx] = dd - 2 * np.sum(dd * n, 1, keepdims=True) * n
-            if depth >= 1:
-                rows = np.unique(np.c_[src[idx], hist[idx, :depth + 1]], axis=0)
-                for row in rows:
-                    out[int(row[0])].add(tuple(int(x) for x in row[1:]))
-        return out
+            go = count < self.max_depth
+            bounced = [x[go] for x in (src, o, d - 2 * np.sum(d * n, 1, keepdims=True) * n, hist, count, left)]
+            src, o, d, hist, count, left = (np.concatenate(x) for x in zip(behind, bounced))
+
+    def _pairs_in_reach(self, tx, first=None):
+        """Pairs of faces ``(K, 2)`` that can reflect a wave of ``tx`` one after
+        the other, as far as their boxes tell and whatever stands in between.
+        ``first``: only pairs that start at these faces (default: at any)."""
+        F = self.faces
+        f = np.r_[[GROUND] * bool(self.use_ground), np.arange(len(F.normal))].astype(int)
+        ball = np.linalg.norm(0.5 * (F.hi - F.lo), axis=1)
+        mid, half = 0.5 * (F.lo + F.hi), 0.5 * (F.hi - F.lo)
+        if self.use_ground:
+            mid, half = np.r_[[[tx[0], tx[1], self.scene.ground_z]], mid], np.r_[[[1e6, 1e6, 0.0]], half]
+            ball = np.r_[1.5e6, ball]
+        a = np.arange(len(f)) if first is None else np.nonzero(np.isin(f, list(first)))[0]
+        if not len(a) or len(f) < 2:
+            return np.zeros((0, 2), int)
+        n, off, _ = self._face_geom(f[a])
+        height = n @ tx - off
+        # the wave leaves the first face on the side of tx: the second one must reach over to this side
+        ok = (np.sign(height)[:, None] * (n @ mid.T - off[:, None]) + np.abs(n) @ half.T > 1e-3) & (np.abs(height) > 1e-3)[:, None]
+        # and lie in the cone from the mirror image of tx through the first face, not nearer than that face
+        image = tx - 2 * height[:, None] * n
+        u, v = mid[a] - image, mid[None] - image[:, None]
+        du, dv = np.maximum(np.linalg.norm(u, axis=1), 1e-9), np.maximum(np.linalg.norm(v, axis=2), 1e-9)
+        wide = [np.where(r >= x, np.pi, np.arcsin(np.minimum(r / x, 1.0))) for r, x in ((ball[a], du), (ball[None], dv))]
+        apart = np.arccos(np.clip(np.einsum("ij,ikj->ik", u, v) / (du[:, None] * dv), -1.0, 1.0))
+        ok &= (apart <= wide[0][:, None] + wide[1] + 1e-9) & (dv + ball >= (du - ball[a])[:, None]) & (f[a][:, None] != f)
+        i, j = np.nonzero(ok)
+        return np.c_[f[a[i]], f[j]]
 
     def _trace_sequence(self, tx, rx, seq, fc, rx_sel=None):
         """Image-method paths for one face sequence to every receiver."""
         return self._trace_sequences(tx, rx, np.array([seq], dtype=int).reshape(1, len(seq)), fc, rx_sel=rx_sel)
 
-    def _trace_sequences(self, tx, rx, seqs, fc, rx_sel=None, max_pairs: int = 2_000_000):
+    def _trace_sequences(self, tx, rx, seqs, fc, rx_sel=None, max_pairs: int = 200_000):
         """Image-method paths for ``K`` face sequences of one order ``m`` (``seqs``
         is ``(K, m)``) to every receiver, all (sequence, receiver) pairs at once.
 
-        Pairs are built in chunks of at most ``max_pairs``; the geometric tests
-        drop impossible pairs early, and one blockage query checks every segment
-        of every surviving path."""
+        A quick test in blocks of up to ``max_pairs`` finds the pairs whose last
+        reflection falls in the box of the face, the exact geometry drops more of
+        them, and one blockage query checks every segment of the paths left."""
         seqs = np.asarray(seqs, dtype=int)
         K, m = seqs.shape
         sel_all = np.arange(len(rx)) if rx_sel is None else np.asarray(rx_sel, dtype=int)
@@ -1133,35 +1261,30 @@ class RayTracer:
         for j in range(m):
             I = IM[:, j]
             IM[:, j + 1] = I - 2 * (np.sum(I * n_f[:, j], 1) - off_f[:, j])[:, None] * n_f[:, j]
-        found_k, found_r, found_pts = [], [], []
-        Ns = len(sel_all)
-        kc = max(1, max_pairs // Ns)
-        for k0 in range(0, K, kc):
-            kk = np.arange(k0, min(K, k0 + kc))
-            pk = np.repeat(kk, Ns)
-            pr = np.tile(sel_all, len(kk))
-            target = rx[pr]
-            pts = np.zeros((len(pk), m, 3))
-            for j in range(m - 1, -1, -1):
-                I = IM[pk, j + 1]
-                nn = n_f[pk, j]
-                dvec = target - I
-                den = np.sum(dvec * nn, 1)
-                with np.errstate(divide="ignore", invalid="ignore"):
-                    t = (off_f[pk, j] - np.sum(I * nn, 1)) / den
-                ok = np.isfinite(t) & (t > 1e-9) & (t < 1 - 1e-9)
-                P = I[ok] + t[ok, None] * dvec[ok]
-                inside = self._inside_face(seqs[pk[ok], j], P)
-                keep = np.nonzero(ok)[0][inside]
-                pk, pr, pts, target = pk[keep], pr[keep], pts[keep], P[inside]
-                pts[:, j] = target
-                if not len(pk):
-                    break
-            if len(pk):
-                found_k.append(pk), found_r.append(pr), found_pts.append(pts)
-        if not found_k:
-            return None
-        pk, pr, pts = np.concatenate(found_k), np.concatenate(found_r), np.concatenate(found_pts)
+        if m:
+            step = max(1, max_pairs // len(sel_all))
+            pk, pr = (np.concatenate(x) for x in zip(*(self._toward_faces(k0, k0 + step, IM[:, m], n_f[:, -1], off_f[:, -1], seqs[:, -1], rx[sel_all])
+                                                       for k0 in range(0, K, step))))
+            pr = sel_all[pr]
+        else:
+            pk, pr = np.zeros(len(sel_all), int), sel_all
+        target = rx[pr]
+        pts = np.zeros((len(pk), m, 3))
+        for j in range(m - 1, -1, -1):
+            I = IM[pk, j + 1]
+            nn = n_f[pk, j]
+            dvec = target - I
+            den = np.sum(dvec * nn, 1)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                t = (off_f[pk, j] - np.sum(I * nn, 1)) / den
+            ok = np.isfinite(t) & (t > 1e-9) & (t < 1 - 1e-9)
+            P = I[ok] + t[ok, None] * dvec[ok]
+            inside = self._inside_face(seqs[pk[ok], j], P)
+            keep = np.nonzero(ok)[0][inside]
+            pk, pr, pts, target = pk[keep], pr[keep], pts[keep], P[inside]
+            pts[:, j] = target
+            if not len(pk):
+                return None
         chain = np.concatenate([np.repeat(tx[None, None], len(pk), 0), pts, rx[pr][:, None]], 1)
         # every segment free; reflection points must not hit the ground plane from below
         segblk = self._blocked(chain[:, :-1].reshape(-1, 3), chain[:, 1:].reshape(-1, 3)).reshape(len(pk), m + 1)
@@ -1217,7 +1340,7 @@ class RayTracer:
                         te[w], tm[w], _, _ = slab_coefficients(self.scene.materials[mu], fc, cos_i[w])
             rough = np.exp(-2 * (k0_ * sig_u[mj] * cos_i) ** 2) * np.sqrt(1 - scat_u[mj] ** 2)
             te, tm = te * rough, tm * rough
-            M = _reflect_field(M, ki, kr, nn, te, tm)
+            M = self._through_surfaces(M, ki, seqs[pk, j], fc, "reflected", rough, _reflect_field(M, ki, kr, nn, te, tm))
         if trans is not None:
             M = trans(M, m, kdir[:, m])
         doa = -kdir[:, -1]
@@ -1232,6 +1355,24 @@ class RayTracer:
                     kind=kind, order=np.full(S, m), points=chain[:, 1:-1], faces=seqs[pk],
                     inter=np.full((S, m), INTER_REFLECTION), ntrans=nt,
                     **({} if X is None else {"cross": X}))
+
+    def _toward_faces(self, k0, k1, image, n, off, faces, rx, margin: float = 1e-5):
+        """Pairs ``(k, r)`` of the rows ``k0 <= k < k1`` where the line from the
+        mirror image ``image[k]`` to ``rx[r]`` crosses the plane of ``faces[k]``
+        between the two and inside the box of the face, ``margin`` metres wider."""
+        image, n, off, f = image[k0:k1], n[k0:k1], off[k0:k1], faces[k0:k1]
+        lo, hi = np.full((len(f), 3), -np.inf), np.full((len(f), 3), np.inf)
+        w = f != GROUND
+        lo[w], hi[w] = self.faces.lo[f[w]] - margin, self.faces.hi[f[w]] + margin
+        h = np.sum(image * n, 1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t = (off - h)[:, None] / (n @ rx.T - h[:, None])
+            ok = (t > 0) & (t < 1)
+            for x in range(3):
+                p = image[:, x, None] + t * (rx[:, x] - image[:, x, None])
+                ok &= (p >= lo[:, x, None]) & (p <= hi[:, x, None])
+        k, r = np.nonzero(ok)
+        return k + k0, r
 
     def _crossings(self, a, b, segblk):
         """Walls crossed by the blocked segments ``a -> b`` of ``P`` paths
@@ -1288,7 +1429,7 @@ class RayTracer:
                 w = mat == mu
                 _, _, tte[w], ttm[w] = slab_coefficients(self.scene.materials[mu], fc, cos_i[w])
             M = M.astype(complex)
-            M[sel] = _transmit_field(M[sel], k[sel], nn, tte, ttm)
+            M[sel] = self._through_surfaces(M[sel], k[sel], f[sel], fc, "transmitted", 1.0, _transmit_field(M[sel], k[sel], nn, tte, ttm))
         return M
 
     def _los(self, tx, rx, fc):
@@ -1330,10 +1471,20 @@ class RayTracer:
         s = np.linspace(0.05, 0.95, 5)
         pts = E.p0[:, None] + (E.length[:, None, None] * s[None, :, None]) * E.e[:, None] + 0.01 * E.out[:, None]
         dist = np.linalg.norm(pts - tx, axis=-1).min(1)
-        near = dist <= self.max_edge_distance
-        flat = pts.reshape(-1, 3)
-        vis = ~self._blocked(np.repeat(tx[None], len(flat), 0), flat).reshape(len(E.length), len(s))
-        return np.nonzero(near & vis.any(1))[0]
+        near = np.nonzero((dist <= self.max_edge_distance) & self._outside_wedges(tx[None])[:, 0])[0]
+        if len(E.length) * len(self.faces.normal) <= ALL_FACES:       # a small scene: the paths are tested anyway (8.0)
+            return near
+        flat = pts[near].reshape(-1, 3)
+        vis = ~self._blocked(np.repeat(tx[None], len(flat), 0), flat).reshape(len(near), len(s))
+        return near[vis.any(1)]
+
+    def _outside_wedges(self, points, edges=slice(None)):
+        """Which ``points (P, 3)`` lie outside the solid wedge of every edge, a
+        mask ``(E, P)``. Waves from inside a wedge do not reach its edge."""
+        E = self.edges
+        p0, n0, t0 = E.p0[edges], E.n0[edges], E.t0[edges]
+        y, x = (v @ points.T - np.sum(v * p0, 1)[:, None] for v in (n0, t0))
+        return np.mod(np.arctan2(y, x) + 1e-9, 2 * np.pi) <= E.n[edges][:, None] * np.pi + 2e-9
 
     def _utd_field(self, M, ki, ko, pe, phi, phi_p, sp, s, fc):
         """Field vectors ``M (S, 3, 2)`` arriving along ``ki`` after UTD
@@ -1346,13 +1497,15 @@ class RayTracer:
         lim = nw * np.pi
         sin_b0 = np.linalg.norm(np.cross(ki, ev), axis=1)
         Lp = s * sp / (s + sp) * sin_b0 ** 2
-        # Luebbers: Fresnel coefficients of the two faces at the grazing angles
+        # Luebbers: Fresnel coefficients of the two faces, each at the angle of the ray that runs closer to it, the
+        # arriving or the leaving one: the loss is then the same in both directions
+        close, wide = np.minimum(phi, phi_p), np.maximum(phi, phi_p)
         u0, i0 = np.unique(E.mat0[pe], return_inverse=True)
         un, i_n = np.unique(E.matn[pe], return_inverse=True)
         eps0 = self._eps(u0, fc)[i0]
         epsn = self._eps(un, fc)[i_n]
-        r0 = fresnel_coefficients(eps0, np.sin(phi_p))         # grazing phi' on face 0
-        rn = fresnel_coefficients(epsn, np.sin(np.clip(lim - phi, 0, np.pi)))
+        r0 = fresnel_coefficients(eps0, np.sin(close))
+        rn = fresnel_coefficients(epsn, np.sin(lim - wide))
         Ds, Dh = utd_coefficients(phi + 1e-7, phi_p, nw, k, Lp, sin_b0, r0=r0, rn=rn)
         phi_i = -_unit(np.cross(ev, ki))
         beta_i = np.cross(phi_i, ki)
@@ -1461,7 +1614,42 @@ class RayTracer:
                     te[w], tm[w], _, _ = slab_coefficients(self.scene.materials[mu], fc, cos_i[w])
         k0_ = 2 * np.pi * fc / SPEED_OF_LIGHT
         rough = np.exp(-2 * (k0_ * self._sigma(u_m)[inv] * cos_i) ** 2) * np.sqrt(1 - self._scat(u_m)[inv] ** 2)
-        return _reflect_field(M, ki, kr, nn, te * rough, tm * rough)
+        return self._through_surfaces(M, ki, faces, fc, "reflected", rough, _reflect_field(M, ki, kr, nn, te * rough, tm * rough))
+
+    def _through_surfaces(self, M, ki, faces, fc, side, factor, out):
+        """``out`` with the field vectors of ``faces`` that have an inner structure
+        (:mod:`propagon.fullwave.walls`, 7.2) in place of those of plain layers."""
+        def of(mu):                                                         # layered ground (8.0) always counts
+            surf = getattr(self.scene.materials[mu] if mu >= 0 else self.scene.ground_material, "surface", None)
+            slab = self.wall_model == "slab" and mu >= 0 or side != "reflected"
+            return surf if slab or getattr(surf, "always", False) else None
+        if not any(of(mu) is not None for mu in range(-1, len(self.scene.materials))):
+            return out
+        nn, _, mat = self._face_geom(faces)
+        for mu in np.unique(mat):
+            surf = of(mu)
+            if surf is not None:
+                w = mat == mu
+                out = out.astype(complex)
+                out[w] = surf.apply(M[w], ki[w], nn[w], fc, side, along=self._longest_sides(faces[w]))[0] * np.broadcast_to(factor, len(w))[w][:, None, None]
+        return out
+
+    def _longest_sides(self, faces):
+        """Unit vectors ``(S, 3)`` along the longest side of each of ``faces``
+        (the ground: east), which the inside of roofs and floors follows."""
+        out = np.tile([1.0, 0.0, 0.0], (len(faces), 1))
+        for f in np.unique(faces[faces >= 0]):
+            if f not in self._sides:
+                count, tri = {}, self.faces.tri[f]
+                for T in self.tris[tri[tri >= 0]]:
+                    for a, b in zip(T, np.roll(T, -1, axis=0)):
+                        count.setdefault(frozenset((tuple(np.round(a, 4)), tuple(np.round(b, 4)))), []).append(b - a)
+                sides = np.array([v[0] for v in count.values() if len(v) == 1] or [[1.0, 0.0, 0.0]])       # not those between two triangles
+                size = np.linalg.norm(sides, axis=1)
+                k = np.argmax(size > size.max() * (1 - 1e-6))
+                self._sides[f] = sides[k] / size[k]
+            out[faces == f] = self._sides[f]
+        return out
 
     def _image(self, P, faces):
         """Mirror points ``P (S, 3)`` in the planes of ``faces (S,)``; rows with
@@ -1532,6 +1720,25 @@ class RayTracer:
             out[int(i)].add(int(f))
         return out
 
+    def _centres_seen(self, points, max_pairs: int = 1_000_000):
+        """Faces with a centre that each point sees, a list of sets: small ones and those seen at a grazing angle, such
+        as the roof of a lower house, which the rays of a fan can miss."""
+        out = [set() for _ in range(len(points))]
+        F = self.faces
+        if not len(F.normal):
+            return out
+        w = (F.tri >= 0)[:, :, None, None]
+        cen = (self.tris[np.maximum(F.tri, 0)] * w).sum((1, 2)) / np.maximum(3 * w.sum((1, 2)), 1)
+        step = max(1, max_pairs // len(cen))
+        for c0 in range(0, len(points), step):
+            p = points[c0:c0 + step]
+            side = p @ F.normal.T - np.sum(cen * F.normal, 1)
+            i, f = np.nonzero(np.abs(side) > 1e-3)
+            seen = ~self._blocked(p[i], cen[f] + 0.01 * np.sign(side[i, f])[:, None] * F.normal[f])
+            for a, b in zip(i[seen], f[seen]):
+                out[c0 + a].add(int(b))
+        return out
+
     def _edge_fans(self):
         """Faces seen from the middle of every edge (cached, TX independent)."""
         if getattr(self, "_edge_fan_cache", None) is None:
@@ -1552,33 +1759,8 @@ class RayTracer:
                 a = np.mod(np.arctan2(np.sum(u * E.n0[e_], 1), np.sum(u * E.t0[e_], 1)), 2 * np.pi)
                 return a <= E.n[e_] * np.pi
             sets = self._fan_faces(pts, None, self.mixed_rays, keep, band=self.mixed_band)
-            fan = [set().union(*(sets[k * nE + e] for k in range(len(fr)))) for e in range(nE)]
-            # plus every face whose centre is in front of the edge, inside its
-            # exterior wedge and visible from one of the three points
-            F = len(self.faces.normal)
-            if F:
-                T = self.tris[np.maximum(self.faces.tri, 0)]                      # (F, K, 3, 3)
-                w = (self.faces.tri >= 0)[:, :, None, None]
-                cen = (T * w).sum((1, 2)) / np.maximum(w.sum((1, 2)), 1)
-                ee, ff = np.meshgrid(np.arange(nE), np.arange(F), indexing="ij")
-                ee, ff = ee.ravel(), ff.ravel()
-                mid = E.p0[ee] + 0.5 * E.length[ee][:, None] * E.e[ee]
-                v = cen[ff] - mid
-                side = np.sum(-v * self.faces.normal[ff], 1)
-                front = np.abs(side) > 1e-3                                # the edge is not in the face plane
-                ev = E.e[ee]
-                u = v - np.sum(v * ev, 1)[:, None] * ev
-                ang = np.mod(np.arctan2(np.sum(u * E.n0[ee], 1), np.sum(u * E.t0[ee], 1)), 2 * np.pi)
-                ok = front & (ang <= E.n[ee] * np.pi) & (np.linalg.norm(u, axis=1) > 1e-3)
-                ee, ff, side = ee[ok], ff[ok], np.sign(side[ok])
-                vis = np.zeros(len(ee), bool)
-                for frac in fr:
-                    pp = E.p0[ee] + (frac * E.length[ee])[:, None] * E.e[ee] + 0.01 * E.out[ee]
-                    tgt = cen[ff] + 0.01 * side[:, None] * self.faces.normal[ff]
-                    left = np.nonzero(~vis)[0]
-                    vis[left] = ~self._blocked(pp[left], tgt[left])
-                for e_, f_ in zip(ee[vis], ff[vis]):
-                    fan[int(e_)].add(int(f_))
+            centres = self._centres_seen(pts)
+            fan = [set().union(*(s[k * nE + e] for k in range(len(fr)) for s in (sets, centres))) for e in range(nE)]
             self._edge_fan_cache = fan
         return self._edge_fan_cache
 
@@ -1750,27 +1932,48 @@ class RayTracer:
         recs = []
         if self.max_depth < 2:
             return recs
-        vis = self._first_faces(tx) | set(first_valid)
-        if self.use_diffraction and len(self.edges.length):
+        near = np.nonzero(np.linalg.norm(self.edges.p0 + 0.5 * self.edges.length[:, None] * self.edges.e - tx,
+                                         axis=1) <= self.max_edge_distance)[0] if self.use_diffraction else []
+        small = len(near) * len(self.faces.normal) <= ALL_FACES
+        if small and len(near):
+            # one reflection in a small scene: trying every face takes less time than looking for the ones in sight, and
+            # misses none
+            f = np.r_[[GROUND] * bool(self.use_ground), np.arange(len(self.faces.normal))].astype(int)
+            n, off, _ = self._face_geom(f)
+            image = tx - 2 * (n @ tx - off)[:, None] * n
+            box = np.stack([self.faces.lo, self.faces.hi])
+            corners = np.stack([box[[i, j, k], :, [0, 1, 2]].T for i in (0, 1) for j in (0, 1) for k in (0, 1)], 1).reshape(-1, 3)
+            reach = np.ones((len(self.edges.length), len(f)), bool)    # some of the face is outside the wedge of the edge
+            reach[:, f != GROUND] = self._outside_wedges(corners).reshape(len(reach), -1, 8).any(2)
+            e0, f0 = np.nonzero((reach & self._outside_wedges(image))[near])
+            e1, f1 = np.nonzero(reach[lit_edges])
+            rows = np.full((len(e0) + len(e1), 3), NO_FACE)
+            rows[:len(e0), 0], rows[:len(e0), 1] = f[f0], near[e0]
+            rows[len(e0):, 1], rows[len(e0):, 2] = np.asarray(lit_edges)[e1], f[f1]
+            r = self._mixed_paths(tx, rx, fc, rows, "edge")
+            if r is not None:
+                recs.append(r)
+        if self.use_scattering or not small or self.max_depth >= 3:
+            vis = self._first_faces(tx) | set(first_valid) | self._centres_seen(tx[None])[0]
+        if len(near) and (not small or self.max_depth >= 3):
             fans = self._edge_fans()
             lit = set(int(e) for e in lit_edges)
-            near = np.nonzero(np.linalg.norm(self.edges.p0 + 0.5 * self.edges.length[:, None] * self.edges.e - tx,
-                                             axis=1) <= self.max_edge_distance)[0]
             # reflection before the edge: the face is seen from the TX and from the edge
             pre = {int(e): sorted(fans[e] & vis) for e in near}
-            rows = [(a, e, NO_FACE) for e, fl in pre.items() for a in fl]
+            rows = [(a, e, NO_FACE) for e, fl in pre.items() for a in fl] if not small else []
             r = self._mixed_paths(tx, rx, fc, np.array(rows, dtype=int).reshape(-1, 3), "edge") if rows else None
             if r is not None:
                 recs.append(r)
             # reflection after the edge: the face is seen from the receiver
-            post_rx = self._fan_faces(rx, None, self.mixed_rays, band=self.mixed_band)
+            post_rx = [a | b for a, b in zip(self._fan_faces(rx, None, self.mixed_rays, band=self.mixed_band), self._centres_seen(rx))]
             rows = []
             for ri, gs in enumerate(post_rx):
                 if not gs:
                     continue
                 gl = sorted(gs)
-                for e in lit:
-                    rows.extend((NO_FACE, e, g_, ri) for g_ in gl)
+                for e in pre if small else lit:
+                    if not small:
+                        rows.extend((NO_FACE, e, g_, ri) for g_ in gl)
                     if self.max_depth >= 3:
                         rows.extend((a, e, g_, ri) for a in pre.get(e, ()) for g_ in gl)
             if rows:
@@ -1924,9 +2127,23 @@ class RayTracer:
         """Trace all paths from ``tx`` (3,) to receivers ``rx`` (N, 3) at carrier ``fc`` [Hz].
 
         ``tx_velocity`` (3,) and ``rx_velocity`` (3,) or (N, 3) in m/s, together
-        with the velocities of the scene's objects, give :attr:`Paths.doppler`."""
+        with the velocities of the scene's objects, give :attr:`Paths.doppler`.
+        (7.7) Antennas that people wear or hold (:meth:`Body.wear <propagon.bodies.Body.wear>`) can take the place of
+        ``tx`` and of ``rx``, also in a list with other positions. They bring their own velocity and turn."""
         p = self._trace_one(tx, rx, fc)
-        return self._with_doppler(p, tx_velocity, rx_velocity)
+        return self._with_doppler(p, tx_velocity, rx_velocity, tx, rx)
+
+    def trace_band(self, tx, rx, band, tol: float = 0.01, nodes: int | None = None, max_nodes: int = 257,
+                   tx_velocity=None, rx_velocity=None):
+        """(7.6) Trace once for a whole band ``band = (lowest, highest)`` in Hz.
+
+        The search for paths runs once; materials, edges, walls with an inside, trees and weather answer
+        at Chebyshev points of the band, 5 at first and then twice as many until the
+        fields in between are known within ``tol`` of the field at a receiver (``nodes`` fixes the number, ``max_nodes`` limits it).
+        Returns :class:`~propagon.wideband.BandPaths`: the :class:`Paths` at the middle of the band
+        that also gives responses over frequency, received pulses and channels whose paths change over the band."""
+        from .wideband import trace_band
+        return trace_band(self, tx, rx, band, tol, nodes, max_nodes, tx_velocity, rx_velocity)
 
     def trace_many(self, txs, rx, fc: float, tx_velocity=None, rx_velocity=None) -> list:
         """Trace from several transmitters ``txs (M, 3)`` at once: one
@@ -1936,7 +2153,7 @@ class RayTracer:
         ``[trace(t, rx, fc) for t in txs]``. ``tx_velocity`` is ``(3,)`` or
         ``(M, 3)``; ``rx_velocity`` as in :meth:`trace` (or a list, one per transmitter)."""
         self.update()
-        txs = np.atleast_2d(np.asarray(txs, float)).reshape(-1, 3)
+        given, txs = txs, np.atleast_2d(np.asarray(txs, float)).reshape(-1, 3)
         rxs = list(rx) if isinstance(rx, (list, tuple)) else [rx] * len(txs)
         if len(rxs) != len(txs):
             raise ValueError("rx must be one array or one array per transmitter")
@@ -1944,17 +2161,19 @@ class RayTracer:
             np.asarray(tx_velocity, float), (len(txs), 3))
         vr = list(rx_velocity) if isinstance(rx_velocity, (list, tuple)) else [rx_velocity] * len(txs)
         launch = self._launch(txs) if (self.use_reflection and self.max_depth >= 2) else [None] * len(txs)
-        return [self._with_doppler(self._trace_one(t, r, fc, launch=l), v, w)
-                for t, r, l, v, w in zip(txs, rxs, launch, vt, vr)]
+        on = dict(_worn(given))
+        return [self._with_doppler(self._trace_one(t, r, fc, launch=l), v, w, on.get(i), r)
+                for i, (t, r, l, v, w) in enumerate(zip(txs, rxs, launch, vt, vr))]
 
     def trace_series(self, tx, rx, fc: float, times, tx_velocity=None, rx_velocity=None,
                      restore: bool = True) -> list:
         """Re-trace a moving scene at each of ``times`` (s): the objects move
         along their velocities (:meth:`Scene.step`), the transmitter by
         ``tx_velocity`` and the receivers by ``rx_velocity``, all from where they
-        are at time 0. Returns one :class:`Paths` per time, each with its Doppler
-        shifts. ``restore`` puts the objects back at the end."""
+        are at time 0, antennas that people wear or hold with the arm or leg that carries them. Returns one :class:`Paths` per
+        time, each with its Doppler shifts. ``restore`` puts the objects back at the end."""
         times = np.atleast_1d(np.asarray(times, float))
+        tx0, rx0 = tx, rx
         tx = np.asarray(tx, float).reshape(3)
         rx = np.atleast_2d(np.asarray(rx, float))
         vt = np.zeros(3) if tx_velocity is None else np.asarray(tx_velocity, float).reshape(3)
@@ -1963,31 +2182,51 @@ class RayTracer:
         saved = {k: (o.position.copy(), o.orientation.copy(), o.velocity.copy())
                  for k, o in self.scene.objects.items()}
 
+        axes = [(p, p.center.copy()) for p in self.scene.pillars.values()]
+        clouds = [(v, v.time, v.shift.copy()) for v in self.scene.volumes.values()]
+        clocks = [(b, b.time) for b in self.scene.bodies.values()]
+
         def reset():
             for k, (p, q, v) in saved.items():
                 o = self.scene.objects.get(k)
                 if o is not None:
                     o.position, o.orientation, o.velocity = p, q, v
+            for p, c in axes:
+                p.center = c.copy()
+            for v, t0, x0 in clouds:
+                v.time, v.shift = t0, x0.copy()
+            for b, t0 in clocks:
+                b.time = t0
         out = []
+        self._walk_from = (tx.copy(), rx.copy()) if clouds else None     # keep the leaves where they are while the antennas move
         try:
             for t in times:
                 reset()
                 self.scene.step(t)
-                out.append(self.trace(tx + vt * t, rx + vr * t, fc, vt, vr))
+                out.append(self.trace(_moved(tx0, tx, vt, t), _moved(rx0, rx, vr, t), fc, vt, vr))
         finally:
+            self._walk_from = None
             if restore:
                 reset()
         return out
 
-    def _with_doppler(self, p: Paths, tx_velocity, rx_velocity) -> Paths:
-        """Fill ``p.doppler`` (2.6)."""
+    def _with_doppler(self, p: Paths, tx_velocity, rx_velocity, tx=None, rx=None) -> Paths:
+        """Fill ``p.doppler`` (2.6). ``tx``, ``rx`` as given: antennas that a body wears bring their velocity and turn (7.7)."""
         N = p.n_rx
-        vt = np.zeros(3) if tx_velocity is None else np.asarray(tx_velocity, float).reshape(3)
+        vt = np.zeros(3) if tx_velocity is None else np.array(tx_velocity, float).reshape(3)
         vr = np.zeros((N, 3)) if rx_velocity is None else np.broadcast_to(
             np.asarray(rx_velocity, float), (N, 3)).copy()
+        for _, w in _worn(tx):
+            vt, p.tx_axes = w.velocity, w.orientation
+        for i, w in _worn(rx):
+            if p.rx_axes is None:
+                p.rx_axes = np.repeat(np.eye(3)[None], N, 0)
+            vr[i], p.rx_axes[i] = w.velocity, w.orientation
         p.tx_velocity, p.rx_velocity = vt.copy(), vr
         p.doppler = path_doppler(p.tx, p.points, p.interactions, p.dod, p.doa, p.valid, p.fc, vt, vr,
-                                 list(self.scene.objects.values()))
+                                 list(self.scene.objects.values()) + list(self.scene.pillars.values()) + list(self.scene.bodies.values()))
+        if p.sway is not None:
+            p.doppler = p.doppler + p.sway
         return p
 
     def _trace_one(self, tx, rx, fc: float, launch=None) -> Paths:
@@ -2008,7 +2247,7 @@ class RayTracer:
                 recs.append(rec)
         n_seq = 0
         if self.use_reflection:
-            first = list(range(len(self.faces.normal)))
+            first = list(range(len(self.faces.normal))) if self._hills is None else np.nonzero(~self._ground_face)[0].tolist()
             if self.use_ground:
                 first.append(GROUND)
             r = self._trace_sequences(tx, rx, np.array(first, dtype=int).reshape(-1, 1), fc)
@@ -2040,6 +2279,11 @@ class RayTracer:
             rec = self._scattering(tx, rx, fc)
             if rec is not None:
                 recs.append(rec)
+        if self.wall_model == "slab" and self.use_reflection and any(getattr(m, "surface", None) is not None for m in self.scene.materials):
+            from .fullwave.walls import grating_paths
+            rec = grating_paths(self, tx, rx, fc)
+            if rec is not None:
+                recs.append(rec)
         if self.use_mixed and (self.use_diffraction or self.use_scattering):
             lit_m = self._lit_edges(tx) if (self.use_diffraction and len(self.edges.length)) else []
             # mixed paths have no wall transmissions: receivers inside buildings get none
@@ -2048,6 +2292,18 @@ class RayTracer:
                 for r in self._mixed(tx, rx[out_rx], fc, lit_m, valid_first if self.use_reflection else []):
                     r["rx"] = out_rx[r["rx"]]
                     recs.append(r)
+        if self._hills is not None:
+            from .fullwave.landscape import over_terrain
+            recs = over_terrain(self, tx, rx, fc, recs, **self.terrain_waves)
+        if self.scene.pillars:
+            from .fullwave.creeping import around_pillars
+            recs = around_pillars(self, tx, rx, fc, recs)
+        if self.scene.bodies:
+            from .bodies import around_bodies
+            recs = around_bodies(self, tx, rx, fc, recs)
+        if self.scene.volumes:
+            from .volumes import through
+            recs = through(self, tx, rx, fc, recs)
         return self._assemble(tx, rx, fc, recs, dict(n_sequences=n_seq, n_lit_edges=n_edges,
                                                      n_faces=len(self.faces.normal),
                                                      n_edges=len(self.edges.length)))
@@ -2122,6 +2378,8 @@ class RayTracer:
                 r["ntrans"] = np.zeros(n, int)
             if "sphase" not in r:
                 r["sphase"] = np.ones((n, 2), complex)
+            if self.scene.volumes and "sway" not in r:
+                r["sway"] = np.zeros(n)
         D = max(D, max(r["points"].shape[1] for r in recs))
         T = max([max(self.max_transmissions, 1)] + [r["cross"].shape[2] for r in recs if "cross" in r])
         cat = lambda k: np.concatenate([r[k] for r in recs])     # noqa: E731
@@ -2160,7 +2418,19 @@ class RayTracer:
                      order=pad(cat("order"), 0), points=pad(pts, np.nan), faces=pad(fcs, -1),
                      valid=pad(np.ones(len(order), bool), False), info=info,
                      interactions=pad(its, 0), transmissions=pad(cat("ntrans"), 0),
-                     tiles=pad(tls, -1), crossings=pad(crs, -1), scatter_phase=pad(cat("sphase"), 1.0 + 0j))
+                     tiles=pad(tls, -1), crossings=pad(crs, -1), scatter_phase=pad(cat("sphase"), 1.0 + 0j),
+                     sway=pad(cat("sway"), 0.0) if self.scene.volumes else None)
+
+    @contextlib.contextmanager
+    def _map(self, x, y):
+        """While a grid ``x, y`` is traced: receivers up to half a cell beside a line share its slice of terrain (8.0)."""
+        self.update()
+        cell = [float(np.min(np.abs(np.diff(q)))) for q in (np.atleast_1d(x), np.atleast_1d(y)) if len(np.atleast_1d(q)) > 1]
+        self._side = 0.5 * min(cell) if cell else None
+        try:
+            yield
+        finally:
+            self._side = None
 
     def coverage(self, tx, x, y, z: float = 1.5, fc: float = 28e9, tx_pol: str = "V",
                  coherent: bool = False) -> dict:
@@ -2174,7 +2444,8 @@ class RayTracer:
             pts[:, 2] += self.scene.terrain.height(pts[:, 0], pts[:, 1])
         inside = self.scene.inside(pts) >= 0 if self.scene.n_buildings else np.zeros(len(pts), bool)
         out_idx = np.nonzero(~inside)[0]
-        paths = self.trace(tx, pts[out_idx], fc)
+        with self._map(x, y):
+            paths = self.trace(tx, pts[out_idx], fc)
         g = np.full(len(pts), np.nan)
         g[out_idx] = paths.gain_db(tx_pol, coherent)
         los = np.zeros(len(pts), bool)

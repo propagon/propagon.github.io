@@ -30,6 +30,11 @@ with real satellite motion:
 
 The Earth is a sphere of radius 6371 km (the TR 38.811 value); the J2
 coefficient and equatorial radius are those of WGS84/EGM96.
+
+``body="moon"`` or ``"mars"`` (8.0) puts the satellites around another
+:class:`~propagon.planets.World`: longitudes then count from its prime meridian at
+the epoch, and :func:`lunar_relays` gives four planned relay orbits. The pull of
+the Earth, which changes high lunar orbits over weeks, is left out.
 """
 from __future__ import annotations
 
@@ -116,9 +121,9 @@ def enu_basis(lat_deg, lon_deg):
     return np.stack([e, n, u])
 
 
-def ecef_to_enu(xyz, lat_deg, lon_deg, height_m=0.0):
+def ecef_to_enu(xyz, lat_deg, lon_deg, height_m=0.0, radius=EARTH_RADIUS):
     """Local east-north-up coordinates of ECEF points seen from a location."""
-    o = geodetic_to_ecef(lat_deg, lon_deg, height_m)
+    o = geodetic_to_ecef(lat_deg, lon_deg, height_m, radius)
     return (np.asarray(xyz, dtype=float) - o) @ enu_basis(lat_deg, lon_deg).T
 
 
@@ -158,10 +163,20 @@ def _rot(raan, inc, argp):
     return r
 
 
-def orbit_period(semi_major_axis_m=None, altitude_m=None) -> float:
+def _body(body):
+    """``(GM, radius, equatorial radius, J2, rotation)`` of the Earth, or of a :class:`~propagon.planets.World`."""
+    if body is None or str(getattr(body, "name", body)).lower() == "earth":
+        return GM_EARTH, EARTH_RADIUS, EARTH_RADIUS_EQ, J2, OMEGA_EARTH
+    from .planets import _world
+    w = _world(body)
+    return w.gm, w.radius, w.equatorial_radius, w.j2, w.rotation
+
+
+def orbit_period(semi_major_axis_m=None, altitude_m=None, body=None) -> float:
     """Orbital period in seconds, 2 pi sqrt(a^3 / GM)."""
-    a = semi_major_axis_m if semi_major_axis_m is not None else EARTH_RADIUS + altitude_m
-    return float(2 * np.pi * np.sqrt(np.asarray(a, dtype=float) ** 3 / GM_EARTH))
+    gm, radius = _body(body)[:2]
+    a = semi_major_axis_m if semi_major_axis_m is not None else radius + altitude_m
+    return float(2 * np.pi * np.sqrt(np.asarray(a, dtype=float) ** 3 / gm))
 
 
 # --------------------------------------------------------------------------- #
@@ -184,6 +199,7 @@ class Constellation:
     epoch: datetime = J2000
     names: list = field(default_factory=list)
     station_keeping: bool = False
+    body: object = None                       # the Earth, "moon", "mars" or a propagon.planets.World (8.0)
 
     def __post_init__(self):
         arrs = [np.atleast_1d(np.asarray(getattr(self, k), dtype=float)) for k in
@@ -202,13 +218,13 @@ class Constellation:
     @classmethod
     def custom(cls, altitude_m=None, eccentricity=0.0, inclination=0.0, raan=0.0,
                arg_perigee=0.0, true_anomaly=0.0, epoch=J2000, semi_major_axis=None,
-               names=None, station_keeping=False):
+               names=None, station_keeping=False, body=None):
         """Satellites from explicit elements. Give ``altitude_m`` (above the
-        6371 km sphere, circular orbits) or ``semi_major_axis``."""
+        6371 km sphere or that of ``body``, circular orbits) or ``semi_major_axis``."""
         a = semi_major_axis if semi_major_axis is not None else \
-            EARTH_RADIUS + np.asarray(altitude_m, dtype=float)
+            _body(body)[1] + np.asarray(altitude_m, dtype=float)
         return cls(a, eccentricity, inclination, raan, arg_perigee, true_anomaly, epoch,
-                   list(names or []), station_keeping)
+                   list(names or []), station_keeping, body)
 
     @classmethod
     def gso(cls, n_sat: int = 1, longitude_deg: float = 0.0, spacing_deg: float | None = None,
@@ -225,7 +241,7 @@ class Constellation:
     @classmethod
     def walker_delta(cls, altitude_m: float, inclination: float, n_planes: int,
                      sats_per_plane: int, phasing: int = 0, raan_offset: float = 0.0,
-                     raan_spread: float = 360.0, epoch=J2000, station_keeping=False):
+                     raan_spread: float = 360.0, epoch=J2000, station_keeping=False, body=None):
         """Walker delta pattern ``inclination: T/P/F`` with T = n_planes x
         sats_per_plane satellites on circular orbits. Plane p has RAAN
         ``raan_offset + p * raan_spread / P``; satellite s of plane p has the
@@ -236,8 +252,8 @@ class Constellation:
         raan = raan_offset + p * raan_spread / P
         u = 360.0 * (s / S + p * phasing / T)
         names = [f"P{pi:02d}S{si:02d}" for pi, si in zip(p.ravel(), s.ravel())]
-        return cls(EARTH_RADIUS + altitude_m, 0.0, inclination, raan.ravel(), 0.0,
-                   u.ravel() % 360.0, epoch, names, station_keeping)
+        return cls(_body(body)[1] + altitude_m, 0.0, inclination, raan.ravel(), 0.0,
+                   u.ravel() % 360.0, epoch, names, station_keeping, body)
 
     @classmethod
     def from_tle(cls, text: str, station_keeping: bool = False):
@@ -295,11 +311,16 @@ class Constellation:
 
     @property
     def altitude(self) -> np.ndarray:
-        return self.semi_major_axis - EARTH_RADIUS
+        return self.semi_major_axis - self.radius
+
+    @property
+    def radius(self) -> float:
+        """Radius in m of the sphere that the satellites fly around."""
+        return _body(self.body)[1]
 
     def orbit_period(self) -> np.ndarray:
         """Orbital periods (s) of all satellites."""
-        return 2 * np.pi * np.sqrt(self.semi_major_axis ** 3 / GM_EARTH)
+        return 2 * np.pi * np.sqrt(self.semi_major_axis ** 3 / _body(self.body)[0])
 
     def __len__(self):
         return self.n_sat
@@ -309,19 +330,21 @@ class Constellation:
         return Constellation(self.semi_major_axis[idx], self.eccentricity[idx],
                              self.inclination[idx], self.raan[idx], self.arg_perigee[idx],
                              self.true_anomaly[idx], self.epoch,
-                             [self.names[i] for i in idx], self.station_keeping)
+                             [self.names[i] for i in idx], self.station_keeping, self.body)
 
     def __add__(self, other: Constellation) -> Constellation:
         o = other
         if o.epoch != self.epoch:
             raise ValueError("constellations must share the epoch")
+        if _body(o.body) != _body(self.body):
+            raise ValueError("constellations must fly around the same body")
         cat = np.concatenate
         return Constellation(cat([self.semi_major_axis, o.semi_major_axis]),
                              cat([self.eccentricity, o.eccentricity]),
                              cat([self.inclination, o.inclination]), cat([self.raan, o.raan]),
                              cat([self.arg_perigee, o.arg_perigee]),
                              cat([self.true_anomaly, o.true_anomaly]), self.epoch,
-                             self.names + o.names, self.station_keeping and o.station_keeping)
+                             self.names + o.names, self.station_keeping and o.station_keeping, self.body)
 
     # ---------------- propagation ----------------
     def _nu_from_mean(self, M):
@@ -331,7 +354,7 @@ class Constellation:
         return 2 * np.arctan2(np.sqrt(1 + e) * np.sin(E / 2), np.sqrt(1 - e) * np.cos(E / 2))
 
     def mean_motion(self) -> np.ndarray:
-        return np.sqrt(GM_EARTH / self.semi_major_axis ** 3)
+        return np.sqrt(_body(self.body)[0] / self.semi_major_axis ** 3)
 
     def j2_rates(self):
         """Secular rates (rad/s) of RAAN, argument of perigee and mean anomaly
@@ -341,7 +364,8 @@ class Constellation:
         if self.station_keeping:
             return np.zeros_like(n), np.zeros_like(n), n
         p = a * (1 - e ** 2)
-        k = 1.5 * n * J2 * (EARTH_RADIUS_EQ / p) ** 2
+        _, _, equator, j2, _ = _body(self.body)
+        k = 1.5 * n * j2 * (equator / p) ** 2
         d_raan = -k * np.cos(i)
         d_argp = 0.5 * k * (5 * np.cos(i) ** 2 - 1)
         d_m = n + 0.5 * k * np.sqrt(1 - e ** 2) * (3 * np.cos(i) ** 2 - 1)
@@ -372,16 +396,18 @@ class Constellation:
         if not velocity:
             return pos
         p = a * (1 - e ** 2)
-        h = np.sqrt(GM_EARTH / p)
+        h = np.sqrt(_body(self.body)[0] / p)
         vf = np.stack([-h * np.sin(nu), h * (e + np.cos(nu)), np.zeros_like(r)], -1)
         return pos, np.einsum("stij,stj->sti", R, vf)
 
     def ecef(self, times=0.0, velocity: bool = False):
         """Earth-fixed positions (n_sat, T, 3); the Earth turns with the
         sidereal rate from its GMST at the epoch. Velocities (optional) are
-        relative to the rotating Earth."""
+        relative to the rotating Earth. For another ``body``: fixed to that body,
+        whose prime meridian lies along the inertial x axis at the epoch."""
         t = _seconds(times, self.epoch)
-        th = gmst(self.epoch) + OMEGA_EARTH * t
+        turn = _body(self.body)[4]
+        th = (gmst(self.epoch) if turn == OMEGA_EARTH else 0.0) + turn * t
         c, s = np.cos(th), np.sin(th)
         rot = np.zeros((t.size, 3, 3))
         rot[:, 0, 0], rot[:, 0, 1], rot[:, 1, 0], rot[:, 1, 1], rot[:, 2, 2] = c, s, -s, c, 1
@@ -389,13 +415,13 @@ class Constellation:
             return np.einsum("tij,stj->sti", rot, self.eci(t))
         p, v = self.eci(t, velocity=True)
         pe = np.einsum("tij,stj->sti", rot, p)
-        w = np.array([0.0, 0.0, OMEGA_EARTH])
+        w = np.array([0.0, 0.0, turn])
         ve = np.einsum("tij,stj->sti", rot, v) - np.cross(w, pe)
         return pe, ve
 
     def ground_track(self, times):
         """Sub-satellite latitude, longitude (deg) and altitude (m), (n_sat, T)."""
-        return ecef_to_geodetic(self.ecef(times))
+        return ecef_to_geodetic(self.ecef(times), self.radius)
 
     def ue_perspective(self, lat_deg, lon_deg, height_m=0.0, times=0.0,
                        min_elevation_deg: float = 10.0) -> dict:
@@ -404,7 +430,7 @@ class Constellation:
         of Propagon), slant range, radial velocity (m/s, positive when moving
         away) and the visibility mask ``elevation >= min_elevation_deg``."""
         pos, vel = self.ecef(times, velocity=True)
-        enu = ecef_to_enu(pos, lat_deg, lon_deg, height_m)
+        enu = ecef_to_enu(pos, lat_deg, lon_deg, height_m, self.radius)
         venu = vel @ enu_basis(lat_deg, lon_deg).T
         rng = np.linalg.norm(enu, axis=-1)
         el = np.rad2deg(np.arcsin(np.clip(enu[..., 2] / rng, -1, 1)))
@@ -425,7 +451,7 @@ class Constellation:
         v = self.ue_perspective(lat_deg, lon_deg, 0.0, times, min_elevation_deg or -90.0)
         t = v["times"]
         out = []
-        up = np.array([0.0, 0.0, EARTH_RADIUS])
+        up = np.array([0.0, 0.0, self.radius])
         for k in range(self.n_sat):
             if min_elevation_deg is not None and not v["visible"][k].any():
                 continue
@@ -476,3 +502,17 @@ def satellite_from_ue(lat_deg, lon_deg, elevation_deg, azimuth_deg, altitude_m,
     raan = lon_i - np.arctan2(np.cos(inc) * np.sin(u), np.cos(u))
     return Constellation(Rs, 0.0, np.rad2deg(inc), np.rad2deg(raan) % 360, 0.0,
                          np.rad2deg(u) % 360, ep, ["sat"])
+
+
+def lunar_relays(names=("LCRNS", "LCNS", "LNSS", "polar")) -> Constellation:
+    """Planned relay satellites of the Moon, one per name, on 1 January 2027: ``"LCRNS"``
+    (NASA, 30 hours), ``"LCNS"`` (ESA Moonlight, 24 hours) and ``"LNSS"`` (JAXA, 13 hours) stay
+    longest over the south pole, ``"polar"`` flies low over both poles in 6 hours.
+
+    The elements are those of Iiyama and Gao, arXiv:2510.25161, Table II, in the axes of
+    the Moon at the start (that of LCRNS belongs to 1 March 2027)."""
+    table = {"LCRNS": (11315.94, 0.692, 59.373, 321.019, 92.494, 0.0), "LCNS": (9748.14, 0.700, 50.638, 91.603, 94.344, 2.344),
+             "LNSS": (6541.40, 0.600, 62.940, 304.170, 90.013, 0.0), "polar": (3870.0, 0.0, 89.986, 34.191, 67.166, 7.026)}
+    names = [names] if isinstance(names, str) else list(names)
+    a, e, i, raan, argp, nu = np.array([table[n] for n in names]).T
+    return Constellation(a * 1e3, e, i, raan, argp, nu, datetime(2027, 1, 1, tzinfo=timezone.utc), names, body="moon")

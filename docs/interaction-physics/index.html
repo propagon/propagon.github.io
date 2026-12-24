@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Interaction physics</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v6.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v8.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -96,6 +96,16 @@
 <a href="../measurement-calibration/">Measurement calibration</a>
 <a href="../statistical-model/">Statistical model</a>
 </details>
+<details class="dgroup dfold"><summary><span>Full-wave accuracy</span><i>8</i></summary>
+<a href="../full-wave/">Full-wave solver</a>
+<a href="../full-wave-walls/">Walls with an inside</a>
+<a href="../full-wave-platforms/">Cars, aircraft and masts</a>
+<a href="../full-wave-radar/">Radar and moving bodies</a>
+<a href="../full-wave-volumes/">Trees and weather</a>
+<a href="../full-wave-band/">Whole bands</a>
+<a href="../full-wave-people/">People and worn antennas</a>
+<a href="../full-wave-planets/">The Moon and Mars</a>
+</details>
 <details class="dgroup dfold"><summary><span>Live digital twin</span><i>3</i></summary>
 <a href="../live-twin/">The live twin</a>
 <a href="../scene-editor/">3D scene editor</a>
@@ -113,6 +123,12 @@
 <a href="../gpu/">GPU backends</a>
 <a href="../link-level-models/">Link-level models</a>
 </details>
+<details class="dgroup dfold"><summary><span>Hardware in the loop</span><i>4</i></summary>
+<a href="../hardware/">Radios and the channel emulator</a>
+<a href="../open-5g-stacks/">Open 5G stacks</a>
+<a href="../test-signals/">Test signals</a>
+<a href="../over-the-air/">Over-the-air tests</a>
+</details>
 </aside>
 <article class="doc">
 <p class="crumb"><a href="../">Docs</a><span>/</span>Site-specific channels</p>
@@ -129,31 +145,45 @@ rt = pg.RayTracer(scene, max_depth=2,
                   scattering=True,
                   scattering_pattern=DirectivePattern(alpha_r=4),  # or {"itu-concrete": ..., "itu-glass": ...}
                   scattering_xpd=0.1)                     # 10 % of scattered power into cross-pol
+rx = [[45, 5, 1.5], [-20, -35, 1.5]]
 paths = rt.trace([0, 40, 20], rx, fc=3.5e9)
 
 paths.interactions   # (rx, path, point): 0 none, 1 reflection, 2 diffraction, 3 scattering
 paths.transmissions  # (rx, path): walls crossed</code></pre>
       <ul>
-        <li><strong>Refraction.</strong> With <code>refraction=True</code>, line-of-sight and reflected paths may cross up to <code>max_transmissions</code> walls. Each wall is a thin slab of its material with the ITU-R P.2040 transmission coefficients for TE and TM; the direction does not change. Receivers inside buildings now get paths. A path through one building equals free space times the slab coefficients exactly (a test checks it).</li>
-        <li><strong>Mixed paths.</strong> With <code>mixed=True</code>, paths combine one edge diffraction or one diffuse scattering with a specular reflection before, after or on both sides of it (reflection then diffraction, diffraction then reflection, reflection-diffraction-reflection, and the same with scattering), within <code>max_depth</code>. They are found by the image method from the mirrored transmitter or receiver. Candidate walls come from ray fans from the transmitter, from three points on every edge and from every receiver, with a band of low-elevation rays (<code>mixed_band</code>) for walls seen at grazing angles down long streets. With perfectly conducting wedge coefficients the paths are reciprocal: swapping transmitter and receiver gives the same paths and gains.</li>
+        <li><strong>Refraction.</strong> With <code>refraction=True</code>, line-of-sight and reflected paths may cross up to <code>max_transmissions</code> walls. Each wall is a thin slab of its material with the ITU-R P.2040 transmission coefficients for TE and TM; the direction does not change. Receivers inside buildings now get paths. A path through one building equals free space times the slab coefficients exactly (a test checks it). Since version 8.0 the rays that look for reflections go on behind walls too, so paths with two reflections in a room are found. Scenes of up to about 60 houses try every pair of walls and roofs.</li>
+        <li><strong>Mixed paths.</strong> With <code>mixed=True</code>, paths combine one edge diffraction or one diffuse scattering with a specular reflection before, after or on both sides of it (reflection then diffraction, diffraction then reflection, reflection-diffraction-reflection, and the same with scattering), within <code>max_depth</code>. They are found by the image method from the mirrored transmitter or receiver. Since version 8.0, scenes of up to about 25 houses try every edge with every wall and roof. In larger scenes, candidate walls come from ray fans from the transmitter, from three points on every edge and from every receiver, with a band of low-elevation rays (<code>mixed_band</code>) for walls seen at grazing angles down long streets. That misses 1 to 2 % of these paths.</li>
         <li><strong>Scattering patterns.</strong> The new module <code>propagon.scattering</code> has <code>LambertianPattern</code> (the default, as before), <code>DirectivePattern(alpha_r)</code> with a lobe around the specular direction, and <code>BackscatteringPattern(alpha_r, alpha_i, lambda_)</code> with a second lobe back towards the source. These are the effective-roughness patterns from the literature, normalised numerically so that each conserves the scattered power (to 0.03 %). <code>scattering_pattern</code> takes one pattern or a dictionary by material name; <code>scattering_xpd</code> moves a share of the scattered power into the cross polarization.</li>
         <li><strong>Lit region.</strong> <code>diffraction_lit_region=False</code> keeps only diffraction into the shadow region, where it matters most.</li>
         <li><strong>Checked against the exact wedge solution.</strong> For a perfectly conducting wedge, Propagon's diffraction coefficients agree with the exact eigenfunction solution to 0.01 dB, also at grazing incidence (<code>tests/test_interactions.py</code>).</li>
+        <li><strong>Checked in random scenes and towns (8.0).</strong> A link must lose the same on the way back, and when the scene is turned, moved or mirrored. 1,780 links among random houses, masts, people and trees do, within 0.02 dB. The table below shows how many links in random towns lack power because the search missed a path, next to a trace that tries every pair of walls. To repeat it: <code>tools/check_ray_tracer.py</code>.</li>
         <li><strong>Checked against NVIDIA Sionna RT 2.2.1.</strong> <code>tools/compare_sionna_rt.py sionna-physics</code> and <code>compare-physics</code> trace a Chicago block and an 8 by 8 street grid in both tools (results in <code>docs/interaction-benchmark.json</code> and <code>-metal.json</code>).
           <ul>
             <li>Refraction: the same paths, with per-path gains within 0.005 dB (median).</li>
             <li>Diffraction: about 28,000 paths found by both, 59 only by Sionna and about 2,500 only by Propagon. On metal, single-diffraction paths agree to 0.02 dB (median) unless the incident wave grazes a wall (within 10°). There the tools differ by 1 to 28 dB, and Propagon matches the exact wedge solution.</li>
             <li>On concrete the two tools use different published approximations for lossy wedges and differ by 1.7 to 5.6 dB (median) away from grazing. Neither is exact for lossy wedges.</li>
           </ul></li>
-        <li><strong>Where Sionna is still faster.</strong> Mixed diffraction paths on the 8 by 8 grid with 1,000 receivers took about 47 s with NumPy and 27 s with PyTorch on CPU threads in Propagon, and about 15 s in Sionna on the same CPU. Speeding up the candidate search is part of the next releases.</li>
+        <li><strong>Where Sionna is still faster.</strong> Mixed diffraction paths on the 8 by 8 grid with 1,000 receivers took about 47 s with NumPy and 27 s with PyTorch on CPU threads in Propagon, and about 15 s in Sionna on the same CPU (measured with version 2.5; since then compiled ray queries do most of this work).</li>
       </ul>
+      <h2 id="missed">Links that lack power in random towns</h2>
+      <p>Here waves cross up to two walls and reflect up to twice. The first number is the share of links that lack more than 0.1 dB, the second the share that lack more than 1 dB.</p>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Random town</th><th>Receivers</th><th>Up to version 7.0</th><th>Now</th><th>Now, <code>n_rays=200_000</code></th></tr></thead>
+        <tbody>
+          <tr><td>10 houses</td><td>Inside houses</td><td>44.0 % and 4.8 %</td><td>none</td><td>none</td></tr>
+          <tr><td>10 houses</td><td>In the street</td><td>5.9 % and 0.5 %</td><td>none</td><td>none</td></tr>
+          <tr><td>60 houses</td><td>Inside houses</td><td>45.0 % and 7.5 %</td><td>none</td><td>none</td></tr>
+          <tr><td>60 houses</td><td>In the street</td><td>12.7 % and 1.9 %</td><td>none</td><td>none</td></tr>
+          <tr><td>250 houses</td><td>Inside houses</td><td>51.6 % and 10.9 %</td><td>5.7 % and 2.9 %</td><td>0.1 % and none</td></tr>
+          <tr><td>250 houses</td><td>In the street</td><td>15.0 % and 2.0 %</td><td>2.9 % and none</td><td>0.1 % and none</td></tr>
+        </tbody></table></div>
       <p>Try it: <a href="../../demos/#interactions">interaction physics demo</a>, which traces a street grid with the 2.4 and 2.5 physics in your browser. Example <code>examples/31_interaction_physics.py</code>.</p>
       <p style="font-size:14px;color:var(--mute)">Sionna is an NVIDIA product. Propagon is independent of NVIDIA and not endorsed by it; Sionna was run unmodified from its public release for this comparison, and no Sionna code is used in Propagon.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/interaction-physics.html">Edit this page on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../gpu-ray-tracing/"><span>Previous</span>Ray-tracing engine</a><a class="next" href="../moving-scenes/"><span>Next</span>Moving scenes</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#missed">Links that lack power in random towns</a></nav>
 </div>
 </main>
 <footer class="site">

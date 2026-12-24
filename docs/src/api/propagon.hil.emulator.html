@@ -1,0 +1,120 @@
+<p class="crumb-mod"><code>from propagon.hil import emulator</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/hil/emulator.py">propagon/hil/emulator.py</a></p>
+<p>A channel emulator for streams of IQ samples.</p>
+<p><a href="#ChannelEmulator"><code>ChannelEmulator</code></a> takes samples block by block, for as long as they come, and gives back what a receiver would get after a time-varying MIMO channel, noise and a frequency offset. It keeps its state between the blocks: a stream cut into any blocks gives the same result as in one piece.</p>
+<p>The channel comes from a *source*, an object with <code>delays</code> (s, one per path) or <code>delays_at(t)</code>, <code>n_rx</code>, <code>n_tx</code> and <code>at(t)</code>, which returns the path coefficients <code>(n_rx, n_tx, n_paths)</code> at time <code>t</code>:</p>
+<ul><li><a href="#FadingSource"><code>FadingSource</code></a>: a TDL profile whose fading never repeats;</li><li><a href="#PlaybackSource"><code>PlaybackSource</code></a>: any <a href="{{docs}}api/propagon.simulation/#Channel"><code>propagon.Channel</code></a> with snapshots, from the statistical models, the ray tracer or a file;</li><li><a href="#StaticSource"><code>StaticSource</code></a>: fixed paths.</li></ul>
+<p>Between two updates every tap changes linearly, as in <a href="{{docs}}api/propagon.link.channel/#apply_channel_time"><code>propagon.link.channel.apply_channel_time</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#StaticSource"><code>StaticSource</code></a></td><td>class · Paths that do not change: gains (n_rx, n_tx, n_paths) (or (n_paths,) for one antenna on each side) and delays (s).</td></tr>
+<tr><td><a href="#FadingSource"><code>FadingSource</code></a></td><td>class · A TDL profile (TDL, or the letter of a TR 38.901 one) with a Jakes Doppler spectrum, as channel makes it, for any time: the fading does not repeat, however long the emulator runs.</td></tr>
+<tr><td><a href="#PlaybackSource"><code>PlaybackSource</code></a></td><td>class · The snapshots of a Channel, one after the other.</td></tr>
+<tr><td><a href="#ChannelEmulator"><code>ChannelEmulator</code></a></td><td>class · Sends a stream of samples through a channel that changes with time.</td></tr>
+<tr><td><a href="#as_source"><code>as_source</code></a></td><td>A source from whatever describes a channel: a source, a Channel, a TDL profile or the letter of one, or None for a cable (one path, no delay).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="StaticSource" class="api-h"><span class="k">class</span>StaticSource</h2>
+<div class="api-sig"><b>StaticSource</b>(gains=1.0, delays=0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/emulator.py#L61">source</a></p>
+<p>Paths that do not change: <code>gains</code> <code>(n_rx, n_tx, n_paths)</code> (or <code>(n_paths,)</code> for one antenna on each side) and <code>delays</code> (s).</p>
+<div class="api-meth">
+<h3 class="api-m" id="StaticSource.at">at</h3>
+<div class="api-sig"><b>at</b>(t)</div>
+<p>The coefficients at <code>t</code> (s).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="FadingSource" class="api-h"><span class="k">class</span>FadingSource</h2>
+<div class="api-sig"><b>FadingSource</b>(
+    profile='A',
+    max_doppler: float = 5.0,
+    n_rx: int = 1,
+    n_tx: int = 1,
+    delay_spread: float = 1e-07,
+    rx_corr=None,
+    tx_corr=None,
+    n_sinusoids: int = 32,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/emulator.py#L80">source</a></p>
+<p>A TDL profile (<a href="{{docs}}api/propagon.cdl/#TDL"><code>propagon.TDL</code></a>, or the letter of a TR 38.901 one) with a Jakes Doppler spectrum, as <a href="{{docs}}api/propagon.cdl/#TDL.channel"><code>propagon.TDL.channel</code></a> makes it, for any time: the fading does not repeat, however long the emulator runs.</p>
+<p><code>max_doppler</code> in Hz; <code>delay_spread</code> in s, when <code>profile</code> is a letter; <code>rx_corr</code> and <code>tx_corr</code>: correlation matrices of the antennas.</p>
+<div class="api-meth">
+<h3 class="api-m" id="FadingSource.at">at</h3>
+<div class="api-sig"><b>at</b>(t)</div>
+<p>The coefficients at <code>t</code> (s).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="PlaybackSource" class="api-h"><span class="k">class</span>PlaybackSource</h2>
+<div class="api-sig"><b>PlaybackSource</b>(
+    channel,
+    end: str = 'hold',
+    normalize: bool = True,
+    absolute_delay: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/emulator.py#L118">source</a></p>
+<p>The snapshots of a <a href="{{docs}}api/propagon.simulation/#Channel"><code>propagon.Channel</code></a>, one after the other.</p>
+<p><code>end</code>: what comes after the last snapshot: <code>"hold"</code> it, <code>"loop"</code> back to the first one (the channel jumps there), or <code>"mirror"</code>: play it backwards, then forwards again. <code>normalize</code> scales the mean power of an antenna pair to 1, because a radio cannot send a signal weakened by the 120 dB of a real street; <code>gain_db</code> tells what was taken out. The delay of the earliest path is taken out too, unless <code>absolute_delay</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="PlaybackSource.delays"><span class="k">property</span>delays</h3>
+<p>The delays of the first snapshot (s).</p>
+<h3 class="api-m" id="PlaybackSource.max_delay"><span class="k">property</span>max_delay</h3>
+<p>The longest delay of all snapshots (s).</p>
+<h3 class="api-m" id="PlaybackSource.parts">parts</h3>
+<div class="api-sig"><b>parts</b>(t)</div>
+<p><code>[(weight, coefficients, delays)]</code>: the snapshots around <code>t</code>.</p>
+<h3 class="api-m" id="PlaybackSource.at">at</h3>
+<div class="api-sig"><b>at</b>(t)</div>
+<p>The coefficients at <code>t</code> (s).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ChannelEmulator" class="api-h"><span class="k">class</span>ChannelEmulator</h2>
+<div class="api-sig"><b>ChannelEmulator</b>(
+    channel=None,
+    sample_rate: float = 30720000.0,
+    gain_db: float = 0.0,
+    noise_power: float = 0.0,
+    cfo: float = 0.0,
+    update: float | None = None,
+    guard: int = 16,
+    max_delay: float | None = None,
+    fast_noise: bool = True,
+    workers: int = 1,
+    engine: str = 'auto',
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/emulator.py#L195">source</a></p>
+<p>Sends a stream of samples through a channel that changes with time.</p>
+<p><code>channel</code>: see <a href="#as_source"><code>as_source</code></a>. <code>sample_rate</code> in samples per second. <code>gain_db</code>: gain of the whole channel. <code>noise_power</code>: power of the noise on each receive antenna, in the units of the samples (mean of <code>|n|^2</code> over the whole sample rate). <code>cfo</code>: frequency offset (Hz). <code>update</code>: seconds between two updates of the channel; without it, 1/32 of the period of the fastest Doppler shift and at most 2 ms, which keeps the error of the straight lines between updates below -50 dB. <code>guard</code>: half the length (samples) of the filter that places a path between two samples. The output is late by this much, see <code>latency</code>. <code>fast_noise</code>: draw the noise from a stored piece of 2^20 samples at random places. Drawing fresh noise takes longer than the channel. <code>workers</code>: threads. <code>engine</code>: <code>"fir"</code> filters in the time domain with C code (see <a href="{{docs}}api/propagon.hil.native/"><code>propagon.hil.native</code></a>), <code>"fft"</code> in the frequency domain with NumPy or SciPy; <code>"auto"</code> takes the first for channels of fewer than 400 taps when there is a C compiler. Both give the same samples.</p>
+<p>The channel can be changed at any time, from another thread too, with <code>set_channel</code> and the attributes <code>gain_db</code>, <code>noise_power</code> and <code>cfo</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="ChannelEmulator.update"><span class="k">property</span>update</h3>
+<p>Seconds between two updates of the channel.</p>
+<h3 class="api-m" id="ChannelEmulator.latency"><span class="k">property</span>latency</h3>
+<p>The output is late by this many samples, beyond the delays of the paths.</p>
+<h3 class="api-m" id="ChannelEmulator.set_channel">set_channel</h3>
+<div class="api-sig"><b>set_channel</b>(channel)</div>
+<p>Change to another channel with the same antennas. It fades in over one update, and must not be longer than <code>max_delay</code>.</p>
+<h3 class="api-m" id="ChannelEmulator.taps_at">taps_at</h3>
+<div class="api-sig"><b>taps_at</b>(t: float) -&gt; np.ndarray</div>
+<p>The taps <code>(n_rx, n_tx, length)</code> at <code>t</code> (s), before <code>gain_db</code>. Tap <code>guard</code> is a path without delay.</p>
+<h3 class="api-m" id="ChannelEmulator.reset">reset</h3>
+<div class="api-sig"><b>reset</b>(sample: int = 0)</div>
+<p>Forget the samples so far; the next one is number <code>sample</code>.</p>
+<h3 class="api-m" id="ChannelEmulator.speed"><span class="k">property</span>speed</h3>
+<p>Seconds of signal per second of work so far; above 1 the emulator keeps up with the radio.</p>
+<h3 class="api-m" id="ChannelEmulator.process">process</h3>
+<div class="api-sig"><b>process</b>(x, at: int | None = None) -&gt; np.ndarray</div>
+<p>The next samples <code>(n_tx, n)</code> (or <code>(n,)</code>) through the channel: <code>(n_rx, n)</code>, complex64.</p>
+<p><code>at</code>: number of the first sample. When it is later than the end of the last call, silence is put in between; an earlier one starts again.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="as_source" class="api-h"><span class="k">def</span>as_source</h2>
+<div class="api-sig"><b>as_source</b>(channel)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/emulator.py#L177">source</a></p>
+<p>A source from whatever describes a channel: a source, a <a href="{{docs}}api/propagon.simulation/#Channel"><code>propagon.Channel</code></a>, a TDL profile or the letter of one, or <code>None</code> for a cable (one path, no delay).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (b2ca985) by <code>tools/build_api.py</code>.</p>

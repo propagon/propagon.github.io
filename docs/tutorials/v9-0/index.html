@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v9.0 · Evaluate a radio technology for 6G</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v6.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v8.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold" open><summary><span>Channel model</span><i>63</i></summary>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>72</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -107,6 +107,15 @@
 <a href="../../tutorials/v4-6/">v4.6 · Real programs over the simulated network</a>
 <a href="../../tutorials/v5-0/">v5.0 · Co-simulation with ns-3 and OMNeT++</a>
 <a href="../../tutorials/v6-0/">v6.0 · A twin that follows a live network</a>
+<a href="../../tutorials/v7-0/">v7.0 · Hardware in the loop, without the hardware</a>
+<a href="../../tutorials/v7-1/">v7.1 · Solve an antenna and the objects next to a link</a>
+<a href="../../tutorials/v7-2/">v7.2 · Hollow walls, coated windows and antenna panels</a>
+<a href="../../tutorials/v7-3/">v7.3 · Antennas on cars, aircraft and masts</a>
+<a href="../../tutorials/v7-4/">v7.4 · A car radar sees people, bicycles and drones</a>
+<a href="../../tutorials/v7-5/">v7.5 · Trees, forests and rain</a>
+<a href="../../tutorials/v7-6/">v7.6 · One ray trace for a whole band</a>
+<a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
+<a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/" aria-current="page">v9.0 · Evaluate a radio technology for 6G</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
@@ -158,7 +167,10 @@
 <pre><code class="language-shell">pip install -U propagon</code></pre>
 <p>The code below ran in 2 min on a 4-core CPU without a GPU, with Propagon 4.5.0; every output on this page is what it printed.</p>
 </div>
-
+<h2 id="release">What v9.0 added</h2>
+<p>Release 9.0 of the roadmap. The new package <code>propagon.imt2030</code> evaluates a radio technology by the rules that the ITU-R published for IMT-2030 (6G) in December 2026: reports M.2576 (requirements), M.2577 (methods, test environments, channel tables) and M.2578 (forms). No 6G radio specification exists yet, so the technology that comes with it is 5G NR, as a reference. Limits: the simulations use the coding, reference signals and scheduling of 5G NR, so a technology with another waveform or code needs its own simulator for those rows. Uplink results are within about 25 % of those of 3GPP's members, so a result closer than that to its requirement counts as open. Guide <code>docs/imt2030.md</code>, example 90.</p>
+<ul><li>All 19 requirements, which make 51 assessed rows and 4 optional ones, each by the method of M.2577: calculation, inspection, system simulation, or system and link simulation. <code>plan("calculated")</code> takes seconds, <code>plan("quick")</code> about 20 minutes, <code>plan("full")</code> a few hours.</li><li><code>Candidate</code>: your own technology in a JSON or TOML file. Results of other simulators enter with their evidence.</li><li>Uplink multi-user MIMO for whole networks, with a receiver that estimates the interference from the reference signal.</li><li><code>report</code>, link budgets, the acceptance rules of M.2578, and <code>fill_template</code>, which fills in its official Word form.</li><li>Repeatable: a saved evaluation holds functions, arguments, seeds, versions and a checksum, and <code>verify</code> runs it again and compares. An evaluation that was interrupted goes on with <code>--resume</code>.</li><li>Command line <code>propagon imt2030</code>.</li><li>5G NR meets 40 of the 51 rows. It misses the downlink peak rate by 3 %, the indoor downlink, the uplink data rate in the city, video in both directions and positioning in the city (<code>docs/imt2030-nr.md</code>).</li><li>The requirements, test environments and channel tables are read from the official Word files (<code>tools/extract_imt2030_itu.py</code>). 1,148 of 1,152 channel values are the same as in Propagon's TR 38.901; the guide explains the other four.</li><li><code>SystemSimulation</code> frees the channels of a finished drop at once, and no longer copies the channels of large arrays while it sorts them. A dense urban network with 128 chains needs 5 GB instead of more than 10, with the same results.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
 <h2 id="step-1">Set up</h2>
 <p>Import Propagon and make what the later steps share.</p>
 <pre><code class="language-python">import os
@@ -288,9 +300,9 @@ composite/DU-IC/latency                &lt;= DL 10, UL 30, total 40             
 <p class="api-used"><a href="../../api/propagon.imt2030.spec/#documents"><code>documents</code></a> <a href="../../api/propagon.imt2030.channel/#compare_channel_tables"><code>compare_channel_tables</code></a> <a href="../../api/propagon.imt2030.candidate/#nr_reference"><code>nr_reference</code></a> <a href="../../api/propagon.imt2030.candidate/#Candidate.load"><code>Candidate.load</code></a> <a href="../../api/propagon.imt2030.candidate/#Candidate"><code>Candidate</code></a> <a href="../../api/propagon.imt2030.evaluation/#plan"><code>plan</code></a> <a href="../../api/propagon.imt2030.evaluation/#Evaluation"><code>Evaluation</code></a> <a href="../../api/propagon.imt2030.report/"><code>report</code></a> <a href="../../api/propagon.imt2030.linkbudget/#format_link_budget"><code>format_link_budget</code></a> <a href="../../api/propagon.imt2030.linkbudget/#link_budget_table"><code>link_budget_table</code></a> <a href="../../api/propagon.imt2030.evaluation/#Evaluation.load"><code>Evaluation.load</code></a></p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v6-0/"><span>Previous</span>v6.0 · A twin that follows a live network</a><a class="next" href="../../tutorials/link-0-1/"><span>Next</span>Link 0.1 · Modulation and OFDM</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/v8-0/"><span>Previous</span>v8.0 · Radio on the Moon and Mars, and over real hills</a><a class="next" href="../../tutorials/link-0-1/"><span>Next</span>Link 0.1 · Modulation and OFDM</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#step-1">Set up</a><a href="#step-2">2. Run it</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What v9.0 added</a><a href="#step-1">Set up</a><a href="#step-2">2. Run it</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
 </div>
 </main>
 <footer class="site">

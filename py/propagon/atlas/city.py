@@ -227,13 +227,17 @@ def city_scene(lat: float, lon: float, radius_m: float = 250.0, source: str = "o
                                               ground_material="itu-medium-dry-ground")
         attrib.append(ATTRIBUTION["overture"])
     elif source == "osm":
-        doc = _scene.fetch_osm_bbox(s, w, n, e, cache_dir=cache_dir)
-        build = lambda t: _scene.from_osm(doc, origin=(lat, lon), bbox=box,  # noqa: E731
+        files = _scene.osm_tile_files(s, w, n, e, cache_dir=cache_dir)
+        build = lambda t: _scene.from_osm(files, origin=(lat, lon), bbox=box, terrain=t,  # noqa: E731
                                           ground_material="itu-medium-dry-ground")
         attrib.append(ATTRIBUTION["osm"])
     else:
         raise ValueError("source is 'overture', 'osm' or a geojson= file")
     sc = build(None)
+    if sc.n_buildings == 0:
+        raise ValueError(f"no buildings in the {2 * radius_m:.0f} m square around ({lat:.5f}, {lon:.5f}): "
+                         "the point is on open land or water; move it onto built-up ground "
+                         "(atlas.city.snap_to_buildings)")
     if ter is not None:
         ter = ground_from_dsm(ter, [b.footprint for b in sc.buildings])
         if ter is not None:
@@ -246,13 +250,92 @@ def city_scene(lat: float, lon: float, radius_m: float = 250.0, source: str = "o
                 ter = None
         if ter is None:
             attrib = [a for a in attrib if a != ATTRIBUTION["dem"]]
-        elif source != "osm":
-            sc = build(ter)
-            ter.add_to(sc)
         else:
+            sc = build(ter)                  # buildings stand on the cleaned ground
             ter.add_to(sc)
     assign_materials(sc, glass_height)
     return sc, attrib
+
+
+def building_centres(lat: float, lon: float, search_m: float = 3000.0, source: str = "overture",
+                     cache_dir=None) -> np.ndarray:
+    """Local east/north metres ``(N, 2)`` of the centre of every building within
+    ``search_m`` of ``(lat, lon)``, from Overture or OpenStreetMap (for
+    OpenStreetMap one light query that returns centres only)."""
+    from .. import scene as _scene
+    pts = []
+    if source == "osm":
+        r = f"around:{search_m:.0f},{lat:.7f},{lon:.7f}"
+        q = f'[out:json][timeout:180];(way["building"]({r});relation["building"]({r}););out center;'
+        for el in json.loads(_scene.overpass_post(q)).get("elements", []):
+            c = el.get("center")
+            if c is not None:
+                pts.append((c["lat"], c["lon"]))
+    elif source == "overture":
+        doc = _scene.fetch_overture(*bbox_around(lat, lon, search_m), cache_dir=cache_dir)
+        for f in doc.get("features", []):
+            rings = _scene._geojson_rings(f.get("geometry"))
+            if rings:
+                ring = np.asarray(rings[0], float)                 # (lon, lat) pairs
+                pts.append((ring[:, 1].mean(), ring[:, 0].mean()))
+    else:
+        raise ValueError("source is 'overture' or 'osm'")
+    if not pts:
+        return np.zeros((0, 2))
+    la, lo = np.asarray(pts, float).T
+    x, y = _scene.enu_from_latlon(la, lo, (lat, lon))
+    return np.column_stack([x, y])
+
+
+def snap_to_buildings(lat: float, lon: float, radius_m: float = 200.0, search_m: float = 3000.0,
+                      source: str = "overture", min_buildings: int = 20, cell_m: float = 25.0,
+                      centres=None, cache_dir=None) -> dict:
+    """Move a place onto built-up ground.
+
+    Counts the buildings of every square of half side ``radius_m`` whose centre
+    lies within ``search_m`` of ``(lat, lon)`` (centres on a ``cell_m`` grid).
+    A point whose own square already holds ``min_buildings`` stays. Otherwise,
+    among the squares holding at least half the best count (and at least
+    ``min_buildings``), the one nearest to the point is taken, and then the square
+    with the most buildings within ``radius_m`` of it. ``centres``
+    (local metres) skips the download. Returns ``dict(lat, lon, n_buildings,
+    n_before, moved_m)``; raises ``ValueError`` when no square is built up."""
+    from .. import scene as _scene
+    c = building_centres(lat, lon, search_m, source, cache_dir) if centres is None else np.asarray(centres, float)
+    c = c.reshape(-1, 2)
+
+    def count(x, y):
+        return int(np.sum((np.abs(c[:, 0] - x) <= radius_m) & (np.abs(c[:, 1] - y) <= radius_m)))
+
+    n0 = count(0.0, 0.0)
+    if n0 >= min_buildings:
+        return dict(lat=float(lat), lon=float(lon), n_buildings=n0, n_before=n0, moved_m=0.0)
+    k = max(1, int(round(radius_m / cell_m)))
+    half = math.ceil((search_m + radius_m) / cell_m) * cell_m
+    edges = np.arange(-half, half + cell_m / 2, cell_m)
+    h, _, _ = np.histogram2d(c[:, 0], c[:, 1], bins=[edges, edges]) if len(c) else (
+        np.zeros((len(edges) - 1, len(edges) - 1)), None, None)
+    S = np.zeros((len(edges), len(edges)))
+    S[1:, 1:] = h.cumsum(0).cumsum(1)
+    p = np.arange(k, len(edges) - k)
+    P, Q = np.meshgrid(p, p, indexing="ij")
+    n = S[P + k, Q + k] - S[P - k, Q + k] - S[P + k, Q - k] + S[P - k, Q - k]
+    X, Y = edges[P], edges[Q]
+    d = np.hypot(X, Y)
+    n = np.where(d <= search_m, n, 0)
+    best = n.max() if n.size else 0
+    if best < min_buildings:
+        raise ValueError(f"no square with {min_buildings} buildings within {search_m:.0f} m of "
+                         f"({lat:.5f}, {lon:.5f}) (best {int(best)})")
+    nf, df, Xf, Yf = n.ravel(), d.ravel(), X.ravel(), Y.ravel()
+    ok = np.flatnonzero(nf >= max(min_buildings, 0.5 * best))
+    i = ok[np.lexsort((-nf[ok], df[ok]))[0]]             # the nearest well built-up square
+    near = np.flatnonzero(np.hypot(Xf - Xf[i], Yf - Yf[i]) <= radius_m)
+    i = near[np.lexsort((df[near], -nf[near]))[0]]       # then the fullest square close by
+    x, y = float(Xf[i]), float(Yf[i])
+    la, lo = _scene.latlon_from_enu(x, y, (lat, lon))
+    return dict(lat=round(float(la), 5), lon=round(float(lo), 5), n_buildings=count(x, y), n_before=n0,
+                moved_m=round(math.hypot(x, y), 1))
 
 
 def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, carriers=LIBRARY_CARRIERS,
@@ -345,7 +428,7 @@ def build_cities(cities, out_dir: str, skip_existing: bool = True, log=print, **
     os.makedirs(out_dir, exist_ok=True)
     idx_path = os.path.join(out_dir, "index.json")
     index = json.load(open(idx_path)) if os.path.exists(idx_path) else {"scenarios": {}}
-    meta_keys = ("city", "country", "continent", "environment", "region", "notes")
+    meta_keys = ("city", "country", "continent", "environment", "region", "population", "notes")
     for c in cities:
         c = dict(c)
         name = c.pop("name")

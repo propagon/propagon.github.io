@@ -109,6 +109,15 @@ TUTORIALS = [
     ("v4-6", "core", "4.6", "Real programs over the simulated network", ["examples/70_real_time_emulation.py"], "stack-emulation", "stack/#pointer-demo"),
     ("v5-0", "core", "5.0", "Co-simulation with ns-3 and OMNeT++", ["examples/71_cosimulation.py"], "cosim", "stack/#vehicle-demo"),
     ("v6-0", "core", "6.0", "A twin that follows a live network", ["examples/73_live_twin.py"], "live-twin", "twin/"),
+    ("v7-0", "core", "7.0", "Hardware in the loop, without the hardware", ["examples/75_hardware_in_the_loop.py"], "hardware", "demos/#chamber"),
+    ("v7-1", "core", "7.1", "Solve an antenna and the objects next to a link", ["examples/80_full_wave.py"], "full-wave", "demos/#fullwave"),
+    ("v7-2", "core", "7.2", "Hollow walls, coated windows and antenna panels", ["examples/81_walls_with_an_inside.py"], "full-wave-walls", "demos/#walls"),
+    ("v7-3", "core", "7.3", "Antennas on cars, aircraft and masts", ["examples/82_cars_aircraft_and_masts.py"], "full-wave-platforms", "demos/#platforms"),
+    ("v7-4", "core", "7.4", "A car radar sees people, bicycles and drones", ["examples/83_radar_sees_people_and_wheels.py"], "full-wave-radar", "demos/#radarscene"),
+    ("v7-5", "core", "7.5", "Trees, forests and rain", ["examples/84_trees_rain_and_forests.py"], "full-wave-volumes", "demos/#trees"),
+    ("v7-6", "core", "7.6", "One ray trace for a whole band", ["examples/85_one_trace_for_a_whole_band.py"], "full-wave-band", "demos/#band"),
+    ("v7-7", "core", "7.7", "People in links and antennas on the body", ["examples/86_people_and_worn_antennas.py"], "full-wave-people", "demos/#people"),
+    ("v8-0", "core", "8.0", "Radio on the Moon and Mars, and over real hills", ["examples/87_moon_and_mars.py"], "full-wave-planets", "demos/#moon"),
     ("link-0-1", "link", "0.1", "Modulation and OFDM", ["examples/link/01_modulation_ofdm.py"], "link-ofdm", "link/#ofdm"),
     ("link-0-2", "link", "0.2", "Channel coding", ["examples/link/02_coding.py"], "link-coding", "link/#coding"),
     ("link-0-3", "link", "0.3", "Reference signals and scrambling", ["examples/link/03_reference_signals.py"], "link-reference-signals", "link/#rs"),
@@ -452,8 +461,7 @@ def page(t, src, xref, results, docs_titles):
                 lead = " ".join(paras[0].split())
                 lead = re.sub(r"^(.*?)\s*\((?:v?\d[\d.]*|Link [\d.]+|System [\d.]+)\)\s*:\s*", r"\1: ", lead)
                 parts.append(f'<p class="lead-s">{md_inline(rst(lead))}</p>')
-                for p in paras[1:]:
-                    parts.append(f"<p>{md_inline(rst(' '.join(p.split())))}</p>")
+                parts.extend(paragraph(p) for p in paras[1:])
             intro_done = True
             parts.append("{{SETUP}}")
             parts.append("{{RELEASE}}")
@@ -530,6 +538,14 @@ def page(t, src, xref, results, docs_titles):
         nxt.append('<h2 id="api">API used in this tutorial</h2>')
         nxt.append('<p class="api-used">' + " ".join(f'<a href="{{{{docs}}}}{u}"><code>{esc(lbl)}</code></a>' for lbl, u in links) + "</p>")
     return body + "\n" + "\n".join(nxt) + "\n", label, ver, total
+
+
+def paragraph(p):
+    """One paragraph of an example's docstring; lines that start with "1. ", "2. " ... become a list."""
+    items = re.split(r"^\d+\. ", p, flags=re.M)
+    if len(items) < 3 or items[0].strip():
+        return f"<p>{md_inline(rst(' '.join(p.split())))}</p>"
+    return "<ol>" + "".join(f"<li>{md_inline(rst(' '.join(x.split())))}</li>" for x in items[1:]) + "</ol>"
 
 
 def rst(s):
