@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>One trace for a whole band · Propagon docs</title>
+<meta name="description" content="Walls, corners and antennas change with the frequency. One search gives the channel over many gigahertz: frequency response, echoes, beams that turn, and channels that keep it all, compared with exact solutions and a measured board (7.6). Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/chrome.css">
+<link rel="stylesheet" href="../../docs/docs.css">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../releases/" data-nav="releases">Releases</a><a href="../../docs/contributing/" data-nav="project">Project</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Whole bands</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v8.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span>Getting started</span><i>6</i></summary>
+<a href="../">Overview</a>
+<a href="../install/">Installation</a>
+<a href="../quickstart/">Quick start</a>
+<a href="../phone-app/">Phone app</a>
+<a href="../concepts/">Concepts</a>
+<a href="../quadriga/">For QuaDRiGa users</a>
+</details>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>18</i></summary>
+<a href="../scenarios/">Scenarios</a>
+<a href="../scenario-families/">More scenarios</a>
+<a href="../other-models/">Terrain and other models</a>
+<a href="../builders/">Builders</a>
+<a href="../drives-plots-matlab/">Plots and MATLAB</a>
+<a href="../indoor-factory/">Indoor factory</a>
+<a href="../release-19/">Release 19 and FR3</a>
+<a href="../parameter-tables/">Parameter tables</a>
+<a href="../antennas/">Antennas</a>
+<a href="../antenna-toolbox/">Antenna toolbox</a>
+<a href="../tracks/">Tracks and nodes</a>
+<a href="../layouts/">Layouts and channel tools</a>
+<a href="../simulation/">Simulation</a>
+<a href="../segments/">Long tracks</a>
+<a href="../multi-frequency/">Multi-frequency</a>
+<a href="../dual-mobility/">Dual mobility</a>
+<a href="../spatial-consistency/">Spatial consistency</a>
+<a href="../ground-polarization/">Ground and polarization</a>
+</details>
+<details class="dgroup dfold"><summary><span>6G extensions</span><i>6</i></summary>
+<a href="../sub-thz/">Sub-THz and absorption</a>
+<a href="../ris/">RIS</a>
+<a href="../near-field/">Near field and XL-MIMO</a>
+<a href="../ntn/">Satellites (NTN)</a>
+<a href="../orbits/">Orbits, meshes, analysis</a>
+<a href="../isac/">Sensing (ISAC)</a>
+</details>
+<details class="dgroup dfold"><summary><span>Site-specific channels</span><i>17</i></summary>
+<a href="../site-maps/">3D site maps</a>
+<a href="../ray-tracing/">Ray tracer</a>
+<a href="../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../interaction-physics/">Interaction physics</a>
+<a href="../moving-scenes/">Moving scenes</a>
+<a href="../radio-maps/">Radio maps</a>
+<a href="../gradients/">Gradients</a>
+<a href="../scene-files/">Scene files and viewer</a>
+<a href="../ray-tracer-files/">Other ray tracers</a>
+<a href="../link-tools/">Link simulators</a>
+<a href="../radar/">Radar targets</a>
+<a href="../images-and-fast-maps/">Images and fast maps</a>
+<a href="../terrain/">Materials and terrain</a>
+<a href="../coverage/">Coverage and site planning</a>
+<a href="../hybrid/">Hybrid channels</a>
+<a href="../measurement-calibration/">Measurement calibration</a>
+<a href="../statistical-model/">Statistical model</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Full-wave accuracy</span><i>8</i></summary>
+<a href="../full-wave/">Full-wave solver</a>
+<a href="../full-wave-walls/">Walls with an inside</a>
+<a href="../full-wave-platforms/">Cars, aircraft and masts</a>
+<a href="../full-wave-radar/">Radar and moving bodies</a>
+<a href="../full-wave-volumes/">Trees and weather</a>
+<a href="../full-wave-band/" aria-current="page">Whole bands</a>
+<a href="../full-wave-people/">People and worn antennas</a>
+<a href="../full-wave-planets/">The Moon and Mars</a>
+</details>
+<details class="dgroup dfold"><summary><span>Live digital twin</span><i>3</i></summary>
+<a href="../live-twin/">The live twin</a>
+<a href="../scene-editor/">3D scene editor</a>
+<a href="../twin-feeds/">Connect a network</a>
+</details>
+<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>10</i></summary>
+<a href="../ai-datasets/">AI/ML datasets</a>
+<a href="../differentiable-channel/">Differentiable channel</a>
+<a href="../generative-models/">Generative models</a>
+<a href="../neural-radio-maps/">Neural radio maps</a>
+<a href="../benchmarks/">Benchmarks</a>
+<a href="../learned-calibration/">Learned calibration</a>
+<a href="../model-hub/">Model hub</a>
+<a href="../cli/">Setup files and ns-3</a>
+<a href="../gpu/">GPU backends</a>
+<a href="../link-level-models/">Link-level models</a>
+</details>
+<details class="dgroup dfold"><summary><span>Hardware in the loop</span><i>4</i></summary>
+<a href="../hardware/">Radios and the channel emulator</a>
+<a href="../open-5g-stacks/">Open 5G stacks</a>
+<a href="../test-signals/">Test signals</a>
+<a href="../over-the-air/">Over-the-air tests</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span>Full-wave accuracy</p>
+<h1>One trace for a whole band</h1> <span class="added">Added in v7.6</span>
+<p>Most ray tracers give every path one strength, taken at the middle of the band. In a band of several gigahertz that is not enough. A wall has a front and a back, and their echoes help each other at one frequency and cancel at the next. Waves bend around corners better at low frequencies. The beam of an antenna array turns with the frequency, and a real antenna has another pattern at every frequency. <code>trace_band</code> searches the paths once and follows all of this over the whole band.</p>
+<pre><code>import numpy as np
+import propagon as pg
+
+scene = pg.Scene()
+house = [(10, -5), (30, -5), (30, 20), (10, 20)]
+scene.add_building(house, 12, material="brick")
+rt = pg.RayTracer(scene, wall_model="slab")
+
+paths = rt.trace_band((0, 0, 8), [[4, 22, 1.5]], (57e9, 66e9))
+freqs = np.linspace(57e9, 66e9, 1001)
+H = paths.response(freqs)          # (receivers, frequencies, rx, tx)
+t, h = paths.impulse_response()    # what a measurement would record
+paths.nodes.size                   # frequencies that were traced</code></pre>
+      <p>Try it in the live demo: <a href="../../demos/#band">a whole band at once</a>.</p>
+      <h2 id="how">How it works</h2>
+      <ul>
+        <li><b>One search:</b> the way of a path does not depend on the frequency. Propagon finds the paths once and keeps them.</li>
+        <li><b>As many frequencies as needed:</b> the strength of each path is computed at 5 frequencies, then at 9, 17 and so on, until the values in between are within 1 %. A thin wall needs about 17, a thick brick wall at 60 GHz 257. You can set your own limit with <code>tol</code>.</li>
+        <li><b>Every kind of path:</b> reflection, waves through walls and around corners, rough walls, <a href="../full-wave-walls/">walls with an inside</a>, <a href="../full-wave-platforms/">masts</a>, <a href="../full-wave/">solved objects</a>, and <a href="../full-wave-volumes/">trees and rain</a>.</li>
+      </ul>
+      <p>A street with 93 paths and walls that have a back takes 2 seconds for 57 to 66 GHz. The result differs by less than 0.003 % from a new trace at any frequency in between.</p>
+      <h2 id="channels">One strength per path is not enough</h2>
+      <p>Other parts of Propagon, such as the link and the system simulator, work with channels whose paths have one strength each. <code>to_channel</code> therefore makes several copies of every path, a fraction of a nanosecond apart, which together have the right strength at every frequency. It uses as few as it needs.</p>
+<pre><code>array = pg.AntennaArray(rows=1, cols=32, polarization="V", fc=61.5e9)
+channel = paths.to_channel(tx_array=array)[0]
+channel.path_info["taps"]          # copies per path
+channel.path_info["fit_error"]     # what is still missing
+
+narrow = paths.to_channel(tx_array=array, taps=1)[0]   # one strength</code></pre>
+      <p>The table shows how far the channel of a phone is from the right one over 57 to 66 GHz. The phone is at three places in a street.</p>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Copies of each path</th><th>One antenna</th><th>32 antennas</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>13 to 31 %</td><td>92 to 98 %</td></tr>
+          <tr><td>3</td><td>4 to 20 %</td><td>17 to 26 %</td></tr>
+          <tr><td>5</td><td>1 to 19 %</td><td>7 to 20 %</td></tr>
+          <tr><td>9</td><td>0.3 to 4 %</td><td>1 to 4 %</td></tr>
+          <tr><td>As many as needed (5 to 33)</td><td>0.5 to 2 %</td><td>0.1 to 2 %</td></tr>
+        </tbody></table></div>
+      <h2 id="board">A measured gypsum board</h2>
+      <p>Researchers of the Italian network CNIT measured how walls scatter waves from 8 to 12 GHz. One of their walls is a plain gypsum board. The transmitter stood at 45 degrees, and the receiver at 30, 40, 50 and 60 degrees to the board. Near 9 GHz the echoes of its front and its back almost cancel, and the board becomes nearly invisible.</p>
+      <p><label>Receiver at <select id="wb-a"><option value="30">30 degrees</option><option value="40">40 degrees</option><option value="50">50 degrees</option><option value="60" selected>60 degrees</option></select></label></p>
+      <div id="wb-c1"></div>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Receiver</th><th>Weakest echo, measured</th><th>Weakest echo, computed</th><th>Level, computed against measured</th></tr></thead>
+        <tbody>
+          <tr><td>30 degrees</td><td>8.99 GHz</td><td>9.03 GHz</td><td>3.9 dB higher</td></tr>
+          <tr><td>40 degrees</td><td>8.98 GHz</td><td>8.82 GHz</td><td>2.9 dB higher</td></tr>
+          <tr><td>50 degrees</td><td>8.65 GHz</td><td>8.62 GHz</td><td>1.5 dB higher</td></tr>
+          <tr><td>60 degrees</td><td>8.70 GHz</td><td>8.44 GHz</td><td>2.5 dB higher</td></tr>
+        </tbody></table></div>
+      <p>The thickness of the board is not published. We took 11.5 mm, which fits the receiver at 50 degrees, and changed nothing for the other three. The computed board is endless and the measured one is not, which is a likely reason why the measured echoes are weaker.</p>
+      <h2 id="corner">Around a corner</h2>
+      <p>For a metal corner there is an exact solution for short pulses, by Biot and Tolstoy. Propagon agrees with it from 3.1 to 10.6 GHz. The largest error of ten pulses is 0.3 %, for a receiver only half a meter behind the corner.</p>
+      <div id="wb-c2"></div>
+      <p>For corners of other materials no exact formula exists. We solved Maxwell's equations for a whole block instead and compared the loss behind its corner. The chart shows concrete at 5 GHz, with the transmitter at 20 degrees.</p>
+      <div id="wb-c3"></div>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Block</th><th>Mean error now, vertical and horizontal</th><th>Up to version 7.0, in the bad case</th></tr></thead>
+        <tbody>
+          <tr><td>Concrete</td><td>1.1 and 1.1 dB</td><td>1.9 and 2.0 dB</td></tr>
+          <tr><td>Brick</td><td>0.8 and 0.8 dB</td><td>1.9 and 2.3 dB</td></tr>
+          <tr><td>Glass</td><td>1.2 and 1.2 dB</td><td>2.2 and 2.1 dB</td></tr>
+          <tr><td>Wet ground</td><td>1.4 and 1.6 dB</td><td>2.3 and 2.6 dB</td></tr>
+          <tr><td>Dry wood</td><td>3.4 and 3.0 dB</td><td>4.3 and 4.8 dB</td></tr>
+        </tbody></table></div>
+      <p>This check found an old mistake. The two walls of a corner were mixed up when the scene listed them in the other order, so the loss was not the same on the way back. For horizontal waves around metal the error reached 20 dB. It is corrected for every kind of trace, not only for bands.</p>
+      <p>The table is for transmitters 10 to 65 degrees away from their wall. When the wave runs within 7 degrees along the wall, the formula lets too much power around the corner: 1 to 3 dB on average for concrete, brick and glass.</p>
+      <p>Where both ends stand on the same side of a corner, the wave that comes from the corner is weaker and the formula less exact. Its amplitude is off by 36 to 42 % for concrete, 45 to 53 % for brick and 33 to 37 % for glass. Before the correction it was 42 to 57 %, 52 to 70 % and 38 to 51 %, and a path could change by up to 15 dB on the way back.</p>
+      <p>The <a href="../scenario-library/">city libraries</a> were traced before the correction. We traced three places again, with 900 phones and three base stations each. Links in view stay the same. Of the other links, 2 % in Rome, 4 % in Copenhagen and 26 % in Chicago change by more than 1 dB. Most of them get weaker, by up to 14 dB, where a wave runs close along a wall to its corner. <code>scenario.retrace(3.5e9)</code> traces a place again with your version.</p>
+      <h2 id="antennas">Antennas that change over the band</h2>
+      <p>Phase shifters are set for one frequency. At the ends of a wide band the beam of a large array therefore points past the phone. This needs no extra setting, because <code>response</code> and <code>to_channel</code> use the true distance of every antenna element.</p>
+<pre><code>far = pg.RayTracer(pg.Scene(), max_depth=0)
+array = pg.AntennaArray(rows=1, cols=64, polarization="V", fc=145e9)
+link = far.trace_band((0, 0, 10), [[21.2, 21.2, 10]], (140e9, 150e9))
+f = np.array([140e9, 145e9, 150e9])
+steer = np.exp(-1j * np.pi * np.sin(np.pi / 4) * np.arange(64)) / 8
+20 * np.log10(np.abs(link.response(f, array)[0, :, 0] @ steer))</code></pre>
+      <p>Here the beam loses 11 to 12 dB at the ends of the band. An antenna of the <a href="../full-wave/">full-wave solver</a> can have its own pattern at every frequency. <code>BandAntenna.over</code> finds out how many solutions this takes.</p>
+<pre><code>from propagon import fullwave as fw
+
+wire = fw.Model(*fw.dipole(0.04, radius=1e-3, segments=20))
+antenna = pg.BandAntenna.over(
+    (3.1e9, 10.6e9), lambda f: wire.solve(f).pattern_array(res_deg=6.0))
+len(antenna.freqs)                 # solutions that were needed
+
+link = far.trace_band((0, 0, 10), [[3, 0, 13]], (3.1e9, 10.6e9))
+t, h = link.impulse_response(tx_array=antenna)</code></pre>
+      <p>For wires of 4 cm over 2 to 11 GHz it took 33 and 43 solutions, about one second in total. At 20 other frequencies the field is then within 0.06 % of a new solution.</p>
+      <h2 id="pulse">Send your own signal</h2>
+      <p><code>receive</code> returns what arrives when you send any waveform, for example the pulse of a radar or of an ultra-wideband tag.</p>
+<pre><code>rate = 9e9                         # samples per second
+n = np.arange(256)
+chirp = np.exp(1j * np.pi * (n - 128) ** 2 / 256)
+t, y = paths.receive(chirp, rate)</code></pre>
+      <h2 id="checks">Other checks</h2>
+      <p>The strengths over a band against a separate trace at each of many frequencies in between:</p>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Scene</th><th>Band</th><th>Frequencies traced</th><th>Largest difference</th></tr></thead>
+        <tbody>
+          <tr><td>Street, solid walls</td><td>3.1 to 10.6 GHz</td><td>9</td><td>0.0001 %</td></tr>
+          <tr><td>Street, walls with a back</td><td>57 to 66 GHz</td><td>257</td><td>0.002 %</td></tr>
+          <tr><td>Street, rough walls, 2,627 paths</td><td>24.25 to 29.5 GHz</td><td>9</td><td>below 0.0001 %</td></tr>
+          <tr><td>Street with a mast</td><td>3.1 to 10.6 GHz</td><td>9</td><td>below 0.0001 %</td></tr>
+          <tr><td>Street with a tree, direct and reflected waves</td><td>24.25 to 29.5 GHz</td><td>9</td><td>0.0004 %</td></tr>
+          <tr><td>Wall of hollow bricks</td><td>3.4 to 3.6 GHz</td><td>65</td><td>0.03 %</td></tr>
+        </tbody></table></div>
+      <h2 id="limits">What is left out</h2>
+      <ul>
+        <li>Waves scattered in trees and rain follow the walks of the middle of the band. Over 26 to 30 GHz their power is within 0.1 dB of new walks at every frequency, and over 6 to 24 GHz within 0.9 dB.</li>
+        <li>Around corners of dry wood the loss is 3 dB off, because much of the wave goes through the wood.</li>
+        <li>Rough walls keep the same random phases over the whole band.</li>
+        <li>The differentiable tracer still works at one frequency.</li>
+      </ul>
+      <p style="font-size:14px;color:var(--mute)">Gypsum board: E. Bernardi, E. M. Vitucci and V. Degli-Esposti, Scattering Measurements of Building Materials in the FR3 band, <a href="https://doi.org/10.5281/zenodo.15610052">doi:10.5281/zenodo.15610052</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. We kept only the way over the board and divided it by the way in open space. All numbers on this page come from <code>tools/check_band.py</code> in the simulator.</p>
+<script src="../../assets/charts.js"></script>
+<script>
+(async () => {
+  const d = await (await fetch('../../data/fullwave-band.json')).json(), $ = id => document.getElementById(id), line = (h, o) => PGCharts.lineChart($(h), { directLabels: false, ...o });
+  const board = () => { const a = $('wb-a').value;
+    line('wb-c1', { title: 'Echo of the board over frequency', xLabel: 'Frequency (GHz)', yLabel: 'Echo against a metal mirror (dB)', unit: 'dB', yRange: [-40, 0], series: [{ name: 'Measured', x: d.board.f_ghz, y: d.board.measured[a].map(v => Math.max(v, -40)), color: '#fbb315' }, { name: 'Propagon', x: d.board.f_ghz, y: d.board.simulated[a], color: '#338ced' }] }); };
+  const e = d.edges, c = d.corners;
+  line('wb-c2', { title: 'Around a metal corner', xLabel: 'Frequency (GHz)', yLabel: 'Level against open space (dB)', unit: 'dB', series: [{ name: 'Vertical, Propagon', x: e.f_ghz, y: e.curves.V[1], color: '#338ced' }, { name: 'Vertical, exact', x: e.f_ghz, y: e.curves.V[0], dash: true, color: '#fbb315' },
+    { name: 'Horizontal, Propagon', x: e.f_ghz, y: e.curves.H[1], color: '#00a888' }, { name: 'Horizontal, exact', x: e.f_ghz, y: e.curves.H[0], dash: true, color: '#e76624' }] });
+  line('wb-c3', { title: 'Around a concrete corner, horizontal waves', xLabel: 'Direction of the receiver (degrees)', yLabel: 'Level against open space (dB)', unit: 'dB', series: [{ name: 'Whole block solved', x: c.angle_deg, y: c.exact.map(v => v[1]), dash: true, color: '#fbb315' },
+    { name: 'Propagon', x: c.angle_deg, y: c.now.map(v => v[1]), color: '#338ced' }, { name: 'Up to version 7.0', x: c.angle_deg, y: c.before.map(v => v[1]), color: '#808995' }] });
+  $('wb-a').onchange = board; board();
+})();
+</script>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/full-wave-band.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../full-wave-volumes/"><span>Previous</span>Trees and weather</a><a class="next" href="../full-wave-people/"><span>Next</span>People and worn antennas</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#how">How it works</a><a href="#channels">One strength per path is not enough</a><a href="#board">A measured gypsum board</a><a href="#corner">Around a corner</a><a href="#antennas">Antennas that change over the band</a><a href="#pulse">Send your own signal</a><a href="#checks">Other checks</a><a href="#limits">What is left out</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js"></script>
+<script src="../../docs/docs.js"></script>
+</body>
+</html>

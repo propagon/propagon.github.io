@@ -208,6 +208,8 @@ def main():
         d = depth(p)
         base = "../" * (d + 1)
         body = body.replace("{{docs}}", "../" * d).replace("{{root}}", base)
+        # names of scripts in a table may break after an underscore, and only there
+        body = re.sub(r"<td>(<a [^>]*>)<code>(\w+\.py)</code>", lambda m: f'<td>{m[1]}<code class="file">{m[2].replace("_", "_<wbr>")}</code>', body)
         body = body.replace("{{colab-icon}}", COLAB_ICON).replace("{{version}}", version)
         if slug == "":
             body = body.replace("{{sections}}", section_cards(p)).replace("{{cards}}", cards(p))

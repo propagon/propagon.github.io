@@ -3,7 +3,7 @@ through a ray-traced scene.
 
 >>> import propagon as pg
 >>> car = pg.objects.car(name="car", position=(20, 3.5, 0), velocity=(12, 0, 0))
->>> S = pg.radar.rcs(car.world_triangles(), 77e9, incident=[[-1, 0, 0]])     # monostatic, from +x
+>>> S = pg.radar.rcs(car, 77e9, incident=[[-1, 0, 0]])                       # monostatic, from +x
 >>> pg.radar.rcs_dbsm(S)                                                     # co-polar RCS in dBsm
 >>> scene.add_object(car)
 >>> echoes = pg.radar.radar_echoes(rt, tx=[0, 0, 1.0], rx=[[0, 0, 1.0]], target="car", fc=77e9)
@@ -19,9 +19,11 @@ exact integral of that current over each flat triangle (closed form, Gordon
 :class:`~propagon.raytrace.Paths` (theta and phi of the arrival direction at the
 target for the incident wave, of the departure direction for the scattered
 wave), so it chains directly with traced paths. PO is accurate for targets
-large compared with the wavelength, near the specular directions; it leaves
-out edge diffraction, creeping waves and multiple bounces on the target (a
-corner reflector's double and triple bounces), which a later release adds.
+large compared with the wavelength, near the specular directions. Edge
+diffraction, which rules elsewhere, is added with ``edges=True``
+(:mod:`propagon.fullwave.edges`). Creeping waves and multiple bounces on the
+target (a corner reflector's double and triple bounces) are left out; a target
+up to some ten wavelengths is solved exactly by :class:`propagon.fullwave.Model`.
 For a non-metal target, ``material`` scales every facet by the mean of the
 TE and TM Fresnel reflection magnitudes at its local incidence angle (an
 approximation). ``shadowing=True`` also hides facets that the target itself
@@ -83,17 +85,37 @@ def _fresnel_mag(material, fc, cos_i):
     return 0.5 * (np.abs(te) + np.abs(tm))
 
 
+def _outwards(T):
+    """``(triangles, two_sided)``: a closed mesh turned outwards, which reflects from its outside only, or an open one."""
+    from .fullwave.edges import closed_outwards
+    closed = closed_outwards(T)
+    return (T, True) if closed is None else (closed, False)
+
+
+def _body(obj):
+    """The same for a scene object. Extruded shapes have no floor in the scene; here they get one."""
+    t = obj.local_triangles()
+    if obj.footprint is not None:
+        roof = t[np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])[:, 2] > 1e-12]
+        floor = roof[:, ::-1].copy()
+        floor[..., 2] = obj.base
+        t = np.concatenate([t, floor])
+    return _outwards((t * obj.scale) @ obj.rotation.T + obj.position)
+
+
 def rcs(triangles, fc: float, incident=None, scattered=None, material=None, shadowing: bool = False,
-        two_sided: bool = True, reference=None, source=None, observer=None, chunk: int = 64) -> np.ndarray:
+        two_sided: bool | None = None, reference=None, source=None, observer=None, chunk: int = 64,
+        edges: bool = False, min_bend: float = 28.0) -> np.ndarray:
     """Physical-optics scattering matrix of a mesh.
 
-    ``triangles (F, 3, 3)`` in metres (e.g. ``obj.world_triangles()``), or a
-    tuple ``(vertices, faces)``. ``incident (K, 3)``: propagation directions of
+    ``triangles (F, 3, 3)`` in metres, a tuple ``(vertices, faces)`` or a
+    :class:`~propagon.objects.SceneObject`. ``incident (K, 3)``: propagation directions of
     the incident wave (from the transmitter towards the target).
     ``scattered (K, 3)``: directions from the target towards the receiver
     (default ``-incident``: monostatic). ``two_sided``: facets reflect from
     both sides (open or unoriented meshes); ``False`` keeps only the side
-    their normals point to (closed meshes with outward normals).
+    their normals point to. By default closed meshes are turned outwards by
+    themselves and reflect from their outside only, open ones from both sides.
     ``reference``: phase reference point (default the mesh centre).
 
     Near field: give ``source (K, 3)`` and ``observer (K, 3)`` points instead
@@ -103,17 +125,33 @@ def rcs(triangles, fc: float, incident=None, scattered=None, material=None, shad
     with paths traced to ``reference``. Facets should be small compared with
     the Fresnel zone ``sqrt(lambda R)`` (see :func:`propagon.mesh.subdivide`).
 
+    ``edges=True`` adds the diffraction at every edge of the mesh (physical
+    theory of diffraction, :mod:`propagon.fullwave.edges`; metal only). Closed
+    meshes are then turned outwards by themselves, and every lit facet
+    radiates in all directions, also behind the body, where its field forms the
+    shadow. ``min_bend``: the mesh has an edge where it bends by at least this
+    angle (degrees); smaller bends are parts of a round surface.
+
     Returns ``S (K, 2, 2)`` complex: rows the scattered polarisation (theta,
     phi of the scattered direction), columns the incident one (theta, phi of
     the direction back towards the transmitter); ``|S|^2`` is the RCS in m^2.
     """
-    if isinstance(triangles, tuple):
+    if hasattr(triangles, "world_triangles"):
+        T, sheet = _body(triangles)
+        two_sided = sheet if two_sided is None else two_sided
+    elif isinstance(triangles, tuple):
         v, f = triangles
         T = np.asarray(v, float)[np.asarray(f, int)]
     else:
         T = np.asarray(triangles, float)
     ref = T.reshape(-1, 3).mean(0) if reference is None else np.asarray(reference, float)
     near = source is not None
+    if edges:
+        if material is not None:
+            raise ValueError("edge diffraction is for metal targets: leave material out")
+        from .fullwave.edges import edge_fields, wedges
+    if edges or two_sided is None:
+        T, two_sided = _outwards(T)
     if near:
         src = np.atleast_2d(np.asarray(source, float))
         obs = src if observer is None else np.atleast_2d(np.asarray(observer, float))
@@ -160,14 +198,14 @@ def rcs(triangles, fc: float, incident=None, scattered=None, material=None, shad
         sgn = np.sign(cos_i) if two_sided else np.ones_like(cos_i)
         sgn[sgn == 0] = 1.0
         cos_s = np.einsum("kfi,fi->kf", ksc, n) * sgn
-        lit = (cos_i * sgn > 1e-9) & (cos_s > 1e-9)
+        lit = (cos_i * sgn > 1e-9) & ((cos_s > 1e-9) | edges)
         if occl is not None and lit.any():
             kk, ff = np.nonzero(lit)
             ne = n[ff] * sgn[kk, ff][:, None]
             o = cen[ff] + 1e-3 * ne
-            t1, _ = occl.cast(o, -kin[kk, ff] * size, t_max=1.0)
-            t2, _ = occl.cast(o, ksc[kk, ff] * size, t_max=1.0)
-            lit[kk, ff] = ~np.isfinite(t1) & ~np.isfinite(t2)
+            t1, _ = occl.cast(o, -kin[kk, ff] * (np.minimum(size, Li[kk, ff])[:, None] if near else size), t_max=1.0)
+            t2, _ = occl.cast(o, ksc[kk, ff] * (np.minimum(size, Lo[kk, ff])[:, None] if near else size), t_max=1.0)
+            lit[kk, ff] = ~np.isfinite(t1) & (~np.isfinite(t2) | (cos_s[kk, ff] <= 1e-9))
         q = k * (ksc - kin)                              # (k, F, 3) local phase gradient
         alpha = np.einsum("kfi,fi->kf", q, e1)
         beta = np.einsum("kfi,fi->kf", q, e2)
@@ -187,7 +225,14 @@ def rcs(triangles, fc: float, incident=None, scattered=None, material=None, shad
             V = 2 * np.cross(ne, h)                      # (k, F, 3) surface current direction
             Vs = np.einsum("kf,kfi->ki", w, V)
             S[sl, :, c] = np.einsum("kri,ki->kr", Bs[sl], Vs)
-    return 1j * k / np.sqrt(4 * np.pi) * S
+    S = -1j * k / np.sqrt(4 * np.pi) * S
+    if edges:
+        def blocked(o, d, length):
+            t, _ = occl.cast(o, d * np.minimum(size, length)[:, None], t_max=1.0)
+            return np.isfinite(t)
+        S = S + edge_fields(wedges(T, min_bend), fc, ki, ks, ref, src if near else None, obs if near else None,
+                            blocked if shadowing else None, chunk=chunk)
+    return S
 
 
 def rcs_dbsm(S, pol: str = "VV") -> np.ndarray:
@@ -387,9 +432,12 @@ def _scatterers(scene, target, fc, material, shadowing, near_field, max_facets):
         if target not in scene.objects:
             raise KeyError(f"no object named {target!r} in the scene")
         target = scene.objects[target]
+    if hasattr(target, "scattering_centres"):                 # propagon.fullwave.FullWaveObject
+        cen = target.scattering_centres(fc, near_field)
+        return target.name, cen, dict(model="full wave", unknowns=target.model.n_unknowns)
     if isinstance(target, SceneObject):
-        tris = target.world_triangles()
-        c = tris.reshape(-1, 3).mean(0)
+        c = target.world_triangles().reshape(-1, 3).mean(0)
+        tris, sheet = _body(target)
         if material == "auto":
             from .materials import get_material
             m = get_material(target.material)
@@ -407,8 +455,8 @@ def _scatterers(scene, target, fc, material, shadowing, near_field, max_facets):
                     levels = max(int(np.floor(np.log(max_facets / len(f)) / np.log(4))), 0)
                 for _ in range(levels):
                     v, f = subdivide(v, f)
-                return rcs(v[f], fc, material=material, shadowing=shadowing, reference=c, source=src, observer=obs)
-            return rcs(tris, fc, ki, ks, material=material, shadowing=shadowing, reference=c)
+                return rcs(v[f], fc, material=material, shadowing=shadowing, two_sided=sheet, reference=c, source=src, observer=obs)
+            return rcs(tris, fc, ki, ks, material=material, shadowing=shadowing, two_sided=sheet, reference=c)
         D = float(np.ptp(tris.reshape(-1, 3), axis=0).max())
         return target.name, [dict(position=c, velocity=np.asarray(target.velocity, float), smat=smat,
                                   size=D, remove=target.name in scene.objects and scene.objects[target.name] is target,
@@ -441,7 +489,8 @@ def _scatterers(scene, target, fc, material, shadowing, near_field, max_facets):
                 return np.sqrt(np.maximum(sig, 0))[:, None, None] * _cpm(target.xpr_db, len(ki), rng)
             out.append(dict(position=target.position + R @ pl, velocity=target.velocity, smat=smat, size=0.0, remove=False))
         return target.name, out, dict(points=len(target.points))
-    raise TypeError("target is a SceneObject (or its name), a propagon.isac.SensingTarget or a PointTarget")
+    raise TypeError("target is a SceneObject (or its name), a propagon.isac.SensingTarget, a PointTarget or a "
+                    "propagon.fullwave.FullWaveObject")
 
 
 def radar_echoes(rt, tx, rx, target, fc: float, tx_velocity=None, rx_velocity=None,
@@ -465,7 +514,9 @@ def radar_echoes(rt, tx, rx, target, fc: float, tx_velocity=None, rx_velocity=No
       before the scattering point's own segment (as Sionna RT's absorbing
       target body); ``"all"`` also blocks that segment, so a point on the
       far side of the body is hidden; ``False`` blocks nothing;
-    * a :class:`PointTarget`: scattering points with any RCS.
+    * a :class:`PointTarget`: scattering points with any RCS;
+    * a :class:`propagon.fullwave.FullWaveObject`: a body solved by the method
+      of moments (all bounces, edges and creeping waves on the target).
 
     ``max_depth``: if given, the largest total number of interactions of an
     echo, the scattering on the target included (as Sionna RT's RCS solver);
@@ -510,7 +561,7 @@ def radar_echoes(rt, tx, rx, target, fc: float, tx_velocity=None, rx_velocity=No
         A_in = np.nonzero(pa.valid[0])[0]
         L_in = pa.delay[0] * SPEED_OF_LIGHT
         L_out = pb.delay * SPEED_OF_LIGHT
-        far = 2 * cen["size"] ** 2 / lam
+        far = cen.get("near_below", 2 * cen["size"] ** 2 / lam)
         for i in range(N):
             B = np.nonzero(pb.valid[i])[0]
             if not len(A_in) or not len(B):

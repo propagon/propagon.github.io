@@ -500,6 +500,11 @@ class DiffTracer:
         self.cdtype = torch.complex128 if self.dtype == torch.float64 else torch.complex64
         self.device = device
         sc = rt.scene
+        if rt.terrain_waves is not None:
+            raise ValueError("the differentiable tracer works with rays only: use RayTracer(scene) without terrain_waves")
+        if sc.volumes or sc.pillars or sc.bodies:
+            import warnings
+            warnings.warn("the differentiable tracer leaves out trees, weather, round pillars and people", stacklevel=2)
         mats = list(sc.materials) + [sc.ground_material]
         self.material_names = [m.name for m in mats]
         self._mats = mats
@@ -862,8 +867,8 @@ class DiffTracer:
                 Lp = so * sp / (so + sp) * sin_b0 ** 2
                 m0 = torch.as_tensor(E.mat0[e], device=dev)
                 mn = torch.as_tensor(E.matn[e], device=dev)
-                r0 = _fresnel(eps[m0], torch.sin(phi_p))
-                rn = _fresnel(eps[mn], torch.sin((lim - phi).clamp(0.0, np.pi)))
+                r0 = _fresnel(eps[m0], torch.sin(torch.minimum(phi, phi_p)).abs())
+                rn = _fresnel(eps[mn], torch.sin(lim - torch.maximum(phi, phi_p)).abs())
                 Ds, Dh = _utd(phi + 1e-7, phi_p, nw, k0, Lp, sin_b0, r0, rn)
                 phi_i = -_unit(_cross(ev, ki))
                 beta_i = _cross(phi_i, ki)

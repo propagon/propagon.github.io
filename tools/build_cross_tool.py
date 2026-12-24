@@ -69,7 +69,8 @@ def main():
     name = {t: tools[t]["name"] for t in tools}
     got = lambda t, k: [l["results"][t][k] for l in links]                       # noqa: E731
     blocks = s["blocks_per_point"] * sum(len(l["snr_db"]) for l in links)
-    same = min(min(got(t, "same_decision_percent")) for t in others if t != "neoradium")
+    points = [len(l["snr_db"]) for l in links]
+    same = min(sum(p * n for p, n in zip(got(t, "same_decision_percent"), points)) / sum(points) for t in others if t != "neoradium")
     worst = max(abs(x) for t in others for x in got(t, "snr_difference_db"))
     day = datetime.date.fromisoformat(d["date"])
     versions = ", ".join(f"{name[t]} {tools[t]['version']}" for t in ["propagon", *others])
@@ -101,7 +102,7 @@ def main():
         'You can <a href="../../demos/#crosstool">repeat Propagon\'s part in your browser</a> and compare it block by block.</p>',
         '<div class="kpis" style="gap:28px;margin:22px 0">' + "".join(f"<div><b>{n}</b> {t}</div>" for n, t in [
             (len(tools), "tools"), (f"{blocks:,}", "data blocks through each tool"),
-            (f'{number(same, 1).removesuffix(".0")} %', "with the same result as in Sionna and MATLAB"),
+            (f'{number(same).removesuffix(".00")} %', "with the same result as in Sionna and MATLAB"),
             (f"{number(worst)} dB", "largest SNR difference")]) + "</div>",
         '<h2 id="agreement">What agrees</h2>',
         "<p>Largest relative error against Propagon over all three links. Where there are three numbers, they are for "

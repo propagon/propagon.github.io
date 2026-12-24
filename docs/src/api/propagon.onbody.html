@@ -1,0 +1,132 @@
+<p class="crumb-mod"><code>from propagon import onbody</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/onbody.py">propagon/onbody.py</a></p>
+<p>Antennas that people wear and hold, and the waves that creep over the body between them (7.7).</p>
+<pre><code class="language-python">&gt;&gt;&gt; anna = scene.add_person("anna", position=(4, 1.5), heading=90, speed=1.4)
+&gt;&gt;&gt; watch, belt = anna.wear("left wrist"), anna.wear("belly")
+&gt;&gt;&gt; rt.trace(watch, belt, 2.45e9)                                             # from the wrist around the body to the belt
+&gt;&gt;&gt; rt.trace_series(watch, belt, 2.45e9, times)                                # while she walks</code></pre>
+<p>Two antennas on opposite sides of a body talk over the skin. The wave follows the shortest ways around, like a rubber band that is pulled tight between both antennas: to the left, to the right, over a shoulder. <a href="#ways_around"><code>ways_around</code></a> finds them. Where both antennas see each other, the skin next to them is a mirror that can double the field or cancel it: <a href="#in_view"><code>in_view</code></a>.</p>
+<p class="api-sec">Method</p>
+<ul><li><b>Ways.</b> In every plane through both antennas the tight band around the sections of the parts follows from their support functions. Where its length over the angle of the plane is shortest or longest there is a ray.</li><li><b>Strength.</b> Fock's field for the heights of both ends (<a href="{{docs}}api/propagon.fullwave.creeping/#fock_field"><code>fock_field</code></a>), with the curvature <code>kappa</code> along the way: <code>xi = int (k / 2)^(1/3) kappa^(2/3) ds</code>. A wave does not notice how fast the curvature changes within <code>(2 / (k kappa^2))^(1/3)</code>, 10 cm on a chest at 2.45 GHz, thus it is averaged over that length. Rays spread sideways like geodesics, <code>J'' = -K J</code>, where <code>K</code> is the product of both curvatures of the surface, the one across the way as the wave feels it over its own width, hollow places included. Where many ways meet, as behind a sphere, the infinite value of a single ray gives way to its share of the whole ring of rays.</li><li><b>Directions.</b> Far from the skin a wave leaves and arrives along the straight ends of the band. Close to the skin it runs along the surface, as the change of Fock's field with the height tells: an antenna that stands up on the skin sends far more into it than one that lies flat.</li><li><b>In view.</b> The straight wave stays, and a second one comes off the skin next to an antenna. High over the horizon of the skin that is the reflection in a curved mirror. Towards the horizon Fock's field for the heights of both ends tells how much is left of the sum, and there it meets the waves in the shadow without a step. Next to several parts, as at an ear over head and neck, the waves off all of them add up along the normal of the skin.</li><li><b>Narrow limbs.</b> A wave passes an arm on all sides at once. Where the wave beside a way is wider than the body below it, the integral over the outline (<a href="{{docs}}api/propagon.bodies/"><code>propagon.bodies</code></a>) takes over from single ways.</li></ul>
+<p>Valid for bodies wider than about a third of a wavelength. Behind arms and legs, where both methods are at their limit, expect errors of 3 to 7 dB (<code>tools/check_people.py person</code>). A wave that passes between the trunk and an arm that touches it is left out: there the field behind the arm comes out too strong. Within a wavelength, an antenna that lies along the way to the other one also has a near field that rays do not carry.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Ways"><code>Ways</code></a></td><td>class · Tight bands from S around a body to points P (M, 3), one row per way: observer; length; directions out and into at the ends, the normals n1, n2 there and the direction b across the band; skin (R, 2, 3): normals of the …</td></tr>
+<tr><td><a href="#Worn"><code>Worn</code></a></td><td>class · An antenna that moves with a body. The ray tracer takes it wherever it takes a position, and then knows its velocity and its turn as well: to_channel&gt; turns the antenna patterns with the body.</td></tr>
+<tr><td><a href="#close_to"><code>close_to</code></a></td><td>How much the skin of every part counts for antennas at X (M, 3): (M, parts), 1 for those as close as a watch, 0 far away.</td></tr>
+<tr><td><a href="#over_skin"><code>over_skin</code></a></td><td>The wave that the parts which (M,) of a body send from points Q (M, 3) to points X (M, 3) close to them, in view of each other.</td></tr>
+<tr><td><a href="#in_view"><code>in_view</code></a></td><td>The waves over the skin next to one end or both when S and the points P (M, 3) see each other: a table (observer, matrix, extra length, out, into, point) as in Rays, and (start, end) (M, 3, 3), what the skin does at …</td></tr>
+<tr><td><a href="#find_ways"><code>find_ways</code></a></td><td>The ways around a body, parts = [(shape, R (3, 3), centre (3,)), ...], from S to the points P (M, 3) that it hides.</td></tr>
+<tr><td><a href="#ways_around"><code>ways_around</code></a></td><td>The waves over the ways as Rays, and how far they hold (M,): 1 for a wide body, 0 where nothing arrives or the body is too narrow for single ways.</td></tr>
+<tr><td><a href="#wear"><code>wear</code></a></td><td>Fix an antenna to a body (wear&gt;).</td></tr>
+<tr><td><a href="#hold"><code>hold</code></a></td><td>Let a person hold a phone (hold&gt;): the arm moves there and stays while the person walks.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Ways" class="api-h"><span class="k">class</span>Ways</h2>
+<div class="api-sig"><b>Ways</b>(
+    observer: np.ndarray,
+    length: np.ndarray,
+    out: np.ndarray,
+    into: np.ndarray,
+    n1: np.ndarray,
+    n2: np.ndarray,
+    b: np.ndarray,
+    skin: np.ndarray,
+    free: np.ndarray,
+    height: np.ndarray,
+    dip: np.ndarray,
+    spread: np.ndarray,
+    step: np.ndarray,
+    turn: np.ndarray,
+    part: np.ndarray,
+    where: np.ndarray,
+    ring: np.ndarray,
+    whole: np.ndarray,
+    narrow: np.ndarray,
+    point: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/onbody.py#L491">source</a></p>
+<p>Tight bands from <code>S</code> around a body to points <code>P (M, 3)</code>, one row per way: <code>observer</code>; <code>length</code>; directions <code>out</code> and <code>into</code> at the ends, the normals <code>n1, n2</code> there and the direction <code>b</code> across the band; <code>skin (R, 2, 3)</code>: normals of the surface below the ends; <code>free (R, 2)</code>: lengths of its straight ends, <code>height (R, 2)</code> of the ends over the surface and angle <code>dip</code> between them and the surface; <code>spread</code>: how far neighbouring rays have come apart per angle, negative behind a focus; the surface below the band from one foot to the other in pieces: <code>step (R, Q)</code> long, turning by <code>turn</code>, on the <code>part</code>, <code>where</code>: 0 before the band touches, 1 below it, 2 after it has left; <code>ring</code>: number of ways in all directions, <code>whole</code>: one stands for all directions, which are equally long; <code>narrow</code>: half the width of the wave beside the way over the radius of the body there; <code>point</code> in the middle.</p>
+</div>
+<div class="api-obj">
+<h2 id="Worn" class="api-h"><span class="k">class</span>Worn</h2>
+<div class="api-sig"><b>Worn</b>(body, pose, name: str = 'antenna')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/onbody.py#L774">source</a></p>
+<p>An antenna that moves with a body. The ray tracer takes it wherever it takes a position, and then knows its velocity and its turn as well: <a href="{{docs}}api/propagon.raytrace/#Paths.to_channel"><code>Paths.to_channel</code></a> turns the antenna patterns with the body.</p>
+<p><code>pose(times)</code> gives its axes <code>(T, 3, 3)</code> and positions <code>(T, 3)</code> in the scene. The axes of a worn antenna: x away from the skin (the main direction of patches and panels), z up along the part of the body. For a phone: x out of its back, z towards its upper edge. An arm that swings through the antenna, on the hip for example, does not hide it.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Worn.at">at</h3>
+<div class="api-sig"><b>at</b>(time: float) -&gt; np.ndarray</div>
+<p>Position (3,) at a time of the body's clock.</p>
+<h3 class="api-m" id="Worn.position"><span class="k">property</span>position</h3>
+<p>Position (3,) now, at the time of the body's clock.</p>
+<h3 class="api-m" id="Worn.orientation"><span class="k">property</span>orientation</h3>
+<p>Axes of the antenna now as columns of a rotation matrix <code>(3, 3)</code>, as <code>to_channel</code> takes them.</p>
+<h3 class="api-m" id="Worn.velocity"><span class="k">property</span>velocity</h3>
+<p>Velocity (3,) in m/s now.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="close_to" class="api-h"><span class="k">def</span>close_to</h2>
+<div class="api-sig"><b>close_to</b>(parts, X, k: float) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/onbody.py#L314">source</a></p>
+<p>How much the skin of every part counts for antennas at <code>X (M, 3)</code>: <code>(M, parts)</code>, 1 for those as close as a watch, 0 far away. The limits are heights <code>m l / rho</code> of 1.9 and 2.6 over a radius of 10 cm: 2 and 3.6 cm at 28 GHz, 10 and 18 cm at 2.45 GHz.</p>
+</div>
+<div class="api-obj">
+<h2 id="over_skin" class="api-h"><span class="k">def</span>over_skin</h2>
+<div class="api-sig"><b>over_skin</b>(parts, which, X, Q, k: float, eps, at=None) -&gt; Mirrored</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/onbody.py#L349">source</a></p>
+<p>The wave that the parts <code>which (M,)</code> of a body send from points <code>Q (M, 3)</code> to points <code>X (M, 3)</code> close to them, in view of each other.</p>
+<p>High over the skin it is the reflection off a curved mirror. Towards the horizon Fock's field for the heights of both ends takes over: its difference to the straight wave, with the curvature that the wave feels along its way, and with that across it as in a mirror. <code>at</code>: the answer of <code>_mirrors</code> if it is known.</p>
+</div>
+<div class="api-obj">
+<h2 id="in_view" class="api-h"><span class="k">def</span>in_view</h2>
+<div class="api-sig"><b>in_view</b>(parts, S, P, k: float, eps, at_s, at_p)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/onbody.py#L457">source</a></p>
+<p>The waves over the skin next to one end or both when <code>S</code> and the points <code>P (M, 3)</code> see each other: a table <code>(observer, matrix, extra length, out, into, point)</code> as in <code>Rays</code>, and <code>(start, end) (M, 3, 3)</code>, what the skin does at both ends to waves that pass other parts on their way.</p>
+<p><code>at_s (M, parts)</code>, <code>at_p (M, parts)</code>: from <a href="#close_to"><code>close_to</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="find_ways" class="api-h"><span class="k">def</span>find_ways</h2>
+<div class="api-sig"><b>find_ways</b>(parts, S, P, k: float, most: int = 6) -&gt; Ways | None</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/onbody.py#L524">source</a></p>
+<p>The ways around a body, <code>parts = [(shape, R (3, 3), centre (3,)), ...]</code>, from <code>S</code> to the points <code>P (M, 3)</code> that it hides.</p>
+</div>
+<div class="api-obj">
+<h2 id="ways_around" class="api-h"><span class="k">def</span>ways_around</h2>
+<div class="api-sig"><b>ways_around</b>(
+    ways: Ways | None,
+    S,
+    P,
+    k: float,
+    eps,
+    weak: float = 0.001,
+    parts=None,
+    at_s=None,
+    at_p=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/onbody.py#L658">source</a></p>
+<p>The waves over the ways as <code>Rays</code>, and how far they hold <code>(M,)</code>: 1 for a wide body, 0 where nothing arrives or the body is too narrow for single ways.</p>
+<p><code>parts</code> with <code>at_s (parts,)</code>, <code>at_p (M, parts)</code> from <a href="#close_to"><code>close_to</code></a>: when an end is close to a part that its way does not touch, as a watch on an arm beside the trunk, the skin of that part acts on the wave as in <a href="#over_skin"><code>over_skin</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="wear" class="api-h"><span class="k">def</span>wear</h2>
+<div class="api-sig"><b>wear</b>(
+    body,
+    place: str = 'belly',
+    height: float = 0.01,
+    axis: str = 'up',
+    toward=None,
+    along: float | None = None
+) -&gt; Worn</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/onbody.py#L839">source</a></p>
+<p>Fix an antenna to a body (<a href="{{docs}}api/propagon.bodies/#Body.wear"><code>Body.wear</code></a>).</p>
+<p><code>place</code>: <code>"chest"</code>, <code>"back"</code>, <code>"belly"</code>, <code>"lower back"</code>, <code>"forehead"</code>, <code>"top of the head"</code>, or with <code>left</code> or <code>right</code> in front <code>ear</code>, <code>shoulder</code>, <code>upper arm</code>, <code>wrist</code>, <code>hip</code>, <code>pocket</code>, <code>thigh</code>, <code>knee</code>, <code>ankle</code>, <code>foot</code>; or the name of any part, with <code>toward</code> (direction out of it: x forward, y left, z up) and <code>along</code> (-1 at its lower end to 1 at its upper end). <code>height</code> over the skin in metres. <code>axis</code> of the antenna, along which a dipole lies: <code>"up"</code> along the limb, <code>"across"</code>, or <code>"out"</code> of the skin, which reaches the other places of a body best.</p>
+</div>
+<div class="api-obj">
+<h2 id="hold" class="api-h"><span class="k">def</span>hold</h2>
+<div class="api-sig"><b>hold</b>(body, pose: str = 'browse', side: str = 'right', length: float = 0.15) -&gt; Worn</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/onbody.py#L901">source</a></p>
+<p>Let a person hold a phone (<a href="{{docs}}api/propagon.bodies/#Body.hold"><code>Body.hold</code></a>): the arm moves there and stays while the person walks.</p>
+<p><code>pose</code>: <code>"browse"</code>, in front of the chest with the screen towards the eyes, or <code>"call"</code>, at the ear. Returns the antenna at the upper edge of the phone, which is <code>length</code> metres long.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (0fe12c8) by <code>tools/build_api.py</code>.</p>

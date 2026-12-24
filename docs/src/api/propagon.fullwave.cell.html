@@ -1,0 +1,116 @@
+<p class="crumb-mod"><code>from propagon.fullwave import cell</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/cell.py">propagon/fullwave/cell.py</a></p>
+<p>Finite elements for periodic structures: walls with an inside, patterned windows, and the elements of large antenna arrays.</p>
+<p>A <a href="#Cell"><code>Cell</code></a> is one period of a structure that repeats along <code>x</code> and <code>y</code> and has a finite thickness along <code>z</code>: a hollow brick, one stud of a partition wall, one mesh of a reinforcement, one opening in the coating of a window, one patch of an array panel. The field inside is expanded in edge elements of order <code>p</code> on bricks (Nedelec, "Mixed finite elements in R3", Numer. Math. 35, 1980), quasi-periodic from cell to cell. Above and below, the field is a sum of plane waves (Floquet orders), which ends the mesh exactly at the faces of the structure, without an absorbing layer.</p>
+<p>The result is the exact reflection and transmission of the infinite wall, for any direction and polarisation: the mirror direction, straight through, and every other direction into which a periodic wall sends waves (<a href="#CellSolution"><code>CellSolution</code></a>). <a href="{{docs}}api/propagon.fullwave.walls/"><code>walls</code></a> puts it into the ray tracer.</p>
+<p>Axes: the wave comes from above (<code>z</code> large) and travels along <code>(sin theta cos phi, sin theta sin phi, -cos theta)</code>. Time convention <code>exp(+j w t)</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Cell"><code>Cell</code></a></td><td>class · One period of a wall, a window coating or an array panel.</td></tr>
+<tr><td><a href="#CellSolution"><code>CellSolution</code></a></td><td>class · Reflection and transmission of a Cell for one direction.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Cell" class="api-h"><span class="k">class</span>Cell</h2>
+<div class="api-sig"><b>Cell</b>(
+    period: tuple,
+    thickness: float,
+    material: object = 1.0,
+    backing: str = 'air',
+    name: str = 'cell',
+    boxes: list = list(),
+    sheets: list = list(),
+    ports: list = list()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/cell.py#L140">source</a></p>
+<p>One period of a wall, a window coating or an array panel.</p>
+<p><code>period</code>: <code>(x, y)</code> in metres; <code>None</code> for an axis along which nothing changes (hollow bricks, studs, slats). <code>thickness</code>: along <code>z</code> (m). <code>material</code>: what fills the cell before <code>box</code>, <code>sheet</code> and <code>bar</code> change it: a complex relative permittivity (<code>eps' - j eps''</code>), a material or its name; <code>"metal"</code> is a perfect conductor. <code>backing="metal"</code> closes the lower face with a perfect conductor.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Cell.box">box</h3>
+<div class="api-sig"><b>box</b>(x, y, z, material) -&gt; 'Cell'</div>
+<p>Fill the box <code>x, y, z</code> (each <code>(from, to)</code> in metres or <code>None</code> for the whole cell); later boxes win.</p>
+<h3 class="api-m" id="Cell.bar">bar</h3>
+<div class="api-sig"><b>bar</b>(center, radius, material=METAL, axis='y', steps=6) -&gt; 'Cell'</div>
+<p>A round bar along <code>axis</code> (<code>"x"</code> or <code>"y"</code>) with its centre at <code>center = (across, z)</code>, built from <code>steps</code> boxes with the area of the circle.</p>
+<h3 class="api-m" id="Cell.sheet">sheet</h3>
+<div class="api-sig"><b>sheet</b>(x, y, z: float, resistance: float = 0.0) -&gt; 'Cell'</div>
+<p>A thin metal sheet <code>x</code> by <code>y</code> in the plane <code>z</code>; <code>x</code> and <code>y</code> as in <code>box</code>. <code>resistance</code> in ohm per square: zero for a perfect conductor, a few ohm for the coating of an energy-saving window.</p>
+<h3 class="api-m" id="Cell.port">port</h3>
+<div class="api-sig"><b>port</b>(center, z, width: float) -&gt; 'Cell'</div>
+<p>A feed: a vertical current over <code>z = (from, to)</code> spread over a square of <code>width</code> around <code>center = (x, y)</code>, like the pin of a probe-fed patch.</p>
+<h3 class="api-m" id="Cell.permittivity"><span class="k">static</span>permittivity</h3>
+<div class="api-sig"><b>permittivity</b>(material, fc)</div>
+<p>Complex relative permittivity, or <code>None</code> for a perfect conductor.</p>
+<h3 class="api-m" id="Cell.mirrored">mirrored</h3>
+<div class="api-sig"><b>mirrored</b>(axis: int) -&gt; bool</div>
+<p>Whether the cell looks the same in a mirror across <code>x</code> (<code>axis=0</code>) or <code>y</code> (<code>axis=1</code>).</p>
+<h3 class="api-m" id="Cell.solve">solve</h3>
+<div class="api-sig"><b>solve</b>(
+    fc: float,
+    theta: float = 0.0,
+    phi: float = 0.0,
+    order: int = 3,
+    per_wave: float | None = None,
+    grade: int | None = None
+) -&gt; 'CellSolution'</div>
+<p>The field for waves from the direction <code>theta</code> (from the normal) and <code>phi</code> (degrees), both polarisations, and for the ports.</p>
+<p><code>order</code>: polynomial order of the elements; <code>per_wave</code>: elements per wavelength in each material (default by order: 3 for order 3); <code>grade</code>: extra levels of smaller elements at metal edges (default 1, or 0 for cells with a pattern along both axes).</p>
+<h3 class="api-m" id="Cell.element_pattern">element_pattern</h3>
+<div class="api-sig"><b>element_pattern</b>(
+    fc: float,
+    z0: float = 50.0,
+    port: int = 0,
+    res_deg: float = 10.0,
+    order: int = 3,
+    name: str = 'array element',
+    **kw
+)</div>
+<p>Pattern of one element inside a large panel, with every other element in place and ended in <code>z0</code> ohm: a <a href="{{docs}}api/propagon.arrayant/#PatternArray"><code>PatternArray</code></a> whose <code>|F|^2</code> is the realised gain, mismatch included. The panel faces <code>+x</code> of the pattern; the <code>x</code> axis of the cell points to <code>+y</code> and its <code>y</code> axis up. The panel is infinite, so nothing is radiated behind it. <code>res_deg</code>: step of the pattern (degrees), one solution per direction; directions above and below share one when cell and port are symmetric in <code>y</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="CellSolution" class="api-h"><span class="k">class</span>CellSolution</h2>
+<div class="api-sig"><b>CellSolution</b>(
+    cell: Cell,
+    fc: float,
+    k0: float,
+    angles: tuple,
+    floquet: dict,
+    top: np.ndarray,
+    bottom: np.ndarray,
+    z: np.ndarray,
+    n_ports: int,
+    open_below: bool,
+    n_unknowns: int,
+    system: object = None,
+    x: np.ndarray = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/cell.py#L619">source</a></p>
+<p>Reflection and transmission of a <a href="#Cell"><code>Cell</code></a> for one direction.</p>
+<p>2 x 2 matrices <code>[[TE&lt;-TE, TE&lt;-TM], [TM&lt;-TE, TM&lt;-TM]]</code> with the signs of <a href="{{docs}}api/propagon.materials/#slab_coefficients"><code>propagon.materials.slab_coefficients</code></a>; phases refer to the faces of the cell.</p>
+<div class="api-meth">
+<h3 class="api-m" id="CellSolution.tangential">tangential</h3>
+<div class="api-sig"><b>tangential</b>(order=(0, 0), side: str = 'reflected', below: bool = False)</div>
+<p>2 x 2 matrix from the incident <code>(E_x, E_y)</code> at the face to that of an <code>order</code> leaving on the <code>side</code> <code>"reflected"</code> or <code>"transmitted"</code>.</p>
+<h3 class="api-m" id="CellSolution.reflection">reflection</h3>
+<div class="api-sig"><b>reflection</b>(order=(0, 0), below: bool = False)</div>
+<p>Field of the reflected <code>order</code> for an incident field of one, from above (or from <code>below</code>): TE along <code>k x n</code>, TM along <code>TE x k</code> of each wave.</p>
+<h3 class="api-m" id="CellSolution.transmission">transmission</h3>
+<div class="api-sig"><b>transmission</b>(order=(0, 0), below: bool = False)</div>
+<p>Field of the transmitted <code>order</code> for an incident field of one.</p>
+<h3 class="api-m" id="CellSolution.orders">orders</h3>
+<div class="api-sig"><b>orders</b>()</div>
+<p>Every direction into which the wall sends power, for waves from above: a list of dicts with <code>order</code>, <code>side</code> (<code>"reflected"</code> or <code>"transmitted"</code>), <code>direction</code> (unit vector) and <code>power (2,)</code>, the fractions of the incident TE and TM power.</p>
+<h3 class="api-m" id="CellSolution.field">field</h3>
+<div class="api-sig"><b>field</b>(points, below: bool = False)</div>
+<p>Electric field <code>(P, 3, 2)</code> at <code>points</code> (m, cell axes) inside and outside the structure, for an incident TE and TM wave of 1 V/m from above (or from <code>below</code>). The phase of the wave is zero at the origin of the face it reaches first.</p>
+<h3 class="api-m" id="CellSolution.absorbed">absorbed</h3>
+<div class="api-sig"><b>absorbed</b>()</div>
+<p>Fraction of the incident TE and TM power lost in the materials.</p>
+<h3 class="api-m" id="CellSolution.impedance">impedance</h3>
+<div class="api-sig"><b>impedance</b>(port: int = 0)</div>
+<p>Impedance (ohm) of a port when every element of the infinite array is fed with the phases of this direction (scan impedance).</p>
+<h3 class="api-m" id="CellSolution.element_field">element_field</h3>
+<div class="api-sig"><b>element_field</b>(port: int = 0, z0: float = 50.0)</div>
+<p>Far-field vector <code>(3,)</code> in cell axes of one fed element among others ended in <code>z0</code>, normalised to the realised gain.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (0fe12c8) by <code>tools/build_api.py</code>.</p>

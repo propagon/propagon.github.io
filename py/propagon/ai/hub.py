@@ -351,8 +351,8 @@ def table(cards=None) -> str:
 # --------------------------------------------------------------------------- #
 def save_model(path, model_card: ModelCard | dict, payload: dict) -> ModelCard:
     """Pack a model and its card into one JSON file.  ``payload`` is the
-    model's own ``to_dict()`` (any JSON-ready dict) and must carry a ``kind``
-    key naming a class with ``from_dict``, e.g. ``"propagon.ai.csi.CSIPredictor"``.
+    model's own ``to_dict()``. Its ``kind`` (or ``format``) names the class of
+    Propagon that reads it, e.g. ``"propagon.ai.csi.CSIPredictor"``.
     The card's ``sha256`` is the hash of the payload."""
     c = ModelCard.from_dict(model_card) if isinstance(model_card, dict) else model_card
     body = json.dumps(payload, sort_keys=True).encode()
@@ -365,10 +365,12 @@ def save_model(path, model_card: ModelCard | dict, payload: dict) -> ModelCard:
 
 
 def _from_payload(payload: dict):
-    kind = payload.get("kind", "")
+    kind = payload.get("kind") or payload.get("format", "")                  # receivers of Propagon Link carry a format
     mod, _, name = kind.rpartition(".")
     aliases = {"propagon.CSICompressor": ("propagon.ai.csi", "CSICompressor"),
-               "propagon.CSIPredictor": ("propagon.ai.csi", "CSIPredictor")}
+               "propagon.CSIPredictor": ("propagon.ai.csi", "CSIPredictor"),
+               "propagon.NeuralRadioMap": ("propagon.ai.radiomap", "NeuralRadioMap"),
+               "propagon-link-neural-receiver": ("propagon.link.neural", "NeuralReceiver")}
     if kind in aliases:
         mod, name = aliases[kind]
     if not mod.startswith("propagon."):

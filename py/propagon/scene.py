@@ -214,7 +214,11 @@ class Scene:
         self._blocks: list[dict] = []        # tris, kinds, mats, building index (-1 for mesh)
         self._packed = None
         self.terrain = None                  # a propagon.terrain.Terrain once added
+        self.terrain_mesh = True             # its triangles are in the scene too (8.0)
         self.objects: dict = {}              # name -> propagon.objects.SceneObject (2.6)
+        self.pillars: dict = {}              # name -> propagon.fullwave.creeping.Pillar (7.3)
+        self.volumes: dict = {}              # name -> propagon.volumes.Volume (7.5)
+        self.bodies: dict = {}               # name -> propagon.bodies.Body (7.7)
         self._version = 0                    # bumped on every geometry change
         self._static_version = 0             # bumped when anything but the movable objects changes (6.0)
         self._obj_blocks = None
@@ -303,11 +307,141 @@ class Scene:
         self._touch(static=False)
         return obj
 
+    def floor(self, x: float, y: float) -> float:
+        """Height of the ground at a place: the terrain, or the flat ground."""
+        return self.ground_z if self.terrain is None else float(self.terrain.height(x, y))
+
+    def add_pillar(self, name: str = "", center=(0.0, 0.0), radius=0.3, height: float = 3.0, base: float | None = None,
+                   material="itu-metal", heading: float = 0.0, velocity=(0.0, 0.0, 0.0)):
+        """Add a smooth upright pillar (a column, mast, tank or person) with a
+        circular or elliptic section: rays reflect off it and creep around it
+        (:mod:`propagon.fullwave.creeping`). ``radius``: metres, or two half axes.
+        It stands on the ground unless ``base`` is given. Returns the pillar."""
+        from .fullwave.creeping import Pillar
+        name = str(name) or f"pillar {len(self.pillars)}"
+        if name in self.pillars or name in self.objects:
+            raise ValueError(f"the scene already has something named {name!r}")
+        p = Pillar(center, radius, height, self.floor(*center) if base is None else float(base), get_material(material), heading,
+                   velocity, name)
+        self.pillars[name] = p
+        self._touch()
+        return p
+
+    def add_body(self, mover, name: str | None = None, roughness_m: float = 0.0):
+        """Add a moving body: a :class:`propagon.movers.Mover` (a cyclist, a car, your own) or a
+        :class:`propagon.bodies.Body`. Paths are blocked, bend around its outline and reflect off its parts.
+        ``roughness_m``: height of the folds of its surface. Returns the body."""
+        from .bodies import Body
+        body = mover if isinstance(mover, Body) else Body(mover, roughness_m=roughness_m)
+        name = str(name or body.name) or f"body {len(self.bodies)}"
+        if any(name in q for q in (self.bodies, self.volumes, self.pillars, self.objects)):
+            raise ValueError(f"the scene already has something named {name!r}")
+        body.name = name
+        self.bodies[name] = body
+        self._touch(static=False)
+        return body
+
+    def add_person(self, name: str = "", position=(0.0, 0.0), heading: float = 0.0, speed: float = 0.0, height: float = 1.8,
+                   roughness_m: float = 0.003, **kw):
+        """Add a person who stands (``speed = 0``) or walks with ``speed`` m/s towards ``heading`` (degrees from the x axis),
+        from ``position (x, y)`` or ``(x, y, z of the feet)``. :meth:`step` and
+        :meth:`RayTracer.trace_series <propagon.raytrace.RayTracer.trace_series>` move the body with its arms and legs.
+        ``roughness_m``: height of the folds of the clothes; other options go to :func:`propagon.movers.pedestrian`.
+        Returns the :class:`propagon.bodies.Body`."""
+        from .movers import pedestrian
+        p = np.asarray(position, float).ravel()
+        p = np.r_[p, self.floor(p[0], p[1])][:3]
+        number = 1 + sum(1 for b in self.bodies.values() if b.mover.name == "pedestrian")
+        return self.add_body(pedestrian(speed=speed, height=height, position=tuple(p), heading=heading, **kw),
+                             str(name) or f"person {number}", roughness_m)
+
+    def add_volume(self, volume, name: str | None = None):
+        """Add a :class:`propagon.volumes.Volume`: a tree crown, a forest, a rain
+        cell. Waves lose power inside and scatter on its particles. Returns the volume."""
+        from .volumes import Volume
+        if not isinstance(volume, Volume):
+            raise TypeError("add a propagon.volumes.Volume, for example Volume.box(rain(20), low, high)")
+        name = str(name or volume.name) or f"volume {len(self.volumes)}"
+        if name in self.volumes or name in self.pillars or name in self.objects:
+            raise ValueError(f"the scene already has something named {name!r}")
+        volume.name = name
+        self.volumes[name] = volume
+        self._touch()
+        return volume
+
+    def add_tree(self, position, height: float = 10.0, width: float = 6.0, crown_base: float | None = None, medium="oak",
+                 shape: str = "ellipsoid", trunk_radius: float | None = None, wind=0.0, name: str = ""):
+        """Add a tree at ``position (x, y)``: a crown of leaves and branches on a trunk.
+
+        ``width``: across the crown; ``crown_base``: height of its lower
+        end (default: a quarter of the ``height``); ``medium``: ``"oak"``,
+        ``"oak out of leaf"``, ``"conifer"``, a species of
+        :func:`propagon.volumes.vegetation_species` or a
+        :class:`propagon.volumes.Medium`; ``shape``: ``"ellipsoid"``, ``"cone"``
+        or ``"cylinder"``; ``trunk_radius``: in metres (default: 1/60 of the
+        height, 0 for none); ``wind``: m/s. Returns the crown."""
+        from . import volumes as v
+        x, y = map(float, np.asarray(position, float)[:2])
+        z0 = self.floor(x, y)
+        base = z0 + (0.25 * height if crown_base is None else float(crown_base))
+        top = z0 + float(height)
+        name = str(name) or f"tree {len(self.volumes)}"
+        medium = v.get_medium(medium)
+        if shape == "ellipsoid":
+            crown = v.Volume.ellipsoid(medium, (x, y, (base + top) / 2), (width, width, top - base), name=name, wind=wind)
+        elif shape in ("cone", "cylinder"):
+            crown = getattr(v.Volume, shape)(medium, (x, y), width, base, top, name=name, wind=wind)
+        else:
+            raise ValueError("shape is 'ellipsoid', 'cone' or 'cylinder'")
+        self.add_volume(crown)
+        r = height / 60 if trunk_radius is None else float(trunk_radius)
+        if r > 0 and base > z0:
+            crown.trunk = self.add_pillar(f"{name} trunk", (x, y), r, base - z0 + 0.25 * (top - base), z0, v.living_wood())
+        return crown
+
+    def add_forest(self, footprint, height: float = 15.0, base: float = 0.0, medium="oak", wind=0.0, name: str = ""):
+        """Fill the space above the polygon ``footprint`` up to ``height`` with
+        leaves and branches, from ``base`` metres above the ground. ``medium`` as in :meth:`add_tree`."""
+        from . import volumes as v
+        z0 = self.floor(*np.asarray(footprint, float)[:, :2].mean(0))
+        return self.add_volume(v.Volume.block(v.get_medium(medium), footprint, z0 + base, z0 + height,
+                                              name=str(name) or f"forest {len(self.volumes)}", wind=wind))
+
+    def set_weather(self, rain: float = 0.0, fog: float = 0.0, snow: float = 0.0, gases: bool = False, temperature_c: float = 15.0,
+                    wind=0.0, scatter: bool = False):
+        """Fill the whole scene with weather: ``rain`` in mm/h, ``fog`` in grams of
+        droplets per m3, ``snow`` in mm/h of melted water, ``gases``: oxygen and
+        water vapour. With ``scatter`` the drops also send scattered paths. Calling it again
+        replaces the weather, with no arguments it clears it. Returns the volume or ``None``."""
+        from . import volumes as v
+        self.volumes.pop("weather", None)
+        self._touch()
+        parts = ([v.rain(rain, temperature_c)] if rain > 0 else []) + ([v.fog(fog, temperature_c)] if fog > 0 else []) + (
+            [v.snowfall(snow, temperature_c=min(temperature_c, 0.0))] if snow > 0 else []) + (
+            [v.air(temperature_k=temperature_c + 273.15)] if gases else [])
+        if not parts:
+            return None
+        medium = parts[0]
+        for p in parts[1:]:
+            medium = medium + p
+        return self.add_volume(v.Volume.everywhere(medium, name="weather", wind=wind, scatter=scatter))
+
     def remove(self, *items):
-        """Remove objects or buildings, given as objects, buildings, names or
-        building indices."""
+        """Remove objects, pillars, volumes, bodies or buildings, given as objects, buildings,
+        names or building indices."""
         drop_b = set()
         for it in items:
+            if self.bodies and (it if isinstance(it, str) else getattr(it, "name", None)) in self.bodies:
+                del self.bodies[it if isinstance(it, str) else it.name]
+                continue
+            if self.volumes and (it if isinstance(it, str) else getattr(it, "name", None)) in self.volumes:
+                v = self.volumes.pop(it if isinstance(it, str) else it.name)
+                if getattr(v, "trunk", None) is not None:
+                    self.pillars.pop(v.trunk.name, None)
+                continue
+            if self.pillars and (it if isinstance(it, str) else getattr(it, "name", None)) in self.pillars:
+                del self.pillars[it if isinstance(it, str) else it.name]
+                continue
             if hasattr(it, "point_velocity"):
                 it = it.name
             if isinstance(it, Building):
@@ -382,7 +516,7 @@ class Scene:
 
     def step(self, dt: float):
         """Move every object along its velocity (and angular velocity) for ``dt`` seconds."""
-        for o in self.objects.values():
+        for o in list(self.objects.values()) + list(self.pillars.values()) + list(self.volumes.values()) + list(self.bodies.values()):
             if o.moving:
                 o.step(dt)
 

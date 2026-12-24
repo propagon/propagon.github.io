@@ -1,0 +1,162 @@
+<p class="crumb-mod"><code>from propagon.fullwave import mom</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mom.py">propagon/fullwave/mom.py</a></p>
+<p>Method of moments with triangles (RWG functions).</p>
+<p>The unknowns are the electric current <code>J</code> on every surface and, on dielectric bodies, the magnetic current <code>M</code>. Each interior edge of the mesh carries one Rao-Wilton-Glisson function (Rao, Wilton and Glisson, "Electromagnetic scattering by surfaces of arbitrary shape", IEEE Trans. Antennas Propag. 30(3), 1982), tested with the same functions (Galerkin):</p>
+<ul><li>perfect conductors, open or closed, wires as narrow strips and junctions of several sheets: electric-field integral equation (EFIE);</li><li>closed perfect conductors without ports: combined-field equation (CFIE), free of interior resonances;</li><li>closed homogeneous dielectric bodies with loss, next to conductors: the PMCHWT equations (Poggio-Miller-Chang-Harrington-Wu-Tsai);</li><li>an infinite conducting ground plane <code>z = 0</code> by image theory.</li></ul>
+<p>Ports are delta gaps: a voltage across one or more edges.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Body"><code>Body</code></a></td><td>class · A surface mesh: vertices (V, 3) in metres and faces (F, 3).</td></tr>
+<tr><td><a href="#Port"><code>Port</code></a></td><td>class · A delta-gap feed across mesh edges.</td></tr>
+<tr><td><a href="#Factor"><code>Factor</code></a></td><td>class · A system matrix ready for many right-hand sides: LU factors with SciPy when it is installed, else the inverse.</td></tr>
+<tr><td><a href="#Model"><code>Model</code></a></td><td>class · Bodies, ports and an optional ground plane, ready to solve.</td></tr>
+<tr><td><a href="#Solution"><code>Solution</code></a></td><td>class · Currents of a Model at one frequency: x (unknowns, K), one column per port or incident wave.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Body" class="api-h"><span class="k">class</span>Body</h2>
+<div class="api-sig"><b>Body</b>(vertices: np.ndarray, faces: np.ndarray, material: object = None, name: str = '')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mom.py#L37">source</a></p>
+<p>A surface mesh: <code>vertices (V, 3)</code> in metres and <code>faces (F, 3)</code>.</p>
+<p><code>material=None</code> is a perfect conductor (open or closed). Otherwise the body is a closed, homogeneous dielectric: a complex relative permittivity (<code>eps' - j eps''</code>), a <a href="{{docs}}api/propagon.materials/#Material"><code>Material</code></a> or the name of one.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Body.permittivity">permittivity</h3>
+<div class="api-sig"><b>permittivity</b>(fc: float) -&gt; complex</div>
+
+<h3 class="api-m" id="Body.moved">moved</h3>
+<div class="api-sig"><b>moved</b>(offset=(0.0, 0.0, 0.0), rotation=None) -&gt; 'Body'</div>
+<p>Copy turned by the matrix <code>rotation (3, 3)</code> and then shifted.</p>
+<h3 class="api-m" id="Body.triangles">triangles</h3>
+<div class="api-sig"><b>triangles</b>() -&gt; np.ndarray</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Port" class="api-h"><span class="k">class</span>Port</h2>
+<div class="api-sig"><b>Port</b>(edges: list, direction: tuple, name: str = '')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mom.py#L77">source</a></p>
+<p>A delta-gap feed across mesh edges.</p>
+<p><code>edges</code>: list of point pairs <code>(a, b)</code> in metres, each an edge of the mesh (or, with a ground plane, an edge that stands on it). <code>direction</code>: the direction of positive current through the gap.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Port.moved">moved</h3>
+<div class="api-sig"><b>moved</b>(offset=(0.0, 0.0, 0.0), rotation=None) -&gt; 'Port'</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Factor" class="api-h"><span class="k">class</span>Factor</h2>
+<div class="api-sig"><b>Factor</b>(Z)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mom.py#L95">source</a></p>
+<p>A system matrix ready for many right-hand sides: LU factors with SciPy when it is installed, else the inverse.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Factor.solve">solve</h3>
+<div class="api-sig"><b>solve</b>(b)</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Model" class="api-h"><span class="k">class</span>Model</h2>
+<div class="api-sig"><b>Model</b>(bodies, ports=(), ground: bool = False, tol: float | None = None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mom.py#L378">source</a></p>
+<p>Bodies, ports and an optional ground plane, ready to solve.</p>
+<p><code>bodies</code>: one or more <a href="#Body"><code>Body</code></a>. All perfect conductors are joined into one mesh (vertices closer than <code>tol</code> metres are merged, so parts that share edges are connected); every dielectric body is separate and must not touch the others. <code>ports</code>: <a href="#Port"><code>Port</code></a> list. <code>ground=True</code> adds a perfectly conducting plane at <code>z = 0</code>; everything is above it.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Model.n_unknowns"><span class="k">property</span>n_unknowns</h3>
+
+<h3 class="api-m" id="Model.max_edge">max_edge</h3>
+<div class="api-sig"><b>max_edge</b>() -&gt; float</div>
+<p>Longest mesh edge in metres (keep it below a tenth of the wavelength).</p>
+<h3 class="api-m" id="Model.matrix">matrix</h3>
+<div class="api-sig"><b>matrix</b>(fc: float, formulation: str = 'auto', alpha: float = 0.8) -&gt; np.ndarray</div>
+<p>System matrix at <code>fc</code> (Hz); see <code>solve</code>.</p>
+<h3 class="api-m" id="Model.solve">solve</h3>
+<div class="api-sig"><b>solve</b>(
+    fc: float,
+    incident=None,
+    polarization=None,
+    formulation: str = 'auto',
+    alpha: float | None = None,
+    max_unknowns: int = 12000,
+    factor=None,
+    method: str = 'auto',
+    tol: float = 0.001
+) -&gt; 'Solution'</div>
+<p>Solve the currents at <code>fc</code> (Hz).</p>
+<p>With ports, one solution per port for 1 V across it (the others shorted). With <code>incident (K, 3)</code> (propagation directions), two solutions per direction: 1 V/m plane waves polarised along theta and phi of the direction back to the source, the bases of <a href="{{docs}}api/propagon.radar/#rcs"><code>propagon.radar.rcs</code></a>. <code>polarization (K, 3)</code> instead gives one solution per direction with that electric field.</p>
+<p><code>formulation</code>: <code>"efie"</code>, <code>"cfie"</code> (closed conductors), <code>"mixed"</code> (the combined equation on closed bodies, the electric one on open sheets and wires and where these touch a body) or <code>"auto"</code>. <code>alpha</code> weighs the electric part of the combined equation: 0.8 for the direct method; 0.6 for the fast one, which then needs half as many steps.</p>
+<p><code>method</code>: <code>"direct"</code> stores the whole matrix; <code>"fast"</code> (<a href="{{docs}}api/propagon.fullwave.fast/"><code>fast</code></a>, conductors only) needs far less memory and solves step by step until the residual is below <code>tol</code>; <code>"auto"</code> takes the direct method up to 6,000 unknowns and for dielectric bodies. <code>factor</code>: the result of <a href="{{docs}}api/propagon.bodies/#factor"><code>factor</code></a> at the same frequency, to reuse it.</p>
+<h3 class="api-m" id="Model.factor">factor</h3>
+<div class="api-sig"><b>factor</b>(
+    fc: float,
+    formulation: str = 'auto',
+    alpha: float | None = None,
+    method: str = 'auto',
+    tol: float = 0.001,
+    **options
+)</div>
+<p>The system at <code>fc</code>, prepared for <code>solve(..., factor=)</code> with many excitations one after the other. <code>options</code> of the fast method: <code>spacing</code>, <code>order</code> and <code>reach</code> of its grid.</p>
+<h3 class="api-m" id="Model.tested">tested</h3>
+<div class="api-sig"><b>tested</b>(wave, reaction: bool = False) -&gt; np.ndarray</div>
+<p>An incident field tested with every function: the right-hand side.</p>
+<p><code>wave(r) -&gt; (E, eta0 H)</code> for points <code>r (..., 3)</code>. <code>reaction=True</code> gives instead the vector <code>u</code> whose product with the currents, <code>u . x</code>, is the reaction <code>int J . E - M . H</code> on that wave (reciprocity: what a source of the wave receives from the body).</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Solution" class="api-h"><span class="k">class</span>Solution</h2>
+<div class="api-sig"><b>Solution</b>(model: Model, fc: float, x: np.ndarray, excitations: list = list())</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mom.py#L685">source</a></p>
+<p>Currents of a <a href="#Model"><code>Model</code></a> at one frequency: <code>x (unknowns, K)</code>, one column per port or incident wave.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Solution.k"><span class="k">property</span>k</h3>
+
+<h3 class="api-m" id="Solution.y_matrix">y_matrix</h3>
+<div class="api-sig"><b>y_matrix</b>() -&gt; np.ndarray</div>
+<p>Port admittance matrix (S).</p>
+<h3 class="api-m" id="Solution.z_matrix">z_matrix</h3>
+<div class="api-sig"><b>z_matrix</b>() -&gt; np.ndarray</div>
+<p>Port impedance matrix (ohm).</p>
+<h3 class="api-m" id="Solution.impedance">impedance</h3>
+<div class="api-sig"><b>impedance</b>() -&gt; complex</div>
+<p>Input impedance of a one-port antenna (ohm).</p>
+<h3 class="api-m" id="Solution.s_matrix">s_matrix</h3>
+<div class="api-sig"><b>s_matrix</b>(z0: float = 50.0) -&gt; np.ndarray</div>
+<p>Scattering matrix for the reference impedance <code>z0</code>.</p>
+<h3 class="api-m" id="Solution.far_field">far_field</h3>
+<div class="api-sig"><b>far_field</b>(theta, phi, weights=None) -&gt; np.ndarray</div>
+<p>Far field <code>(..., 2, K)</code>: theta and phi components of <code>r E exp(j k r)</code> (V) at zenith <code>theta</code> and azimuth <code>phi</code> (radians). <code>weights</code> combines the columns (port voltages, <code>(K,)</code> or <code>(K, C)</code>).</p>
+<h3 class="api-m" id="Solution.fields">fields</h3>
+<div class="api-sig"><b>fields</b>(points, weights=None, total: bool = True)</div>
+<p>Electric (V/m) and magnetic (A/m) field <code>(N, 3, K)</code> at <code>points (N, 3)</code> outside the bodies; <code>total</code> adds the incident plane wave.</p>
+<h3 class="api-m" id="Solution.input_power">input_power</h3>
+<div class="api-sig"><b>input_power</b>(weights=None) -&gt; np.ndarray</div>
+<p>Power into the ports (W) for the port voltages in <code>weights</code>.</p>
+<h3 class="api-m" id="Solution.radiated_power">radiated_power</h3>
+<div class="api-sig"><b>radiated_power</b>(weights=None) -&gt; np.ndarray</div>
+<p>Radiated power (W): the far field integrated over the sphere.</p>
+<h3 class="api-m" id="Solution.efficiency">efficiency</h3>
+<div class="api-sig"><b>efficiency</b>(weights=None) -&gt; np.ndarray</div>
+<p>Radiated over input power (loss in the dielectric bodies).</p>
+<h3 class="api-m" id="Solution.port_drive">port_drive</h3>
+<div class="api-sig"><b>port_drive</b>(z0: float = 50.0) -&gt; np.ndarray</div>
+<p>Port voltages when one port at a time is fed by a matched source of 1 W available power and the others end in <code>z0</code>; <code>(ports, ports)</code>.</p>
+<h3 class="api-m" id="Solution.pattern_array">pattern_array</h3>
+<div class="api-sig"><b>pattern_array</b>(
+    gain: str = 'realized',
+    z0: float = 50.0,
+    res_deg: float = 2.0,
+    origin=(0.0, 0.0, 0.0),
+    name: str = 'full-wave'
+)</div>
+<p>The antenna as a <a href="{{docs}}api/propagon.arrayant/#PatternArray"><code>PatternArray</code></a>, one element per port, for every simulator and ray tracer of Propagon.</p>
+<p><code>gain="realized"</code>: <code>|F|^2</code> is the gain over the power available from a <code>z0</code> source, with mismatch and coupling between the ports (the others end in <code>z0</code>). <code>"gain"</code>: over the power that enters the port, the others open. <code>origin</code>: point the phase refers to; the elements are all placed there, the phase differences between them are in their patterns.</p>
+<h3 class="api-m" id="Solution.monostatic">monostatic</h3>
+<div class="api-sig"><b>monostatic</b>(reference=(0.0, 0.0, 0.0)) -&gt; np.ndarray</div>
+<p>Scattering matrices <code>(K, 2, 2)</code> back towards the source of each of the <code>K</code> incident directions (conventions of <a href="{{docs}}api/propagon.scattering/"><code>scattering</code></a>).</p>
+<h3 class="api-m" id="Solution.scattering">scattering</h3>
+<div class="api-sig"><b>scattering</b>(scattered, reference=(0.0, 0.0, 0.0)) -&gt; np.ndarray</div>
+<p>Scattering matrices <code>S (K, D, 2, 2)</code> for the <code>K</code> incident and <code>D</code> scattered directions, <code>|S|^2</code> in m^2, phase referred to <code>reference</code>: same bases as <a href="{{docs}}api/propagon.radar/#rcs"><code>propagon.radar.rcs</code></a>.</p>
+</div>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="ETA0"><td><code>ETA0</code></td><td><code>4e-07 * np.pi * SPEED_OF_LIGHT</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (0fe12c8) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,81 @@
+<p class="lead-s">Full-wave accuracy: solve an antenna and the objects next to a link exactly.</p>
+<ol><li>a dipole and a five-element Yagi: impedance, matching and gain</li><li>what a head next to a phone does to its antenna</li><li>a metal box in the direct path of a ray-traced link</li><li>the radar cross section of a shape that physical optics gets wrong</li></ol>
+<p>Run: python examples/80_full_wave.py (about 30 s; faster with numba: pip install propagon[fast])</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 28 s on a 4-core CPU without a GPU, with Propagon 8.0.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v7.1 added</h2>
+<p>Antennas, and objects about as large as the wavelength.</p>
+<ul><li>New package <code>propagon.fullwave</code>: a method of moments with triangles (<code>Model</code>, <code>Body</code>, <code>Port</code>). It solves metal sheets, closed metal bodies, wires as narrow strips, closed dielectric bodies with losses, and an infinite metal ground plane, all together in one system.</li><li>Antennas: <code>dipole</code>, <code>monopole</code>, <code>yagi</code>, <code>loop</code>, <code>patch</code>, or any mesh with ports. A solution gives impedance, S-parameters, coupling, efficiency, near fields and <code>pattern_array()</code>, an antenna for every simulator of Propagon.</li><li><code>FullWaveObject</code> and <code>trace_with_objects</code>: an object of a ray-traced scene with its exact scattering, shadow included, near and far. <code>radar_echoes</code> accepts the same objects.</li><li>Checks (<code>tools/check_fullwave.py</code>, results in <code>docs/fullwave-benchmark.json</code>): spheres are 0.001 to 0.03 dB from the exact series; wire antennas have the gain of NEC-2 within 0.01 dB; a link with an object is 0.4 to 3.7 % from one solution of the whole scene; the metal almond of the Austin RCS Benchmark Suite is 0.6 to 1.7 dB from published measurements at 3.5 to 10.25 GHz, where the two measurements are 0.6 to 1.4 dB from each other.</li><li><code>pip install propagon[fast]</code> fills the matrix about ten times faster.</li><li>Example <code>examples/80_full_wave.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import fullwave as fw</code></pre>
+<h2 id="step-2">2. Antennas</h2>
+<p>Impedance, matching and gain.</p>
+<pre><code class="language-python">fc = 3e9
+lam = pg.wavelength(fc)
+s = fw.Model(*fw.dipole(0.47 * lam, radius=0.002 * lam, segments=30)).solve(fc)
+print(f"dipole: {s.impedance():.1f} ohm, {s.pattern_array('gain').gain_dbi()[0]:.2f} dBi, "
+      f"reflects {100 * abs(s.s_matrix(73)[0, 0]) ** 2:.1f} % of the power from a 73 ohm line")
+yagi = fw.yagi(np.array([0.482, 0.442, 0.428, 0.424, 0.428]) * lam, np.array([0.2, 0.2, 0.25, 0.25]) * lam, 0.004 * lam)
+y = fw.Model(*yagi).solve(fc).pattern_array("gain")
+print(f"Yagi with five elements: {y.gain_dbi()[0]:.2f} dBi, beam {y.beamwidth()['azimuth']:.0f} degrees wide")</code></pre>
+<pre class="out">dipole: 70.6-4.5j ohm, 2.13 dBi, reflects 0.1 % of the power from a 73 ohm line
+Yagi with five elements: 11.26 dBi, beam 59 degrees wide</pre>
+<h2 id="step-3">3. A head next to a phone</h2>
+<pre><code class="language-python">f2 = 0.9e9
+antenna, port = fw.dipole(0.15, radius=0.001, segments=16)
+free = fw.Model(antenna, port).solve(f2)
+print("\ndistance to the head   efficiency   gain away from / through the head")
+for gap in (0.05, 0.02, 0.01):
+    head = fw.sphere(0.09, 0.03, center=(0.09 + gap, 0, 0), material=41.5 - 19.4j)      # tissue-like liquid
+    near = fw.Model([antenna, head], port).solve(f2)
+    away, through = 10 * np.log10(near.pattern_array("gain").gain_local(np.pi / 2, np.array([np.pi, 0.0]))[:, 0])
+    print(f"{100 * gap:12.0f} cm {100 * near.efficiency()[0]:14.0f} % {away:14.1f} / {through:.1f} dBi")
+print(f"        alone {100 * free.efficiency()[0]:14.0f} % {free.pattern_array('gain').gain_dbi()[0]:14.1f} dBi all around")</code></pre>
+<pre class="out">distance to the head   efficiency   gain away from / through the head
+           5 cm             82 %            3.9 / 0.4 dBi
+           2 cm             52 %            2.0 / -1.0 dBi
+           1 cm             31 %           -0.4 / -3.3 dBi
+        alone            100 %            2.1 dBi all around</pre>
+<h2 id="step-4">4. An object in a ray-traced link</h2>
+<pre><code class="language-python">scene = pg.Scene()                                                 # flat ground, add buildings as usual
+rt = pg.RayTracer(scene, max_depth=1)
+tx, y = np.array([-3.0, 0, 1.5]), np.linspace(-1.5, 1.5, 61)
+rx = np.c_[np.full(61, 3.0), y, np.full(61, 1.5)]
+box = fw.FullWaveObject(fw.box((0.1, 0.3, 0.3), lam / 7), fc, position=(1.8, 0, 1.5), name="metal box")
+print(f"\nmetal box, 1 x 3 x 3 wavelengths: {box.model.n_unknowns} unknowns")
+empty = rt.trace(tx, rx, fc).gain_db(coherent=True)
+paths = fw.trace_with_objects(rt, tx, rx, box, fc)
+change = paths.gain_db(coherent=True) - empty
+print(f"change of the received power behind it: {change[30]:.1f} dB in the middle, "
+      f"{change.min():.1f} dB at worst, {change.max():+.1f} dB at best")</code></pre>
+<pre class="out">metal box, 1 x 3 x 3 wavelengths: 5016 unknowns
+change of the received power behind it: -1.3 dB in the middle, -4.6 dB at worst, +1.7 dB at best</pre>
+<h2 id="step-5">5. Radar cross section</h2>
+<pre><code class="language-python">corner = [fw.plate(0.2, 0.2, lam / 8, center=(0.1, 0.1))]
+R = np.array([[0, 0, 1.0], [1, 0, 0], [0, 1, 0]])                  # turn the plate onto the other two walls
+corner += [corner[0].moved(rotation=R), corner[0].moved(rotation=R @ R)]
+corner = fw.merge(*corner)
+look = np.array([[1.0, 1, 1]]) / np.sqrt(3)
+exact = fw.Model(corner).solve(fc, -look).monostatic()[0]
+po = pg.radar.rcs(corner.triangles(), fc, -look)[0]
+print(f"\ntrihedral corner of 2 wavelengths: {pg.radar.rcs_dbsm(exact):.1f} dBsm full wave, "
+      f"{pg.radar.rcs_dbsm(po):.1f} dBsm with single-bounce physical optics")
+print(f"textbook peak for three bounces: {10 * np.log10(12 * np.pi * 0.2 ** 4 / lam ** 2):.1f} dBsm")</code></pre>
+<pre class="out">trihedral corner of 2 wavelengths: 5.1 dBsm full wave, -29.9 dBsm with single-bounce physical optics
+textbook peak for three bounces: 7.8 dBsm</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}full-wave/">Full-wave solver</a></li>
+<li>Try it in your browser: <a href="{{root}}demos/#fullwave">live demo</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/80_full_wave.py"><code>examples/80_full_wave.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v7-1.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.geometry/#wavelength"><code>pg.wavelength</code></a> <a href="{{docs}}api/propagon.fullwave/"><code>fw</code></a> <a href="{{docs}}api/propagon.scene/#Scene"><code>pg.Scene</code></a> <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>pg.RayTracer</code></a> <a href="{{docs}}api/propagon.radar/#rcs"><code>pg.radar.rcs</code></a> <a href="{{docs}}api/propagon.radar/"><code>pg.radar</code></a> <a href="{{docs}}api/propagon.radar/#rcs_dbsm"><code>pg.radar.rcs_dbsm</code></a></p>

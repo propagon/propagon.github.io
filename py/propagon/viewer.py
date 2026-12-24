@@ -129,6 +129,24 @@ def _map_data(radio_map, metric, values, vmin, vmax, label, radius):
                 legend=dict(label=label or "value", min=f"{lo:.0f}", max=f"{hi:.0f}", stops=_VIRIDIS))
 
 
+def _bodies(scene):
+    """Tree crowns, forests, rain cells, round pillars, people and cars of a scene: name, color, material and mesh of each."""
+    from .volumes import Volume
+    for p in getattr(scene, "pillars", {}).values():
+        a = np.radians(p.heading)
+        t = np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])
+        v, f = Volume.cylinder(None, (0, 0), 2.0, p.base, p.base + p.height).mesh()
+        v[:, :2] = (v[:, :2] * p.axes) @ t + p.center
+        yield p.name, [0.45, 0.33, 0.22] if "wood" in p.material.name else [0.62, 0.65, 0.68], p.material.name, (v, f)
+    for k in getattr(scene, "volumes", {}).values():
+        m = k.mesh()
+        if m is not None:
+            yield k.name, [0.62, 0.70, 0.78] if k.medium.falling is not None else [0.24, 0.52, 0.27], k.medium.name, m
+    for b in getattr(scene, "bodies", {}).values():
+        skin = b.mover.parts[0].shape.material
+        yield b.name, [0.88, 0.55, 0.36], skin if isinstance(skin, str) else "metal" if skin is None else "body", b.mover.mesh(b.time)
+
+
 def scene_data(scene=None, paths=None, radio_map=None, metric: str = "rss", values=None,
                vmin=None, vmax=None, label=None, rx_index=None, max_paths: int = 3000,
                dynamic_range_db: float = 40.0, transmitters=None, receivers=None,
@@ -152,6 +170,10 @@ def scene_data(scene=None, paths=None, radio_map=None, metric: str = "rss", valu
                                   material=m["material"].name, pos=_b64(tris.reshape(-1, 3), "<f4")))
         if m["kind"] != "ground":
             pts_all.append(tris.reshape(-1, 3))
+    for name, color, material, (v, f) in _bodies(scene):
+        tris = v[f]
+        out["meshes"].append(dict(name=name, kind="object", color=color, material=material, pos=_b64(tris.reshape(-1, 3), "<f4")))
+        pts_all.append(tris.reshape(-1, 3))
     tx = [] if transmitters is None else np.atleast_2d(np.asarray(transmitters, float)).tolist()
     rx = [] if receivers is None else np.atleast_2d(np.asarray(receivers, float)).tolist()
     if paths is not None:

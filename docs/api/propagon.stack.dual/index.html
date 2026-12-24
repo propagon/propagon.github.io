@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">dual</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v7.0.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v8.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>97</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>123</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -98,6 +98,7 @@
 <a href="../../api/propagon.geometry/">geometry</a>
 <span class="dtopic">Ray tracing</span>
 <a href="../../api/propagon.raytrace/">raytrace</a>
+<a href="../../api/propagon.wideband/">wideband</a>
 <a href="../../api/propagon.scattering/">scattering</a>
 <a href="../../api/propagon.materials/">materials</a>
 <a href="../../api/propagon.hybrid/">hybrid</a>
@@ -105,6 +106,33 @@
 <a href="../../api/propagon.measurement/">measurement</a>
 <a href="../../api/propagon.rtcore/">rtcore</a>
 <a href="../../api/propagon.kernels/">kernels</a>
+<span class="dtopic">Full-wave solver</span>
+<a href="../../api/propagon.fullwave/">fullwave</a>
+<a href="../../api/propagon.fullwave.cell/">fullwave.cell</a>
+<a href="../../api/propagon.fullwave.creeping/">fullwave.creeping</a>
+<a href="../../api/propagon.fullwave.edges/">fullwave.edges</a>
+<a href="../../api/propagon.fullwave.fast/">fullwave.fast</a>
+<a href="../../api/propagon.fullwave.ground/">fullwave.ground</a>
+<a href="../../api/propagon.fullwave.integrals/">fullwave.integrals</a>
+<a href="../../api/propagon.fullwave.join/">fullwave.join</a>
+<a href="../../api/propagon.fullwave.kernels/">fullwave.kernels</a>
+<a href="../../api/propagon.fullwave.landscape/">fullwave.landscape</a>
+<a href="../../api/propagon.fullwave.mie/">fullwave.mie</a>
+<a href="../../api/propagon.fullwave.mom/">fullwave.mom</a>
+<a href="../../api/propagon.fullwave.overland/">fullwave.overland</a>
+<a href="../../api/propagon.fullwave.platforms/">fullwave.platforms</a>
+<a href="../../api/propagon.fullwave.shapes/">fullwave.shapes</a>
+<a href="../../api/propagon.fullwave.walls/">fullwave.walls</a>
+<span class="dtopic">Trees and weather</span>
+<a href="../../api/propagon.volumes/">volumes</a>
+<a href="../../api/propagon.particles/">particles</a>
+<a href="../../api/propagon.dielectrics/">dielectrics</a>
+<a href="../../api/propagon.pieces/">pieces</a>
+<span class="dtopic">People and worn antennas</span>
+<a href="../../api/propagon.bodies/">bodies</a>
+<a href="../../api/propagon.onbody/">onbody</a>
+<span class="dtopic">The Moon and Mars</span>
+<a href="../../api/propagon.planets/">planets</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -127,6 +155,8 @@
 <span class="dtopic">Sensing and radar</span>
 <a href="../../api/propagon.isac/">isac</a>
 <a href="../../api/propagon.radar/">radar</a>
+<a href="../../api/propagon.radarscene/">radarscene</a>
+<a href="../../api/propagon.movers/">movers</a>
 <span class="dtopic">Metrics and calibration</span>
 <a href="../../api/propagon.metrics/">metrics</a>
 <a href="../../api/propagon.analysis/">analysis</a>
@@ -484,7 +514,7 @@
 )</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/dual.py#L83">source</a></p>
 <p>The link between the two base stations and the rules of the flow over it, which 3GPP leaves to the network.</p>
-<p><code>delay</code>: one way (s); <code>rate</code> (bit/s), <code>jitter</code> and <code>loss</code>: as for <a href="../../api/propagon.stack.internet/#Wire"><code>propagon.stack.Wire</code></a>. The secondary node reports at most every <code>report</code> seconds. It asks for <code>first</code> bytes at the start and then for as much as its radio takes until the next data can arrive (<code>loop</code>), which is <code>hold</code> seconds longer than it has to be; for twice as much when its queue ran empty although there was more; and for <code>most</code> bytes at most. When no transport block to or from a phone got through for <code>outage</code> seconds although some were sent, the secondary node reports a radio link outage, so that the first way sends what is stuck there. It then looks every 10 ms whether the phone hears it again. A radio link can also be so weak that a block gets through only now and then: when a PDU still waits at the secondary node after <code>limit</code>, it goes the first way, with all before it that the phone has not confirmed. The secondary node keeps its copies, and nothing new goes there until it has sent them. <code>capture</code>: keep all packets for <a href="#write_xn_pcap"><code>write_xn_pcap</code></a>.</p>
+<p><code>delay</code>: one way (s); <code>rate</code> (bit/s), <code>jitter</code> and <code>loss</code>: as for <a href="../../api/propagon.stack.internet/#Wire"><code>propagon.stack.Wire</code></a>. The secondary node reports at most every <code>report</code> seconds. It asks for <code>first</code> bytes at the start and then for as much as its radio takes until the next data can arrive (<a href="../../api/propagon.fullwave.shapes/#loop"><code>loop</code></a>), which is <code>hold</code> seconds longer than it has to be; for twice as much when its queue ran empty although there was more; and for <code>most</code> bytes at most. When no transport block to or from a phone got through for <code>outage</code> seconds although some were sent, the secondary node reports a radio link outage, so that the first way sends what is stuck there. It then looks every 10 ms whether the phone hears it again. A radio link can also be so weak that a block gets through only now and then: when a PDU still waits at the secondary node after <code>limit</code>, it goes the first way, with all before it that the phone has not confirmed. The secondary node keeps its copies, and nothing new goes there until it has sent them. <code>capture</code>: keep all packets for <a href="#write_xn_pcap"><code>write_xn_pcap</code></a>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="XnLink.loop"><span class="k">property</span>loop</h3>
 <p>Time from one report until the data that follow it are sent (s).</p>
@@ -604,7 +634,7 @@
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/dual.py#L1181">source</a></p>
 <p>Write the packets between the two base stations to a pcap file, for a run with <code>XnLink(capture=True)</code>. Wireshark decodes the tunnels and the frames in them. Returns the number of packets.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 7.0.1 (d795a88) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (0fe12c8) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/stack/dual.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.stack.payloads/"><span>Previous</span>payloads</a><a class="next" href="../../api/propagon.stack.scg/"><span>Next</span>scg</a></nav>

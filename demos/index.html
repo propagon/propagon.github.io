@@ -704,6 +704,305 @@
     <div class="card" style="margin-top:16px"><h4 id="sv-t">Start of the scene file</h4><pre id="sv-c2" data-lang="xml" style="max-height:320px;overflow:auto">Press Run.</pre></div>
   </section>
 
+  <section class="demo" id="fullwave" data-name="Full-wave solver">
+    <div class="demo-head"><div><span class="cap">Module · v7.1 · Full-wave solver</span><h2 style="margin-top:8px">What a head or a metal plate does to an antenna</h2>
+      <p>A ray tracer takes the antenna as a finished pattern and every object as large and smooth. Close to an antenna, and for objects of a few wavelengths, neither is true. Version 7.1 adds a solver for Maxwell's equations, the method of moments, and joins it to the ray tracer. Your browser solves two problems with it.
+      <ul>
+        <li><b>An antenna next to something:</b> a dipole, a small Yagi or a loop at 900 MHz, alone and a few centimeters from a ball of tissue-like liquid as large as a head, or from a metal plate. The charts show how much power comes back from the antenna into its 50 &Omega; cable, how the pattern changes, and the field around it.</li>
+        <li><b>An object in a link:</b> a small metal box stands between a transmitter and a line of receivers at 3 GHz. The ray tracer alone bends its paths around the edges of the box and expects a deep shadow. The solver shows that waves flow around a box this small, and the shadow is shallow.</li>
+        <li><b>Checked:</b> spheres match the exact solution within 0.1 dB, antennas match the gain of the NEC-2 wire code within 0.01 dB, and a ray-traced link with a box matches a solution of the whole scene within 0.4 dB. The radar cross section of a metal almond is 0.6 to 1.7 dB from published measurements on average, and the two measurements are 0.6 to 1.4 dB from each other.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Antenna<select id="fw-a"><option value="dipole" selected>Dipole</option><option value="yagi">Yagi, three elements</option><option value="loop">Loop</option></select></label>
+      <label>Next to it<select id="fw-n"><option value="head" selected>Ball of tissue-like liquid (head)</option><option value="plate">Metal plate</option><option value="none">Nothing</option></select></label>
+      <label>Gap (cm)<input id="fw-g" type="number" value="2" min="0.5" max="10" step="0.5"></label>
+      <label>Width of the box<select id="fw-w"><option value="0.5">0.5 wavelengths</option><option value="1" selected>1 wavelength</option><option value="1.25">1.25 wavelengths</option></select></label>
+      <button class="btn" type="button" id="fw-run">Run</button>
+    </div>
+    <div class="kpis" id="fw-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Power reflected back into the cable</h4><div id="fw-c1"></div></div>
+      <div class="card"><h4>Gain around the antenna in the horizontal plane</h4><div id="fw-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Electric field for 1 W into the antenna, seen from above</h4><div id="fw-c3"></div></div>
+      <div class="card"><h4>Behind a metal box: change of the received power</h4><div id="fw-c4"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Docs: <a href="../docs/full-wave/" style="text-decoration:underline">full-wave solver</a>.</p>
+  </section>
+
+  <section class="demo" id="walls" data-name="Walls with an inside">
+    <div class="demo-head"><div><span class="cap">Module · v7.2 · Walls with an inside</span><h2 style="margin-top:8px">What holes, studs and steel bars in a wall do to a wave</h2>
+      <p>A ray tracer knows a wall as flat layers. Real walls have holes, studs, steel bars and coatings that repeat every few centimeters, about as long as the wave itself. Version 7.2 solves Maxwell's equations inside one period of such a wall with finite elements and gives the result to the ray tracer as a material.
+      <ul>
+        <li><b>Inside the wall:</b> the map shows the electric field in the wall and on both sides of it, for a wave that comes from the left.</li>
+        <li><b>Next to a simple wall:</b> the charts compare the loss with solid concrete of the same thickness, with the boards alone, or with the window without its coating.</li>
+        <li><b>Extra directions:</b> a wall that repeats sends power into more directions than straight through and back, as a grating does with light. The ray tracer follows each of them as a path of its own.</li>
+        <li><b>Checked:</b> plain walls are within 0.2 % of the exact solution and brick walls within 0.3 % of a second method. A ray-traced metal fence is 4 % from one solution of the whole fence on the side of the transmitter and 14 % behind it. Without the extra directions these are 13 % and 58 %.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Wall<select id="wl-w"><option value="blocks" selected>Hollow concrete blocks, 19 cm</option><option value="studs">Partition wall on metal studs, 10 cm</option><option value="bars">Concrete with steel bars, 20 cm</option><option value="window">Double glazing with a metal coating</option></select></label>
+      <label>Carrier<select id="wl-f"><option value="0.9">0.9 GHz</option><option value="1.8">1.8 GHz</option><option value="2.6">2.6 GHz</option><option value="3.5" selected>3.5 GHz</option></select></label>
+      <label>Polarization<select id="wl-p"><option value="V" selected>Vertical</option><option value="H">Horizontal</option></select></label>
+      <label>Direction of the wave (degrees)<input id="wl-a" type="number" value="30" min="0" max="70" step="5"></label>
+      <button class="btn" type="button" id="wl-run">Run</button>
+    </div>
+    <div class="kpis" id="wl-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Electric field, seen from above. 0 dB is the wave from the left</h4><div id="wl-c1"></div></div>
+      <div class="card"><h4>Where the power goes</h4><div id="wl-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Loss through the wall over the direction</h4><div id="wl-c3"></div></div>
+      <div class="card"><h4>Loss through the wall over the carrier frequency</h4><div id="wl-c4"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">The dimensions are examples. Docs: <a href="../docs/full-wave-walls/" style="text-decoration:underline">walls, windows and antenna panels</a>.</p>
+  </section>
+
+  <section class="demo" id="platforms" data-name="Antennas on cars and aircraft">
+    <div class="demo-head"><div><span class="cap">Module · v7.3 · Antennas on cars and aircraft</span><h2 style="margin-top:8px">What a car, an aircraft or a tower does to its antenna</h2>
+      <p>An antenna on a roof is no longer the antenna of the data sheet. The metal below it reflects, its edges scatter, and the body throws a shadow. A car at 5.9 GHz is far too large for an exact solution, so version 7.3 adds the methods for large bodies and joins them to the ray tracer.
+      <ul>
+        <li><b>The antenna in its place:</b> choose a car, an aircraft or a tower. Propagon computes the currents on the metal and the waves from its edges, and gives the pattern of the whole. The dashed line is the antenna alone: over an endless metal plane, or in free space for the tower.</li>
+        <li><b>Round masts and columns:</b> waves creep around a round body. The map shows the field beside and behind a mast from above, for a wave from the left. The last chart is a street with that mast in the ray tracer.</li>
+        <li><b>Checked:</b> above a metal roof the pattern is 0.2 to 0.6 dB from an exact solution on average. The field around a metal mast is within 0.5 dB of the exact series almost everywhere. For bodies of up to about 100,000 unknowns there is also a fast exact solver, which needs a normal computer and is not part of this demo. It is 0.2 to 0.9 dB from the published reference solution of a model aircraft.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Platform<select id="pf-p"><option value="car" selected>Car</option><option value="aircraft">Aircraft of 12 m, antenna below</option><option value="tower">Square metal tower, dipole beside it</option></select></label>
+      <label>Place of the antenna<select id="pf-w"><option value="front">Front of the roof</option><option value="middle" selected>Middle of the roof</option><option value="rear">Rear of the roof</option></select></label>
+      <label>Carrier<select id="pf-f"><option value="0.9">0.9 GHz</option><option value="2.4">2.4 GHz</option><option value="5.9" selected>5.9 GHz</option></select></label>
+      <label>Mast<select id="pf-m"><option value="itu-metal" selected>Metal</option><option value="concrete">Concrete</option><option value="wood">Wood</option></select></label>
+      <label>Radius of the mast (cm)<input id="pf-r" type="number" value="30" min="10" max="100" step="5"></label>
+      <label>Polarization at the mast<select id="pf-q"><option value="V" selected>Vertical</option><option value="H">Horizontal</option></select></label>
+      <button class="btn" type="button" id="pf-run">Run</button>
+    </div>
+    <div class="kpis" id="pf-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Gain in the upright plane from front to back</h4><div id="pf-c1"></div></div>
+      <div class="card"><h4 id="pf-t2">Gain all around, near the horizon</h4><div id="pf-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Gain in every direction</h4><div id="pf-c3"></div></div>
+      <div class="card"><h4>Field behind a round mast, from above. 0 dB: no mast</h4><div id="pf-c4"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>The same upright plane around the platform, seen from the side</h4><div id="pf-c6"></div></div>
+      <div class="card"><h4>Receivers 3 m behind the mast in the ray tracer: change of the received power</h4><div id="pf-c5"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">The bodies are simple shapes, and the windows of the car count as metal. Docs: <a href="../docs/full-wave-platforms/" style="text-decoration:underline">antennas on cars, aircraft and masts</a>.</p>
+  </section>
+
+  <section class="demo" id="radarscene" data-name="Radar and moving bodies">
+    <div class="demo-head"><div><span class="cap">Module · v7.4 · Radar and moving bodies</span><h2 style="margin-top:8px">What a radar sees when a person walks, a wheel rolls or a rotor turns</h2>
+      <p>A radar measures distance and speed. A moving body has many speeds at once: legs swing, the top of a wheel moves twice as fast as the car, and propellers are faster than anything around them. Version 7.4 builds people, bicycles, cars and drones from their moving parts and computes the samples of the radar, chirp by chirp.
+      <ul>
+        <li><b>The body:</b> the drawing shows its parts. Gray parts have no speed towards the radar, blue parts the usual speed of the body, and orange parts twice that or more.</li>
+        <li><b>Speed over time:</b> each column is one short look of the radar. This pattern is called micro-Doppler, and radars use it to tell a person from a car or a bird from a drone.</li>
+        <li><b>Distance and speed:</b> the map of one moment. Move the slider or press Play.</li>
+        <li><b>Checked:</b> in nine public recordings of walking people the fastest foot moves 2.3 times as fast as the body, and the simulation gives the same number. The page in the docs shows both, and measured drones at 77 GHz.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Moving body<select id="mb-t"><option value="walk" selected>Walking person</option><option value="run">Running person</option><option value="cyclist">Cyclist</option><option value="car">Car</option><option value="drone">Drone with four rotors</option></select></label>
+      <label>Speed (m/s)<input id="mb-v" type="number" value="1.4" min="0" max="20" step="0.1"></label>
+      <label>Direction<select id="mb-w"><option value="towards" selected>Towards the radar</option><option value="away">Away from the radar</option><option value="across">Across</option></select></label>
+      <label>Surroundings<select id="mb-s"><option value="" selected>Open space</option><option value="1">Street with a concrete wall</option></select></label>
+      <button class="btn" type="button" id="mb-run">Run</button>
+    </div>
+    <div class="kpis" id="mb-kpi"></div>
+    <div class="controls" style="margin-top:16px">
+      <label>Moment<input id="mb-k" type="range" value="0" min="0" max="19" step="1" style="min-width:260px"></label>
+      <button class="btn" type="button" id="mb-play">Play</button>
+      <span id="mb-at" style="min-height:42px;display:flex;align-items:center"></span>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Speed over time (dB above the noise). The line marks the moment</h4><div id="mb-c1"></div></div>
+      <div class="card"><h4 id="mb-t2">The body at this moment, from the side</h4><div id="mb-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Distance and speed at this moment (dB above the noise)</h4><div id="mb-c3"></div></div>
+      <div class="card"><h4>Distance over time (dB above the noise)</h4><div id="mb-c4"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Radar at 77 GHz with one antenna, 0.8 m above the ground, 600 MHz wide. Docs: <a href="../docs/full-wave-radar/" style="text-decoration:underline">radar scenes with moving bodies</a>.</p>
+  </section>
+
+  <section class="demo" id="trees" data-name="Trees and forests">
+    <div class="demo-head"><div><span class="cap">Module · v7.5 · Trees and forests</span><h2 style="margin-top:8px">What leaves and branches do to a signal</h2>
+      <p>A tree is not a wall. Its leaves and branches weaken the direct wave, and they send a part of the lost power on in new directions. Behind a tree this scattered part is often stronger than what is left of the direct wave. Version 7.5 follows both.
+      <ul>
+        <li><b>The map</b> shows the loss at the height of a phone, compared with open space. The circles are the crowns of the trees.</li>
+        <li><b>Along the middle:</b> the blue line is everything that arrives. The dashed line is the direct wave alone, which is what a simple loss per meter would give.</li>
+        <li><b>In the wind</b> the leaves move, and the level at the phone goes up and down. High frequencies fade faster and deeper.</li>
+        <li><b>Checked:</b> the docs compare trees with public measurements from 1 to 65 GHz and show where the model is off.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Frequency<select id="tl-f"><option value="0.9">0.9 GHz</option><option value="3.5">3.5 GHz</option><option value="10">10 GHz</option><option value="28" selected>28 GHz</option><option value="60">60 GHz</option><option value="100">100 GHz</option></select></label>
+      <label>Trees<select id="tl-p"><option value="one" selected>One tree</option><option value="row">Three trees in a row</option><option value="forest">A small forest</option></select></label>
+      <label>Kind<select id="tl-k"><option value="oak" selected>Oak in leaf</option><option value="oak out of leaf">Oak in winter</option><option value="conifer">Conifer</option><option value="london plane">London plane in leaf</option><option value="london plane, out of leaf">London plane in winter</option><option value="horse chestnut">Horse chestnut in leaf</option></select></label>
+      <label>Wind (m/s)<input id="tl-w" type="number" value="5" min="0" max="25" step="1"></label>
+      <button class="btn" type="button" id="tl-run">Run</button>
+    </div>
+    <div class="kpis" id="tl-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Loss against open space, from above (dB)</h4><div id="tl-c1"></div></div>
+      <div class="card"><h4>Along the middle of the map</h4><div id="tl-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>The level at the phone in the wind</h4><div id="tl-c3"></div></div>
+      <div class="card"><h4>Where the power at the phone comes from</h4><div id="tl-c4"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Base station 6 m and phone 1.5 m above the ground, 44 m apart. Reflections from the ground are left out here. The trunks of the forest are too. Docs: <a href="../docs/full-wave-volumes/" style="text-decoration:underline">trees, forests and weather</a>.</p>
+  </section>
+
+  <section class="demo" id="rain-link" data-name="Rain on a radio link">
+    <div class="demo-head"><div><span class="cap">Module · v7.5 · Rain on a radio link</span><h2 style="margin-top:8px">What a real rain event would do to your link</h2>
+      <p>In 2011 researchers recorded a 38 GHz radio link in Dübendorf, Switzerland, for a year and counted the raindrops along its way. Take one of their rain events and choose the frequency and the length of your own link. Every drop size is computed from the shape of the drop and the properties of water.
+      <ul>
+        <li><b>Loss over time:</b> drops are flat, so horizontal waves lose a little more than vertical ones.</li>
+        <li><b>Margin:</b> the loss your link can take. The demo counts the minutes with more.</li>
+        <li><b>Measured:</b> at 38 GHz and 1.85 km the chart also shows the recorded link. After the rain its antennas stay wet for hours, and that alone costs about 2 dB.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Rain event<select id="rl-e"><option value="2011-07-07" selected>Heavy rain, 7 July 2011</option><option value="2011-12-02">Winter rain, 2 December 2011</option></select></label>
+      <label>Frequency (GHz)<input id="rl-f" type="number" value="38" min="5" max="200" step="1"></label>
+      <label>Length (km)<input id="rl-l" type="number" value="1.85" min="0.05" max="30" step="0.05"></label>
+      <label>Margin (dB)<input id="rl-m" type="number" value="15" min="1" max="80" step="1"></label>
+      <button class="btn" type="button" id="rl-run">Run</button>
+    </div>
+    <div class="kpis" id="rl-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Loss of the link over time</h4><div id="rl-c1"></div></div>
+      <div class="card"><h4>Rain along the link</h4><div id="rl-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>How many minutes a margin does not cover</h4><div id="rl-c4"></div></div>
+      <div class="card"><h4>Loss per kilometer</h4><div id="rl-c3"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Recordings: A. Špačková and others, <a href="https://doi.org/10.5281/zenodo.4923125" style="text-decoration:underline">doi:10.5281/zenodo.4923125</a>, <a href="https://creativecommons.org/licenses/by/4.0/" style="text-decoration:underline">CC BY 4.0</a>, averaged over minutes. Docs: <a href="../docs/full-wave-volumes/#rain" style="text-decoration:underline">rain against a year of measurements</a>.</p>
+  </section>
+
+  <section class="demo" id="band" data-name="A whole band at once">
+    <div class="demo-head"><div><span class="cap">Module · v7.6 · A whole band at once</span><h2 style="margin-top:8px">Walls, corners and antennas change with the frequency</h2>
+      <p>Most ray tracers give every path one strength. In a band of several gigahertz that is not enough. A wall has a front and a back, and their echoes help each other at one frequency and cancel at the next. Waves bend around a corner better at low frequencies, and the beam of an antenna array turns. Version 7.6 searches the paths once and follows their strength over the whole band.
+      <ul>
+        <li><b>Echoes</b> are what a measurement over this band would record. The dashed line gives every path only one strength.</li>
+        <li><b>The strongest paths</b> are compared with open space of the same length, so a flat line at 0 dB is a path that nothing disturbs.</li>
+        <li><b>The beam</b> is set for the middle of the band. With many antennas it points elsewhere at the ends.</li>
+        <li><b>Checked:</b> pulses around a metal corner are within 0.3 % of the exact solution, and the docs compare a measured gypsum board.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Band<select id="wv-b"><option value="3.1-10.6">3.1 to 10.6 GHz, ultra-wideband</option><option value="24.25-29.5">24.25 to 29.5 GHz, 5G</option><option value="57-66" selected>57 to 66 GHz, Wi-Fi</option><option value="140-150">140 to 150 GHz, 6G research</option></select></label>
+      <label>Walls<select id="wv-w"><option value="itu-glass">Glass, 1 cm</option><option value="itu-plasterboard">Plasterboard, 1.25 cm</option><option value="itu-wood">Wood, 4 cm</option><option value="itu-brick" selected>Brick, 20 cm</option><option value="itu-concrete">Concrete, 20 cm</option></select></label>
+      <label>Place<select id="wv-p"><option value="room" selected>Meeting room</option><option value="corner">Behind the corner of a corridor</option></select></label>
+      <label>Antennas at the access point<select id="wv-n"><option value="1">1</option><option value="16" selected>16</option><option value="64">64</option></select></label>
+      <button class="btn" type="button" id="wv-run">Run</button>
+    </div>
+    <div class="kpis" id="wv-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Echoes that this band can tell apart</h4><div id="wv-c1"></div></div>
+      <div class="card"><h4>The strongest paths over the band</h4><div id="wv-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Where the beam points (dB)</h4><div id="wv-c3"></div></div>
+      <div class="card"><h4>The channel at the upper end of the band</h4><div id="wv-c4"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">The room is 8 m long, 5 m wide and 3 m high. The access point hangs at 2.6 m and the phone is held at 1.2 m. Two reflections in the room, three in the corridor. Docs: <a href="../docs/full-wave-band/" style="text-decoration:underline">one trace for a whole band</a>.</p>
+  </section>
+
+  <section class="demo" id="people" data-name="People in a link">
+    <div class="demo-head"><div><span class="cap">Module · v7.7 · People in a link</span><h2 style="margin-top:8px">Somebody walks through the link</h2>
+      <p>One person can take a millimeter-wave link down for a quarter of a second. How deep the shadow is depends on the body, the frequency and the place. In version 7.7 people, cyclists and cars block the paths of the ray tracer. The waves go on around the outline of the body, and they creep over its round sides.
+      <ul>
+        <li><b>The level</b> is compared with an empty link. The dashed line is the flat screen that the 3GPP channel model puts in the place of a person.</li>
+        <li><b>The shadow</b> is what a wall at the receiver would see at the darkest moment. The ring is the receiver.</li>
+        <li><b>Where the waves pass:</b> each circle is one wave that reaches the receiver at that moment. Larger circles are stronger.</li>
+        <li><b>Checked:</b> behind a person of metal the field is 1.2 to 2.4 dB from an exact solution, and the docs compare published walks through links.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Frequency<select id="pw-f"><option value="2.45">2.45 GHz, Bluetooth</option><option value="5.8">5.8 GHz, Wi-Fi</option><option value="28" selected>28 GHz, 5G</option><option value="73">73 GHz, 6G research</option></select></label>
+      <label>Who<select id="pw-w"><option value="adult" selected>An adult, 1.8 m</option><option value="child">A child, 1.2 m</option><option value="two">Two adults side by side</option><option value="cyclist">A cyclist</option></select></label>
+      <label>Distance to the receiver<select id="pw-d"><option value="0.5">0.5 m</option><option value="2" selected>2 m</option><option value="4">4 m, in the middle</option></select></label>
+      <button class="btn" type="button" id="pw-run">Run</button>
+    </div>
+    <div class="kpis" id="pw-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Level at the receiver</h4><div id="pw-c1"></div></div>
+      <div class="card"><h4>The shadow on a wall at the receiver</h4><div id="pw-c2"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Where the waves pass, seen from the transmitter</h4><div id="pw-c3"></div></div>
+      <div class="card"><h4>Detour and strength of these waves</h4><div id="pw-c4"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Both antennas are 1.2 m above the ground and 8 m apart. The floor is left out. Docs: <a href="../docs/full-wave-people/" style="text-decoration:underline">people in links and antennas on the body</a>.</p>
+  </section>
+
+  <section class="demo" id="worn" data-name="Antennas on the body">
+    <div class="demo-head"><div><span class="cap">Module · v7.7 · Antennas on the body</span><h2 style="margin-top:8px">A watch, a belt and a phone talk around the body</h2>
+      <p>At these frequencies hardly any wave goes through the body. Two devices on one person talk around the body, and the wave takes the shortest ways over the skin. An antenna in version 7.7 can be worn at 26 places or held in the hand. It moves and turns with the arm or the leg that carries it.
+      <ul>
+        <li><b>The body</b> shows how much of the wave arrives 1 cm above the skin. Drag it to turn it. The orange dot is the antenna.</li>
+        <li><b>While walking</b> the arms and legs open and close the ways between the antennas.</li>
+        <li><b>Checked:</b> around balls of skin the levels are 0.3 to 0.5 dB from the exact solution. The docs show where the method is weaker.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Antenna<select id="ob-p"><option value="belly" selected>On the belt, in front</option><option value="lower back">On the belt, behind</option><option value="left wrist">Watch on the left wrist</option><option value="right ear">At the right ear</option><option value="phone">Phone in the hand</option></select></label>
+      <label>Frequency<select id="ob-f"><option value="2.45" selected>2.45 GHz, Bluetooth</option><option value="5.8">5.8 GHz, Wi-Fi</option><option value="28">28 GHz, 5G</option><option value="60">60 GHz, Wi-Fi</option></select></label>
+      <button class="btn" type="button" id="ob-run">Run</button>
+    </div>
+    <div class="kpis" id="ob-kpi"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>The wave over the skin</h4><div id="ob-c1"></div></div>
+      <div class="card"><h4>To other places while walking</h4><div id="ob-c2"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Small dipoles that stand up on the skin, 1 cm above it. The person is 1.75 m tall and walks at 1.3 m/s. A run takes about 15 to 20 seconds. Docs: <a href="../docs/full-wave-people/#worn" style="text-decoration:underline">antennas on the body</a>.</p>
+  </section>
+
+  <section class="demo" id="moon" data-name="Hills of the Moon and Mars">
+    <div class="demo-head"><div><span class="cap">Module · v8.0 · Hills of the Moon and Mars</span><h2 style="margin-top:8px">A mast on the Moon and on Mars</h2>
+      <p>The Moon has no air that could bend a wave around a hill, and its horizon is close. Hills and craters decide how far a radio reaches. This demo solves the whole wave of one antenna over real ground: around the crests, off the slopes and down into the craters. The heights come from the maps of NASA's orbiters.
+      <ul>
+        <li><b>The slice</b> shows the level against free space. Dark places are shadows.</li>
+        <li><b>The level at a rover</b> is 1.5 m above the ground. The dashed line is ITU-R P.526, the usual formula for hills. It counts the crests, but no reflections from the slopes. The chart ends 70 dB below free space.</li>
+        <li><b>Checked:</b> over hills with slopes up to 36 degrees the field is within 0.04 dB of a complete solution.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Place<select id="hm-p"><option value="pole" selected>Lunar south pole, a ridge</option><option value="apollo17">Moon, the Apollo 17 valley</option><option value="gale">Mars, Gale crater</option></select></label>
+      <label>Direction<select id="hm-l"></select></label>
+      <label>Frequency<select id="hm-f"><option value="0.45">450 MHz</option><option value="0.9">900 MHz</option><option value="2.4" selected>2.4 GHz</option></select></label>
+      <label>Antenna<select id="hm-h"><option value="2">2 m, on a rover</option><option value="5" selected>5 m, on a lander</option><option value="15">15 m, on a mast</option></select></label>
+      <button class="btn" type="button" id="hm-run">Run</button>
+    </div>
+    <div class="kpis" id="hm-kpi"></div>
+    <div class="card" style="margin-top:16px"><h4>The wave in a slice of the ground</h4><div id="hm-c1"></div></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>Level at a rover, 1.5 m above the ground</h4><div id="hm-c2"></div></div>
+      <div class="card"><h4>How much of the way is covered</h4><div id="hm-c3"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">Heights are drawn larger than distances. A run takes 3 to 10 seconds. Height maps: NASA/GSFC/MIT (LOLA), NASA/GSFC/Arizona State University (LROC), NASA/JPL-Caltech/University of Arizona (HiRISE) and the USGS. Docs: <a href="../docs/full-wave-planets/" style="text-decoration:underline">radio on the Moon and Mars</a>.</p>
+  </section>
+
+  <section class="demo" id="relay" data-name="Lunar relay satellite">
+    <div class="demo-head"><div><span class="cap">Module · v8.0 · Lunar relay satellite</span><h2 style="margin-top:8px">A relay satellite over the lunar south pole</h2>
+      <p>At the lunar south pole the Earth stands low over the horizon or below it, and from the floor of a deep crater it is never in view. Space agencies plan relay satellites whose orbits stay long over the south. This demo follows one of them for two days above the real hills around a lander.
+      <ul>
+        <li><b>The view from the lander</b> runs once around the horizon. The hills are read from NASA's height map of the polar region.</li>
+        <li><b>The level</b> includes the waves that the ground near the lander reflects. It rises and falls slowly while the satellite moves.</li>
+        <li><b>The orbits</b> are those that NASA, ESA and JAXA plan for their relay and navigation satellites, and a low orbit over both poles.</li>
+      </ul></p></div></div>
+    <div class="controls">
+      <label>Lander<select id="lr-p"><option value="ridge">On a ridge near Shackleton crater</option><option value="shackleton" selected>On the floor of Shackleton crater</option><option value="haworth">On the floor of Haworth crater</option></select></label>
+      <label>Orbit<select id="lr-o"><option value="LCRNS" selected>NASA relay, 30 hours</option><option value="LCNS">ESA Moonlight, 24 hours</option><option value="LNSS">JAXA navigation, 13 hours</option><option value="polar">Low polar orbit, 6 hours</option></select></label>
+      <label>Frequency<select id="lr-f"><option value="0.4">400 MHz</option><option value="2.2" selected>2.2 GHz</option></select></label>
+      <button class="btn" type="button" id="lr-run">Run</button>
+    </div>
+    <div class="kpis" id="lr-kpi"></div>
+    <div class="card" style="margin-top:16px"><h4>The view from the lander</h4><div id="lr-c1"></div></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h4>When the satellite is in view</h4><div id="lr-c2"></div></div>
+      <div class="card"><h4>Level of its wave</h4><div id="lr-c3"></div></div>
+    </div>
+    <p class="tick" style="margin-top:10px">The antenna stands 5 m above the ground. Orbits: <a href="https://arxiv.org/abs/2510.25161" style="text-decoration:underline">Iiyama and Gao, 2025</a>. Height map: NASA/GSFC/MIT (LOLA). Docs: <a href="../docs/full-wave-planets/#relays" style="text-decoration:underline">relay satellites</a>.</p>
+  </section>
+
   <section class="demo" id="radar">
     <div class="demo-head"><div><span class="cap">Release · v2.9 · radar targets</span><h2 style="margin-top:8px">Radar echoes from any object</h2>
       <p>Any object in a scene can now be a radar target. A roadside radar on a 6 m pole looks at a vehicle driving away from it down the street.
@@ -1457,7 +1756,7 @@
       <p>On GitHub, one city scenario runs through Propagon Link, Sionna, the MATLAB 5G Toolbox and NeoRadium, with the same data and the same noise. Here your browser repeats Propagon's part: it traces the city, sends the data, decodes it and compares every block with the published run.
       <ul>
         <li><b>One square is one block of data.</b> Each row is a user, each column one of its 12 blocks. The first ten users see the base station.</li>
-        <li><b>Sionna and MATLAB:</b> with their kind of decoder, every square should match yours.</li>
+        <li><b>Sionna and MATLAB:</b> with their kind of decoder, every square should match yours, except one: with QPSK at −4.5 dB, Sionna loses a block that the others receive. Its decoder always runs all 20 iterations. That block is right after 17 of them and has one wrong bit after 20.</li>
         <li><b>NeoRadium:</b> pick its min-sum decoder. With 16QAM nearly every square matches. With QPSK and 64QAM it sends slightly different bits, so it loses other blocks, but about as many. The <a href="../docs/cross-tool-validation/#differences" style="text-decoration:underline">docs explain why</a>.</li>
       </ul>The other three tools do not run in your browser. Their results come from the published run.</p></div></div>
     <div class="controls">

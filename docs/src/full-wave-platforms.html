@@ -1,0 +1,114 @@
+<p>An antenna on the roof of a car does not have the pattern of its data sheet. The roof reflects, its edges scatter, and the body throws a shadow. Propagon computes the pattern of the antenna in its place and gives it to the ray tracer. It has three methods, one for each size and shape of body. It also traces waves around round masts, columns and trunks, where a ray tracer that only knows flat walls finds nothing.</p>
+<pre><code>import numpy as np
+import propagon as pg
+from propagon import fullwave as fw
+
+fc = 5.9e9
+lam = pg.wavelength(fc)
+
+# a quarter-wave antenna, solved once above a flat metal plane
+antenna, port = fw.monopole(0.24 * lam, width=0.02 * lam)
+alone = fw.Model(antenna, port, ground=True).solve(fc)
+
+# the same antenna on the roof of a car
+car = fw.car_body(9.0)                  # only the shape, no fine mesh
+on_car = fw.Installed(alone, car, position=(-0.45, 0, 1.45))
+on_car.far_field(np.radians(85), 0.0)   # towards the front
+
+# an antenna for every simulator and ray tracer of Propagon
+pattern = on_car.pattern_array()</code></pre>
+      <h2 id="methods">Three methods for large bodies</h2>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Method</th><th>Use it for</th><th>Example</th></tr></thead>
+        <tbody>
+          <tr><td>Exact solution with a fast solver: <code>Model.solve</code></td><td>Metal bodies up to about 100,000 unknowns, with the antenna standing on them. It also gives the input impedance</td><td>A car at 868 MHz: 97,000 unknowns, three minutes on two processor cores</td></tr>
+          <tr><td>Physical optics with waves from edges: <code>Installed</code>, and <code>radar.rcs(..., edges=True)</code></td><td>Bodies of any size, once their faces are more than about two wavelengths wide</td><td>A car at 5.9 GHz, for which the exact way needs 5 million unknowns: the whole pattern in about 15 seconds</td></tr>
+          <tr><td>Creeping waves: <code>Scene.add_pillar</code></td><td>Round masts, columns, trunks and tanks in a ray-traced scene, metal or not</td><td>A lamp post between a base station and a phone</td></tr>
+        </tbody></table></div>
+      <p>The fast solver starts by itself above 6,000 unknowns. It keeps only the couplings between close parts of the mesh and gets the rest from a regular grid with the fast Fourier transform. Memory then grows with the size of the body and not with its square. It needs SciPy, and <code>pip install propagon[fast]</code> makes it much quicker.</p>
+      <h2 id="installed">Antennas on cars, aircraft and towers</h2>
+      <p><code>car_body</code> and <code>aircraft</code> are ready-made shapes. Any other mesh works too: your own triangles, or an object of a scene. <code>mount</code> prepares a mesh so that an antenna can stand on it in the exact solution.</p>
+<pre><code>fc = 433e6
+lam = pg.wavelength(fc)
+rod = dict(height=0.24 * lam, width=0.02 * lam, segments=6)
+
+# exact: a mesh of the car with an edge under the foot of the antenna
+car, foot = fw.mount(fw.car_body(lam / 7), (-0.45, 0, 1.45), rod["width"])
+antenna, port = fw.monopole(base=foot.base, axis=foot.normal,
+                            across=foot.across, **rod)
+s = fw.Model([car, antenna], port).solve(fc)
+s.impedance()                           # ohm, with the car
+s.pattern_array()</code></pre>
+      <p>Gain of a quarter-wave antenna on a metal roof of 6 by 3 wavelengths, in the upright plane along its long side. The antenna stands 1.5 wavelengths from the middle.</p>
+      <div id="roof-chart"></div>
+      <p>The antenna without its roof would be 5.5 dB off on average in the directions above the roof. Physical optics brings this to 0.5 dB, and the waves from the edges to 0.2 dB.</p>
+      <h2 id="aircraft">Against a measured model aircraft</h2>
+      <p>The Austin RCS Benchmark Suite publishes the radar cross section of a metal model aircraft 23 cm long, measured twice, together with a reference solution. We solved its mesh with the fast solver. The nose points to 0 degrees.</p>
+      <p><label>Frequency <select id="ac-f"><option value="0">2.58 GHz</option><option value="1" selected>5.12 GHz</option><option value="2">7 GHz</option><option value="3">10.25 GHz</option></select></label> <label style="margin-left:14px">Polarization <select id="ac-p"><option value="V" selected>Vertical</option><option value="H">Horizontal</option></select></label></p>
+      <div id="ac-chart"></div>
+      <h2 id="edges">What the waves from edges add</h2>
+      <p>Physical optics takes the current on a metal face as if the face had no end. Near an edge the true current is different, and that difference radiates. The physical theory of diffraction adds it as a line current along every edge. The chart shows a metal plate of 27 by 15 cm. It faces the radar at 0 degrees and is turned until the radar sees it from the side.</p>
+<pre><code>plate = fw.box((0.0016, 0.267, 0.152), 9.0)
+S = pg.radar.rcs((plate.vertices, plate.faces), 5.12e9,
+                 incident=[[-1.0, 0, 0]], edges=True)
+pg.radar.rcs_dbsm(S)</code></pre>
+      <p><label>Frequency <select id="pl-f"><option value="0">2.56 GHz</option><option value="1" selected>5.12 GHz</option><option value="2">7 GHz</option><option value="3">10.24 GHz</option></select></label> <label style="margin-left:14px">Polarization <select id="pl-p"><option value="V" selected>Vertical</option><option value="H">Horizontal</option></select></label></p>
+      <div id="pl-chart"></div>
+      <p style="font-size:14px;color:var(--mute)">Measured curves and reference solutions: Austin RCS Benchmark Suite, problem sets IVA and IIB, Copyright 2023 The University of Texas at Austin (J. T. Kelley et al., Applied Computational Electromagnetics Society Symposium 2020 and Antenna Measurement Techniques Association Symposium 2020). The <a href="../../data/fullwave-platforms.json">data file</a> carries the licence notice.</p>
+      <h2 id="masts">Round masts and columns</h2>
+      <p>A wave that meets a round body creeps along its surface and leaves it on the other side. This fills the shadow behind it.</p>
+<pre><code>scene = pg.Scene(ground_material="concrete")
+scene.add_pillar("lamp post", (0, 0), radius=0.1, height=8)
+scene.add_pillar("column", (12, 3), radius=(0.4, 0.25), height=5,
+                 material="concrete")   # two radii: elliptic
+rt = pg.RayTracer(scene, max_depth=1)
+paths = rt.trace([-20, 0, 6], [[5, 0.05, 1.5]], 3.5e9)
+paths.kind                              # 9: a creeping wave</code></pre>
+      <p>Paths that the pillar blocks go around it on both sides. Paths that pass close to it get its reflection, also after a bounce on the ground. A pillar can move, and its waves then have a Doppler shift. The chart shows the field on a circle around a metal cylinder with a radius of 3 wavelengths. The source is 20 wavelengths in front of it, at 0 degrees.</p>
+      <p><label>Polarization <select id="ma-p"><option value="soft" selected>Electric field along the cylinder</option><option value="hard">Electric field across the cylinder</option></select></label></p>
+      <div id="ma-chart"></div>
+      <h2 id="checks">Checks</h2>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Compared with</th><th>Case</th><th>Difference</th></tr></thead>
+        <tbody>
+          <tr><td>The full matrix, solved directly</td><td>Fast solver on a metal sphere</td><td>0.2 % of the field. Both are at most 0.03 dB from the exact series of the sphere</td></tr>
+          <tr><td>Reference solution of the benchmark</td><td>Fast solver on the model aircraft, four frequencies, 181 directions, two polarizations</td><td>0.2 to 0.9 dB</td></tr>
+          <tr><td>Published radar measurements</td><td>The same</td><td>0.4 to 1.7 dB. The reference solution is 0.5 to 1.5 dB from them, and the two measurements are 1.2 to 1.8 dB from each other</td></tr>
+          <tr><td>Published radar measurements</td><td>Metal plate, physical optics with edges, vertical polarization</td><td>0.5 to 1.8 dB. Without edges 6.9 to 9.7 dB</td></tr>
+          <tr><td>The same</td><td>Horizontal polarization</td><td>3.0 to 4.8 dB. Without edges 5.3 to 8.2 dB</td></tr>
+          <tr><td>Exact solution of antenna and roof</td><td>Three roofs of 3 to 6 wavelengths, directions above the roof</td><td>0.2 to 0.6 dB. Without edges 0.5 to 0.8 dB</td></tr>
+          <tr><td>Exact solution of antenna and round hull</td><td>Hulls with a radius of 1 and 2 wavelengths, all directions above</td><td>1.4 to 1.6 dB</td></tr>
+          <tr><td>Exact solution of antenna and car</td><td>Car at 868 MHz, directions above the roof</td><td>0.6 dB. Without edges 0.8 dB</td></tr>
+          <tr><td>Exact series of the round cylinder</td><td>Metal, radius of 0.5 to 10 wavelengths</td><td>In the shadow 0.1 to 0.4 dB, elsewhere less</td></tr>
+          <tr><td>The same</td><td>Concrete, radius of 3 and 10 wavelengths</td><td>In the shadow 0.04 to 0.40 dB, elsewhere less</td></tr>
+          <tr><td>The same, with a metal ground</td><td>Mast in the ray tracer at 3 GHz</td><td>At most 0.05 dB</td></tr>
+        </tbody></table></div>
+      <p>All differences are averages of the absolute difference in dB. The checks are in <code>tools/check_platforms.py</code> and the results in <code>docs/fullwave-platforms-benchmark.json</code>.</p>
+      <h2 id="limits">Limits</h2>
+      <ul>
+        <li>A wave that goes from one edge to the next and then leaves is not included in the edge waves. This matters for faces narrower than a few wavelengths, and for a plate seen from the side with the electric field across it.</li>
+        <li>On a round hull, physical optics stops the current where the antenna no longer sees the metal. In truth it runs on. Use the exact solver for hulls with a radius of a few wavelengths.</li>
+        <li>With physical optics the antenna keeps the current it has over a flat plane. Its input impedance on the body comes only from the exact solution.</li>
+        <li>The ready-made car is one closed piece of metal. The windows count as metal, and the wheels are missing.</li>
+        <li>The wave through a pillar is left out. For concrete this matters below about 3 wavelengths of radius: at half a wavelength the shadow is 2 to 4 dB off.</li>
+        <li>A path goes around one pillar at a time. Two pillars in a row block it.</li>
+      </ul>
+      <p>Try it: <a href="../../demos/#platforms">demo with a car, an aircraft and a mast</a>. Example: <code>examples/82_cars_aircraft_and_masts.py</code>. Functions: <a href="../api/propagon.fullwave.platforms/"><code>platforms</code></a>, <a href="../api/propagon.fullwave.edges/"><code>edges</code></a>, <a href="../api/propagon.fullwave.creeping/"><code>creeping</code></a> and <a href="../api/propagon.fullwave.fast/"><code>fast</code></a>.</p>
+<script src="../../assets/charts.js"></script>
+<script>
+(async () => {
+  const d = await (await fetch('../../data/fullwave-platforms.json')).json(), $ = id => document.getElementById(id);
+  const chart = (host, title, xLabel, yLabel, unit, series, more) => PGCharts.lineChart($(host), { title, xLabel, yLabel, unit, directLabels: false, series, ...more });
+  const r = d.roof;
+  chart('roof-chart', 'Gain on a metal roof', 'Angle from straight up (degrees)', 'Gain (dBi)', 'dBi', [{ name: 'Exact solution', x: r.angle, y: r.exact, color: '#338ced' },
+    { name: 'Physical optics', x: r.angle, y: r.optics, dash: true, color: '#fbb315' }, { name: 'With waves from edges', x: r.angle, y: r.with_edges, dash: true, color: '#e76624' }], { xRange: [0, 360], yRange: [-25, 10] });
+  const rcs = (host, set, i, p, own) => { const c = d[set][i][p], x = c.x; chart(host, 'Radar cross section', 'Azimuth (degrees)', 'RCS (dBsm)', 'dBsm', [
+    { name: c.measured2 ? 'Measured, first set' : 'Measured', x, y: c.measured1, scatter: true, color: '#fbb315' }, ...(c.measured2 ? [{ name: 'Measured, second set', x, y: c.measured2, scatter: true, color: '#e76624' }] : []), ...own.map(o => ({ ...o, x, y: c[o.key] }))],
+    { xRange: [0, x[x.length - 1]], yRange: set === 'plates' ? [-50, 10] : undefined }); };
+  const ac = () => rcs('ac-chart', 'aircraft', $('ac-f').value, $('ac-p').value, [{ name: 'Propagon', key: 'propagon', color: '#338ced' }]);
+  const pl = () => rcs('pl-chart', 'plates', $('pl-f').value, $('pl-p').value, [{ name: 'Physical optics', key: 'optics', dash: true, color: '#e76624' }, { name: 'With waves from edges', key: 'with_edges', color: '#338ced' }]);
+  const ma = () => { const c = d.cylinder[$('ma-p').value]; chart('ma-chart', 'Field around a metal cylinder', 'Angle around the cylinder (degrees, 180 = behind it)', 'Field against free space (dB)', 'dB', [
+    { name: 'Exact series', x: c.angle, y: c.exact, color: '#fbb315' }, { name: 'Propagon', x: c.angle, y: c.propagon, dash: true, color: '#338ced' }], { xRange: [0, 180] }); };
+  $('ac-f').onchange = $('ac-p').onchange = ac; $('pl-f').onchange = $('pl-p').onchange = pl; $('ma-p').onchange = ma; ac(); pl(); ma();
+})();
+</script>

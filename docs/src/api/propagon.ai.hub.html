@@ -19,7 +19,7 @@ hub.verify("neural-radio-map")     # file hash + reproduced check value</code></
 <tr><td><a href="#verify"><code>verify</code></a></td><td>Check one built-in model: its file hash and its check value against the card.  Returns {"id", "hash_ok", "value", "expected", "ok", "seconds"}.</td></tr>
 <tr><td><a href="#verify_all"><code>verify_all</code></a></td><td>verify for every built-in model (several minutes in all).</td></tr>
 <tr><td><a href="#table"><code>table</code></a></td><td>One Markdown line per model: id, task, headline metric, size.</td></tr>
-<tr><td><a href="#save_model"><code>save_model</code></a></td><td>Pack a model and its card into one JSON file.  payload is the model's own to_dict() (any JSON-ready dict) and must carry a kind key naming a class with from_dict, e.g. "propagon.ai.csi.CSIPredictor".</td></tr>
+<tr><td><a href="#save_model"><code>save_model</code></a></td><td>Pack a model and its card into one JSON file.  payload is the model's own to_dict(). Its kind (or format) names the class of Propagon that reads it, e.g. "propagon.ai.csi.CSIPredictor".</td></tr>
 <tr><td><a href="#load_file"><code>load_file</code></a></td><td>Read a file written by save_model: returns (model, card).</td></tr>
 <tr><td><a href="#register"><code>register</code></a></td><td>Add every model file (*.json from save_model) in folder to the hub, so models, card and load list them.</td></tr>
 <tr><td><a href="#fetch"><code>fetch</code></a></td><td>Download a model listed in a remote index ({"models": [{"id", "url", "sha256", ...}]}, by default the Propagon website's), check its SHA-256, cache it and return (model, card).</td></tr>
@@ -114,34 +114,34 @@ hub.verify("neural-radio-map")     # file hash + reproduced check value</code></
 <h2 id="save_model" class="api-h"><span class="k">def</span>save_model</h2>
 <div class="api-sig"><b>save_model</b>(path, model_card: ModelCard | dict, payload: dict) -&gt; ModelCard</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/hub.py#L352">source</a></p>
-<p>Pack a model and its card into one JSON file.  <code>payload</code> is the model's own <code>to_dict()</code> (any JSON-ready dict) and must carry a <code>kind</code> key naming a class with <code>from_dict</code>, e.g. <code>"propagon.ai.csi.CSIPredictor"</code>. The card's <code>sha256</code> is the hash of the payload.</p>
+<p>Pack a model and its card into one JSON file.  <code>payload</code> is the model's own <code>to_dict()</code>. Its <code>kind</code> (or <code>format</code>) names the class of Propagon that reads it, e.g. <code>"propagon.ai.csi.CSIPredictor"</code>. The card's <code>sha256</code> is the hash of the payload.</p>
 </div>
 <div class="api-obj">
 <h2 id="load_file" class="api-h"><span class="k">def</span>load_file</h2>
 <div class="api-sig"><b>load_file</b>(path, check_hash: bool = True)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/hub.py#L380">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/hub.py#L382">source</a></p>
 <p>Read a file written by <a href="#save_model"><code>save_model</code></a>: returns <code>(model, card)</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="register" class="api-h"><span class="k">def</span>register</h2>
 <div class="api-sig"><b>register</b>(folder) -&gt; list</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/hub.py#L393">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/hub.py#L395">source</a></p>
 <p>Add every model file (<code>*.json</code> from <a href="#save_model"><code>save_model</code></a>) in <code>folder</code> to the hub, so <a href="#models"><code>models</code></a>, <a href="#card"><code>card</code></a> and <a href="#load"><code>load</code></a> list them.</p>
 </div>
 <div class="api-obj">
 <h2 id="fetch" class="api-h"><span class="k">def</span>fetch</h2>
 <div class="api-sig"><b>fetch</b>(model_id: str, index_url: str = REMOTE_INDEX, cache=CACHE, timeout: float = 30.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/hub.py#L412">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/hub.py#L414">source</a></p>
 <p>Download a model listed in a remote index (<code>{"models": [{"id", "url", "sha256", ...}]}</code>, by default the Propagon website's), check its SHA-256, cache it and return <code>(model, card)</code>.  Files already in the cache are not downloaded again.  Built-in model ids get the weight file of that model (useful for a newer copy than the installed one); any other id must be a file written by <a href="#save_model"><code>save_model</code></a>.</p>
 </div>
 <div class="api-obj">
 <h2 id="index" class="api-h"><span class="k">def</span>index</h2>
 <div class="api-sig"><b>index</b>(base_url: str = '') -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/hub.py#L441">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/hub.py#L443">source</a></p>
 <p>The remote index for the built-in models (what the website serves at <code>/models/index.json</code>): one entry per model with its card, file name and SHA-256.  <code>base_url</code> is put in front of the file names.</p>
 </div>
 <h2 id="constants">Constants</h2>
 <table class="api-list"><tbody>
 <tr id="SPECS"><td><code>SPECS</code></td><td><code>{'channel-statistics-diffusion': Spec('channel-statistics-diffusion', _statistics, _che...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 7.0.1 (d795a88) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (0fe12c8) by <code>tools/build_api.py</code>.</p>

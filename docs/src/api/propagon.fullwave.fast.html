@@ -1,0 +1,67 @@
+<p class="crumb-mod"><code>from propagon.fullwave import fast</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/fast.py">propagon/fullwave/fast.py</a></p>
+<p>Large metal bodies: the same equations as <a href="{{docs}}api/propagon.fullwave.mom/"><code>mom</code></a> without the full matrix.</p>
+<p>The method of moments stores the interaction of every pair of unknowns. Here only triangles close to each other are stored. All others interact through a regular grid: the currents are spread on the grid points around them, a convolution with the Green's function by FFT gives the potentials on the grid, and these are interpolated back to the triangles. What the grid says about close pairs is taken off again. This is the adaptive integral method (Bleszynski, Bleszynski and Jaroszewicz, Radio Science 31(5), 1996), also known as precorrected FFT (Phillips and White, IEEE Trans. CAD 16(10), 1997). Memory grows with the number of unknowns, not with its square, and the system is solved step by step (GMRES).</p>
+<pre><code class="language-python">&gt;&gt;&gt; car = fw.Model([body, antenna], port)            # 60,000 unknowns
+&gt;&gt;&gt; s = car.solve(0.9e9)                             # method="auto": this module above 6,000 unknowns</code></pre>
+<p>Needs SciPy, and numba for a tolerable speed: <code>pip install propagon[fast]</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#FastOperator"><code>FastOperator</code></a></td><td>class · The system matrix of one metal surface as a product with vectors.</td></tr>
+<tr><td><a href="#FastFactor"><code>FastFactor</code></a></td><td>class · A FastOperator with its preconditioner, used like the factors of a stored matrix. steps: iterations of the last call.</td></tr>
+<tr><td><a href="#gmres"><code>gmres</code></a></td><td>Solve A x = b for every column of b (N, K) at the same time.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="FastOperator" class="api-h"><span class="k">class</span>FastOperator</h2>
+<div class="api-sig"><b>FastOperator</b>(
+    S,
+    k,
+    c,
+    ground=False,
+    spacing=None,
+    order=3,
+    reach=4.5,
+    eta=376.730313668,
+    single=True
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/fast.py#L112">source</a></p>
+<p>The system matrix of one metal surface as a product with vectors.</p>
+<p><code>S</code>: the surface of <a href="{{docs}}api/propagon.fullwave.mom/#Model"><code>Model</code></a>; <code>c (F, 3)</code>: weight of the magnetic part for the current across every edge of every triangle (zero on open sheets). <code>spacing</code>: grid step in metres; by default the mean edge or a twelfth of the wavelength, whichever is shorter. <code>order</code>: interpolation order. <code>reach</code>: triangles closer than this many grid steps interact directly.</p>
+<div class="api-meth">
+<h3 class="api-m" id="FastOperator.n"><span class="k">property</span>n</h3>
+
+<h3 class="api-m" id="FastOperator.nbytes"><span class="k">property</span>nbytes</h3>
+<p>Memory of the stored parts.</p>
+<h3 class="api-m" id="FastOperator.preconditioner">preconditioner</h3>
+<div class="api-sig"><b>preconditioner</b>(kind: str = 'auto', size: int = 600, overlap: float = 2.0)</div>
+<p>Approximate inverse from the close interactions: a function of a vector.</p>
+<p><code>"sparse"</code> factorizes all of them at once: best for thin sheets, where the electric-field equation converges slowly. <code>"blocks"</code> inverts them block by block, which needs little memory: <code>size</code> unknowns per block, and each block also sees the unknowns within <code>overlap</code> mean edges around it. <code>"auto"</code> factorizes when more than a twentieth of the body is open and there are at most 60,000 unknowns.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="FastFactor" class="api-h"><span class="k">class</span>FastFactor</h2>
+<div class="api-sig"><b>FastFactor</b>(surface, k, c, ground, tol, eta, **options)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/fast.py#L320">source</a></p>
+<p>A <a href="#FastOperator"><code>FastOperator</code></a> with its preconditioner, used like the factors of a stored matrix. <code>steps</code>: iterations of the last call.</p>
+<div class="api-meth">
+<h3 class="api-m" id="FastFactor.solve">solve</h3>
+<div class="api-sig"><b>solve</b>(b, batch: int = 8)</div>
+<p>Solutions for the columns of <code>b</code>. Many columns (a radar picture, for example) are first reduced to as many independent ones as the size of the body allows.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="gmres" class="api-h"><span class="k">def</span>gmres</h2>
+<div class="api-sig"><b>gmres</b>(
+    A,
+    b,
+    precondition=None,
+    tol: float = 0.001,
+    restart: int | None = None,
+    max_steps: int = 600,
+    x0=None,
+    callback=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/fast.py#L351">source</a></p>
+<p>Solve <code>A x = b</code> for every column of <code>b (N, K)</code> at the same time.</p>
+<p><code>precondition(r)</code> is an approximate inverse, applied from the right. Stops when each residual is below <code>tol</code> times its right-hand side. <code>restart</code>: steps kept in memory (default as many as fit in 1.5 GB, between 60 and 400). Returns <code>x</code> and the number of steps.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (0fe12c8) by <code>tools/build_api.py</code>.</p>

@@ -1,0 +1,142 @@
+<p>A tree is not a wall, and rain is not a fixed number of decibels. Leaves, branches and drops take power from a wave and send a part of it on in new directions. Behind a tree this scattered part is often stronger than what is left of the direct wave. Propagon now fills parts of a scene with trees, forests, rain, snow, fog and air, and the ray tracer follows both: the wave that goes through and the power that is scattered on the way.</p>
+<pre><code>import numpy as np
+import propagon as pg
+from propagon import volumes
+
+scene = pg.Scene()
+scene.add_tree((20, 0.7), height=9, width=5, medium="oak", wind=5.0)
+scene.add_forest([[60, -30], [90, -30], [90, 30], [60, 30]],
+                 height=14, medium="conifer")
+scene.set_weather(rain=25, fog=0.1, gases=True)   # mm/h, g/m3
+
+rt = pg.RayTracer(scene, max_depth=1)
+paths = rt.trace((0, 0, 6), [[40, 0, 1.5]], 28e9)
+paths.kind[paths.valid]      # 0 direct, 10 scattered in a volume
+paths.gain_db()              # everything together</code></pre>
+      <p>Try it in the live demos: <a href="../../demos/#trees">trees and forests</a> and <a href="../../demos/#rain-link">rain on a radio link</a>.</p>
+      <h2 id="media">What fills a volume</h2>
+      <p>A <b>medium</b> says what a cubic meter does to a wave. Propagon computes this from the particles in it: how many there are, how large they are, and how each one scatters.</p>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Medium</th><th>Name or function</th><th>Where the numbers come from</th></tr></thead>
+        <tbody>
+          <tr><td>Oak, in leaf or in winter</td><td><code>"oak"</code>, <code>"oak out of leaf"</code></td><td>Leaves and five sizes of branches counted on a tree (ITU-R P.833, Table 9)</td></tr>
+          <tr><td>Pine or cedar</td><td><code>"conifer"</code></td><td>Needles on thin branches. The amount of needles is set from two measured species at 12.5 GHz</td></tr>
+          <tr><td>Twelve species</td><td><code>"london plane"</code>, <code>"london plane, out of leaf"</code>, ...</td><td>Loss and scattering fitted to measurements from 1.3 to 61.5 GHz (ITU-R P.833)</td></tr>
+          <tr><td>Rain</td><td><code>volumes.rain(rate)</code></td><td>Flat drops of every size, with the electrical properties of water</td></tr>
+          <tr><td>Snow, fog, air</td><td><code>volumes.snowfall(rate)</code>, <code>volumes.fog(water)</code>, <code>volumes.air()</code></td><td>Wet or dry flakes, small droplets, oxygen and water vapor</td></tr>
+          <tr><td>Your own</td><td><code>volumes.foliage(leaves, branches)</code></td><td>Sizes, numbers and directions of your plant</td></tr>
+        </tbody></table></div>
+<pre><code>o = volumes.oak().optics(28e9)
+o.loss_db()                       # dB per meter of the direct wave
+o.albedo                          # the share that is scattered
+
+# a hedge of your own: small thick leaves on thin twigs
+from propagon.particles import Branches, Leaves
+hedge = volumes.foliage(
+    Leaves(radius=0.015, thickness=0.0003, number=4000),
+    Branches(radius=0.002, length=0.1, number=300), name="hedge")
+scene.add_volume(volumes.Volume.box(hedge, (30, -4, 0), (31, 4, 1.8)))
+
+volumes.vegetation_species()      # the twelve species</code></pre>
+      <h2 id="paths">Two kinds of paths</h2>
+      <ul>
+        <li><b>Through the volume:</b> every traced path loses power for each meter inside, separately for both polarizations. This holds for reflected paths too.</li>
+        <li><b>Out of the volume:</b> the scattered power comes back as paths of kind 10. Propagon sends random walks into the volume. Each walk scatters once, twice or many times, and each time a part of it reaches the receiver. The result is thinned to a fixed number of paths with the same total power.</li>
+      </ul>
+<pre><code># more paths per receiver, more walks: smoother, slower
+rt = pg.RayTracer(scene, volume_rays=100, volume_walks=20000)
+
+# only the loss, without scattered paths
+rt = pg.RayTracer(scene, volume_rays=0)</code></pre>
+      <p>Each scattered path has a delay, directions at both ends, polarization and a random phase, so it works with every antenna array and in every other part of Propagon. The trunk of a tree is a <a href="../full-wave-platforms/">round pillar</a>, and waves creep around it.</p>
+      <h2 id="rain">Rain against a year of measurements</h2>
+      <p>Researchers recorded a 38 GHz link of 1.85 km in Dübendorf, Switzerland, for one year. Beside it, instruments counted the raindrops and sorted them by size. We computed the loss from these counts, minute by minute, and changed nothing else.</p>
+      <p><label>Rain event <select id="vo-e"><option value="2011-07-07" selected>7 July 2011, heavy rain</option><option value="2011-12-02">2 December 2011, with rain shields on the antennas</option></select></label></p>
+      <div id="vo-c1"></div>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Whole year</th><th>34 rain events, open antennas</th><th>4 rain events, antennas with rain shields</th></tr></thead>
+        <tbody>
+          <tr><td>Correlation of measured and computed loss (median)</td><td>0.90</td><td>0.91</td></tr>
+          <tr><td>Measured over computed change of the loss (median)</td><td>0.94</td><td>0.86</td></tr>
+          <tr><td>Constant extra loss in the measurement (median)</td><td>1.8 dB</td><td>1.0 dB</td></tr>
+        </tbody></table></div>
+      <p>The constant extra loss is water on the antennas themselves. Rain shields on the antennas cut it almost in half. Add it to your link budget, because no path through the air explains it.</p>
+      <p>Without counted drops, Propagon takes the usual spread of sizes for a rain rate. At 38 GHz the loss then stays within 15 % of ITU-R P.838. The largest differences are 32 % at 10 GHz and 18 % at 100 GHz. The way a single drop scatters is exact, so the rest comes from the assumed sizes and shapes of the drops. Fog is within 1 % of ITU-R P.840 up to 100 GHz.</p>
+<pre><code># dB per kilometer in rain of 25 mm/h
+1000 * volumes.rain(25).optics(38e9).loss_db("H")
+
+# drops that an instrument counted: diameters and widths in m,
+# numbers per m3 and m of diameter
+from propagon import dielectrics, particles
+sizes, widths = np.array([1e-3, 2e-3, 3e-3]), np.full(3, 1e-3)
+drops = particles.Drops(np.array([8e5, 9e4, 9e3]),
+                        dielectrics.water, particles.drop_axis_ratio,
+                        classes=(sizes, widths))
+volumes.Medium("counted", drops).optics(38e9).loss_db("H")</code></pre>
+      <h2 id="trees">Trees against twelve species</h2>
+      <p>The dots are measured trees, and the lines are the media that Propagon computes from leaves and branches. Real trees differ a lot: between 1 and 3 GHz one tree in leaf loses twelve times more per meter than another.</p>
+      <p><label>Show <select id="vo-s"><option value="in leaf" selected>In leaf</option><option value="out of leaf">Without leaves</option><option value="conifer">Conifers</option></select></label></p>
+      <div id="vo-c2"></div>
+      <p>Below 3 GHz the computed media lose about a third of the measured median. The oak in leaf loses about twice the median above 10 GHz. If you know the species, take its own entry, such as <code>"london plane"</code>: it holds the measured values.</p>
+      <h2 id="forest">A forest at 28 GHz</h2>
+      <p>Here we planted a forest of single conifers and moved the receiver through it, with the narrow antennas of a published measurement near Boulder, Colorado. The dots are single places in the simulated forest. The lines are the two curves that the authors fitted to their own measurements.</p>
+      <div id="vo-c3"></div>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Foliage on the straight way</th><th>Published curves</th><th>Simulated, narrow antennas</th><th>Simulated, all directions</th></tr></thead>
+        <tbody>
+          <tr><td>4 m</td><td>10 to 14 dB</td><td>10 dB</td><td>7 dB</td></tr>
+          <tr><td>9 m</td><td>21 to 24 dB</td><td>24 dB</td><td>15 dB</td></tr>
+          <tr><td>16 m</td><td>32 to 33 dB</td><td>24 dB</td><td>19 dB</td></tr>
+          <tr><td>26 m</td><td>35 to 36 dB</td><td>42 dB</td><td>28 dB</td></tr>
+          <tr><td>37 m</td><td>36 to 38 dB</td><td>48 dB</td><td>35 dB</td></tr>
+          <tr><td>54 m</td><td>38 dB</td><td>69 dB</td><td>43 dB</td></tr>
+        </tbody></table></div>
+      <p>Up to about 10 m the simulation agrees. In a deep forest the measured loss stops growing at 38 dB, and ours does not. A real forest has paths that ours lacks, such as clearings and waves over the tree tops.</p>
+      <h2 id="wind">Wind</h2>
+      <p>Leaves and thin branches sway, and drops fall. Both change the length of the scattered paths, and the signal fades. <code>trace_series</code> gives the signal over time, and <code>paths.doppler</code> gives the Doppler shift of every path.</p>
+<pre><code>fc, times = 28e9, np.arange(0, 2, 0.02)
+rt = pg.RayTracer(scene, max_depth=0)
+h = []
+for p in rt.trace_series((0, 0, 6), [[40, 0, 1.5]], fc, times):
+    phase = np.exp(-2j * np.pi * fc * p.delay[0])
+    h.append(np.sum((p.a[0, :, 0, 0] * phase)[p.valid[0]]))
+np.std(20 * np.log10(np.abs(h)))         # spread in dB</code></pre>
+      <div id="vo-c4"></div>
+      <p>The dashed line is the formula of ITU-R P.833 for 40 GHz. Ours is higher in light wind and lower in a storm. The strongest wind in the tables of the recommendation gave 4.2 to 4.4 dB behind three small trees at 38 GHz.</p>
+      <h2 id="checks">Other checks</h2>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Check</th><th>Difference</th></tr></thead>
+        <tbody>
+          <tr><td>Round drop against the exact series</td><td>None that a computer can show</td></tr>
+          <tr><td>Power that a drop or a branch without losses takes and scatters</td><td>Equal</td></tr>
+          <tr><td>One leaf against the <a href="../full-wave/">full-wave solver</a>, seen up to 45 degrees from its front</td><td>0.6 dB</td></tr>
+          <tr><td>The same leaf at 70 degrees</td><td>Up to 3.3 dB</td></tr>
+          <tr><td>All power around a cloud without losses</td><td>0.1 % (thin cloud), 1.1 % (dense cloud)</td></tr>
+          <tr><td>Loss in an even forest against the model of ITU-R P.833, 20 cases from 1 to 15 m</td><td>0.6 dB, and 2.1 dB in the deepest case (34 dB)</td></tr>
+        </tbody></table></div>
+      <h2 id="limits">What is left out</h2>
+      <ul>
+        <li>Echoes behind single trees arrive within 0.3 to 3.9 ns at 3.5 GHz. ITU-R P.833 lists 2.6 to 8.2 ns for measured trees, without their surroundings.</li>
+        <li>Leaves and branches are spread evenly inside a crown. Real crowns have gaps.</li>
+        <li>Particles scatter independently of each other. Waves that go forth and back along the same way and add up (backscatter enhancement) are left out.</li>
+        <li>The differentiable tracer does not see volumes yet and warns you.</li>
+      </ul>
+      <p style="font-size:14px;color:var(--mute)">Recorded link: A. Špačková, V. Bareš, M. Fencl, M. Schleiss, J. Jaffrain, A. Berne and J. Rieckermann, Earth System Science Data 13, 4219 (2021), <a href="https://doi.org/10.5281/zenodo.4923125">doi:10.5281/zenodo.4923125</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, averaged over minutes. Forest: Y. Zhang and others, IEEE Wireless Communications Letters 8 (2019), <a href="https://arxiv.org/abs/1902.06798">arXiv:1902.06798</a>. Trees: ITU-R P.833-10. All numbers on this page come from <code>tools/check_volumes.py</code> in the simulator.</p>
+<script src="../../assets/charts.js"></script>
+<script>
+(async () => {
+  const d = await (await fetch('../../data/fullwave-volumes.json')).json(), $ = id => document.getElementById(id), line = (h, o) => PGCharts.lineChart($(h), { directLabels: false, ...o });
+  const clean = a => a.map(v => v == null ? NaN : v);
+  const rain = () => { const s = d.series[$('vo-e').value], t = s.rate.map((v, i) => i / 60);
+    line('vo-c1', { title: 'Loss of the link over time', xLabel: 'Time (h)', yLabel: 'Loss (dB)', unit: 'dB', series: [{ name: 'Measured', x: t, y: clean(s.measured[0]), color: '#fbb315' }, { name: 'Computed from the counted drops', x: t, y: s.computed[0], color: '#338ced' }] }); };
+  const trees = () => { const w = $('vo-s').value, p = d.species.points.filter(q => q[2] === w);
+    line('vo-c2', { title: 'Loss per meter over frequency', xLabel: 'Frequency (GHz)', yLabel: 'Loss (dB per meter)', unit: 'dB/m', xLog: true, xRange: [1, 100], yRange: [0, 7], series: [{ name: 'Measured trees', x: p.map(q => q[0]), y: p.map(q => q[3]), scatter: true, color: '#fbb315' },
+      { name: { 'in leaf': 'Oak in leaf', 'out of leaf': 'Oak without leaves', conifer: 'Conifer' }[w] + ', computed', x: d.species.curves.f, y: d.species.curves[w], color: '#338ced' }] }); };
+  const D = Array.from({ length: 171 }, (_, i) => i / 2), f = d.forest.points;
+  line('vo-c3', { title: 'Loss in a forest', xLabel: 'Foliage on the straight way (m)', yLabel: 'Loss against open space (dB)', unit: 'dB', xRange: [0, 85], yRange: [0, 95], series: [{ name: 'Simulated places', x: f.map(p => p[0]), y: f.map(p => p[2]), scatter: true, color: '#338ced' },
+    { name: 'Published curve, two slopes', x: D, y: D.map(x => 2.39 * Math.min(x, 14) + 0.12 * Math.max(x - 14, 0)), dash: true, color: '#fbb315' }, { name: 'Published curve, with a limit', x: D, y: D.map(x => 38.04 * (1 - Math.exp(-4.47 * x / 38.04))), dash: true, color: '#e76624' }] });
+  const w = d.wind.speed_loss_spread_time_itu;
+  line('vo-c4', { title: 'Spread of the level over wind speed', xLabel: 'Wind (m/s)', yLabel: 'Spread of the level (dB)', unit: 'dB', yRange: [0, 6], series: [{ name: 'Simulated, 40 GHz behind a tree', x: w.map(r => r[0]), y: w.map(r => r[2]), color: '#338ced' }, { name: 'ITU-R P.833', x: w.map(r => r[0]), y: w.map(r => r[4]), dash: true, color: '#fbb315' }] });
+  $('vo-e').onchange = rain; $('vo-s').onchange = trees; rain(); trees();
+})();
+</script>

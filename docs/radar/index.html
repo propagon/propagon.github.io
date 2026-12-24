@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Radar targets</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v7.0.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v8.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -95,6 +95,16 @@
 <a href="../measurement-calibration/">Measurement calibration</a>
 <a href="../statistical-model/">Statistical model</a>
 </details>
+<details class="dgroup dfold"><summary><span>Full-wave accuracy</span><i>8</i></summary>
+<a href="../full-wave/">Full-wave solver</a>
+<a href="../full-wave-walls/">Walls with an inside</a>
+<a href="../full-wave-platforms/">Cars, aircraft and masts</a>
+<a href="../full-wave-radar/">Radar and moving bodies</a>
+<a href="../full-wave-volumes/">Trees and weather</a>
+<a href="../full-wave-band/">Whole bands</a>
+<a href="../full-wave-people/">People and worn antennas</a>
+<a href="../full-wave-planets/">The Moon and Mars</a>
+</details>
 <details class="dgroup dfold"><summary><span>Live digital twin</span><i>3</i></summary>
 <a href="../live-twin/">The live twin</a>
 <a href="../scene-editor/">3D scene editor</a>
@@ -129,7 +139,7 @@ from propagon import isac, radar
 city = pg.city_grid(3, 3, seed=2)
 city.add_object(pg.objects.car(name="car", position=(15, -38, 0), velocity=(13.9, 0, 0)))
 
-S = radar.monostatic_pattern(city.objects["car"].world_triangles(), 77e9, azimuth_deg=range(0, 360, 2))
+S = radar.monostatic_pattern(city.objects["car"], 77e9, azimuth_deg=range(0, 360, 2))
 print(radar.rcs_dbsm(S, "VV"))                         # dBsm against aspect angle
 
 rt = pg.RayTracer(city, max_depth=1)
@@ -154,7 +164,7 @@ pt = radar.PointTarget(position=(20, 3, 1), rcs=10.0)                     # any 
             <li>A TR 38.901 vehicle with five scattering points: 767 of Sionna's 769 echoes, at most 0.16 dB apart. Propagon 1.98 s, Sionna 6.02 s.</li>
           </ul></li>
       </ul>
-      <p><strong>Limits.</strong> Physical optics leaves out diffraction at the target's edges, creeping waves and multiple bounces on the target itself (corner reflectors). The vehicles in <code>pg.objects</code> are boxes, so their cross sections are those of boxes; load a real car mesh with <a href="../scene-files/"><code>load_scene</code></a> for a real body.</p>
+      <p><strong>Limits.</strong> Physical optics leaves out diffraction at the target's edges, creeping waves and multiple bounces on the target itself (corner reflectors). For targets up to a few wavelengths, the <a href="../full-wave/">full-wave solver</a> has all three. The vehicles in <code>pg.objects</code> are boxes, so their cross sections are those of boxes; load a real car mesh with <a href="../scene-files/"><code>load_scene</code></a> for a real body.</p>
       <p>Try it: <a href="../../demos/#radar">radar demo</a>. Example <code>examples/35_scenes_viewer_radar.py</code> computes the cross section of a car at 77 GHz and the echoes of a moving car and of a TR 38.901 vehicle through a city. See also <a href="../isac/">ISAC</a> for the TR 38.901 sensing channel.</p>
       <p style="font-size:14px;color:var(--mute)">Sionna is an NVIDIA product. Propagon is independent of NVIDIA and not endorsed by it; Sionna was run unmodified from its public release for this comparison, and no Sionna code is used in Propagon.</p>
 

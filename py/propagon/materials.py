@@ -49,6 +49,7 @@ class Material:
     layers: tuple = ()           # ((material name or Material, thickness m), ...) of a layered wall
     source: str = ""
     absorber: bool = False       # perfect absorber: ends every path that meets it (2.13.1)
+    surface: object = None       # wall with an inner structure, see propagon.fullwave.walls (7.2)
 
     def _fit(self, fc: float):
         """Coefficients (a, b, c, d, lo, hi) of the band used at ``fc``."""
@@ -230,7 +231,12 @@ def get_material(m) -> Material:
     or pass a :class:`Material` through."""
     if isinstance(m, Material):
         return m
+    if m in MATERIALS:
+        return MATERIALS[m]
     key = str(m).strip().lower().replace(" ", "-").replace("_", "-")
+    if key in ("lunar-regolith", "martian-regolith"):                    # layered ground, made when first used (8.0)
+        from .planets import regolith
+        return regolith("moon" if key.startswith("lunar") else "mars")
     if key not in MATERIALS:
         raise KeyError(f"unknown material {m!r}; known: {', '.join(MATERIALS)}")
     return MATERIALS[key]

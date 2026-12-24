@@ -1,0 +1,206 @@
+<p class="crumb-mod"><code>from propagon import radarscene</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/radarscene.py">propagon/radarscene.py</a></p>
+<p>A radar that looks at moving bodies in a ray-traced scene: range-Doppler maps and micro-Doppler (7.4).</p>
+<pre><code class="language-python">&gt;&gt;&gt; import propagon as pg
+&gt;&gt;&gt; from propagon import movers, radarscene
+&gt;&gt;&gt; radar = radarscene.Radar.automotive(position=(0, 0, 0.7))                 # 77 GHz, 3 x 4 antennas
+&gt;&gt;&gt; walker = movers.pedestrian(speed=1.4, position=(12, 1, 0), heading=180)
+&gt;&gt;&gt; data = radar.record([walker], duration=1.0)                               # raw samples of every chirp
+&gt;&gt;&gt; data.range_doppler(frame=5)                                               # power over range and speed
+&gt;&gt;&gt; data.spectrogram()                                                        # speed over time: micro-Doppler
+&gt;&gt;&gt; data.detections(frame=5)
+&gt;&gt;&gt; scene = pg.Scene(ground_material="concrete")
+&gt;&gt;&gt; radar.record([walker], duration=1.0, tracer=pg.RayTracer(scene))          # also over the ground and walls</code></pre>
+<p class="api-sec">Signal</p>
+<p>The radar sends chirps whose frequency rises by <code>bandwidth</code> while it takes <code>n_samples</code> samples. After mixing with the sent chirp an echo with the delay <code>tau</code> and the size <code>a</code> is <code>a exp(-j 2 pi f(t) tau(t))</code>: the channel at the frequency that the chirp has just reached. Every point of every part of a <a href="{{docs}}api/propagon.movers/#Mover"><code>Mover</code></a> is such an echo, with its own distance at the time of every chirp, so rolling wheels, swinging legs and rotor blades show their own speeds. <code>a</code> follows the radar equation <code>Pr = Pt g1 g2 lambda^2 sigma / ((4 pi)^3 R1^2 R2^2)</code>. Noise is thermal (290 K and the noise figure).</p>
+<p class="api-sec">Paths through the scene</p>
+<p>With a <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> the way from the radar to the body and back may include reflections and edges. A path over flat surfaces looks to the body like a wave from a mirrored radar; its place comes from the length and direction of the traced path, so that every part has its exact distance. Paths are traced every <code>update</code> seconds and followed in between. Each way there combines with each way back: with a ground there are four echoes. The body does not block paths of the scene, but its parts hide each other. <code>clutter=True</code> adds the scene's own echoes, which stand still unless the radar moves.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#RangeDoppler"><code>RangeDoppler</code></a></td><td>class · Power (W) over speed (V,) (m/s, positive towards the radar) and range_m (R,); noise is the mean power of an empty cell.</td></tr>
+<tr><td><a href="#Spectrogram"><code>Spectrogram</code></a></td><td>class · Power (W) over time (T,) and speed (V,) (positive towards the radar); noise is the mean power of an empty cell, a sum over looks independent range cells and antennas.</td></tr>
+<tr><td><a href="#Radar"><code>Radar</code></a></td><td>class · A chirp-sequence (FMCW) radar.</td></tr>
+<tr><td><a href="#RadarData"><code>RadarData</code></a></td><td>class · Raw samples (frames, chirps, transmitters, receivers, samples) in square roots of watts, the radar and the time of each chirp. Recordings of real radars fit too: see from_samples.</td></tr>
+<tr><td><a href="#radar_cross_section"><code>radar_cross_section</code></a></td><td>Radar cross section (m^2) of a moving body for looks moments (azimuths, looks).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="RangeDoppler" class="api-h"><span class="k">class</span>RangeDoppler</h2>
+<div class="api-sig"><b>RangeDoppler</b>(
+    power: np.ndarray,
+    range_m: np.ndarray,
+    speed: np.ndarray,
+    noise: float,
+    time: float
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radarscene.py#L54">source</a></p>
+<p>Power (W) over <code>speed (V,)</code> (m/s, positive towards the radar) and <code>range_m (R,)</code>; <code>noise</code> is the mean power of an empty cell.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RangeDoppler.db">db</h3>
+<div class="api-sig"><b>db</b>(floor: float = -10.0) -&gt; np.ndarray</div>
+<p>Signal-to-noise ratio in dB, not below <code>floor</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Spectrogram" class="api-h"><span class="k">class</span>Spectrogram</h2>
+<div class="api-sig"><b>Spectrogram</b>(
+    power: np.ndarray,
+    time: np.ndarray,
+    speed: np.ndarray,
+    noise: float,
+    looks: int = 1
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radarscene.py#L70">source</a></p>
+<p>Power (W) over <code>time (T,)</code> and <code>speed (V,)</code> (positive towards the radar); <code>noise</code> is the mean power of an empty cell, a sum over <code>looks</code> independent range cells and antennas.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Spectrogram.db">db</h3>
+<div class="api-sig"><b>db</b>(floor: float = -10.0) -&gt; np.ndarray</div>
+<p>Power over the noise in dB, not less than <code>floor</code>.</p>
+<h3 class="api-m" id="Spectrogram.signal">signal</h3>
+<div class="api-sig"><b>signal</b>() -&gt; np.ndarray</div>
+<p>Power without the noise; zero where a cell does not stand out of it.</p>
+<h3 class="api-m" id="Spectrogram.edges">edges</h3>
+<div class="api-sig"><b>edges</b>(share: float = 0.01) -&gt; np.ndarray</div>
+<p>Lowest and highest speed <code>(T, 2)</code> of each column that leave <code>share</code> of its power outside on each side.</p>
+<h3 class="api-m" id="Spectrogram.mean_speed">mean_speed</h3>
+<div class="api-sig"><b>mean_speed</b>() -&gt; np.ndarray</div>
+<p>Mean speed of the power in each column, <code>(T,)</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Radar" class="api-h"><span class="k">class</span>Radar</h2>
+<div class="api-sig"><b>Radar</b>(
+    fc: float = 77000000000.0,
+    bandwidth: float = 500000000.0,
+    n_samples: int = 256,
+    chirp_period: float = 4e-05,
+    n_chirps: int = 128,
+    frame_period: float | None = None,
+    sampling_share: float = 0.8,
+    tx: np.ndarray = lambda: np.zeros((1, 3))(),
+    rx: np.ndarray = lambda: np.zeros((1, 3))(),
+    power_dbm: float = 12.0,
+    noise_figure_db: float = 14.0,
+    antenna: object = None,
+    gain_dbi: float = 0.0,
+    beamwidth_deg: tuple | None = None,
+    polarization: str = 'V',
+    rx_polarization: str | None = None,
+    position: np.ndarray = lambda: np.zeros(3)(),
+    velocity: np.ndarray = lambda: np.zeros(3)(),
+    heading: float = 0.0,
+    downtilt: float = 0.0,
+    receiver: np.ndarray | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radarscene.py#L103">source</a></p>
+<p>A chirp-sequence (FMCW) radar.</p>
+<p><code>fc</code>: centre frequency of the sampled part of a chirp; <code>bandwidth</code>: what is swept while sampling; <code>chirp_period</code>: from one chirp to the next; <code>n_chirps</code>: per frame and transmitter; <code>frame_period</code>: <code>None</code> for frames without gaps. <code>tx</code>, <code>rx</code>: antenna positions in metres in the radar's frame (x ahead, y left, z up). Several transmitters send in turn. <code>antenna</code>: one element of any Propagon antenna, for both ways (<code>None</code>: <code>polarization</code> <code>"V"</code> or <code>"H"</code> and a beam whose widths between the 3 dB points are <code>beamwidth_deg = (azimuth, elevation)</code>; without them the same everywhere); <code>gain_dbi</code> is added on each way. <code>heading</code> and <code>downtilt</code> in degrees. <code>receiver</code>: position of a separate receiver (a bistatic radar).</p>
+<div class="api-meth">
+<h3 class="api-m" id="Radar.automotive"><span class="k">classmethod</span>automotive</h3>
+<div class="api-sig"><b>automotive</b>(**kw) -&gt; 'Radar'</div>
+<p>A 77 GHz radar for cars: 3 transmitters and 4 receivers in a row (12 virtual antennas half a wavelength apart), 0.3 m and 0.15 m/s resolution, up to 38 m and +/- 9.7 m/s.</p>
+<h3 class="api-m" id="Radar.wavelength"><span class="k">property</span>wavelength</h3>
+
+<h3 class="api-m" id="Radar.range_resolution"><span class="k">property</span>range_resolution</h3>
+
+<h3 class="api-m" id="Radar.max_range"><span class="k">property</span>max_range</h3>
+
+<h3 class="api-m" id="Radar.max_speed"><span class="k">property</span>max_speed</h3>
+<p>Largest speed without ambiguity, towards or away (m/s).</p>
+<h3 class="api-m" id="Radar.speed_resolution"><span class="k">property</span>speed_resolution</h3>
+
+<h3 class="api-m" id="Radar.sample_rate"><span class="k">property</span>sample_rate</h3>
+
+<h3 class="api-m" id="Radar.noise_power"><span class="k">property</span>noise_power</h3>
+<p>Noise power of one sample (W).</p>
+<h3 class="api-m" id="Radar.times">times</h3>
+<div class="api-sig"><b>times</b>(frames: int) -&gt; np.ndarray</div>
+<p>Time of every chirp <code>(frames, n_chirps, transmitters)</code> (s).</p>
+<h3 class="api-m" id="Radar.snr_db">snr_db</h3>
+<div class="api-sig"><b>snr_db</b>(range_m, rcs_dbsm: float = 0.0) -&gt; np.ndarray</div>
+<p>SNR of one point in the range-Doppler map of one antenna pair, without windows (radar equation).</p>
+<h3 class="api-m" id="Radar.record">record</h3>
+<div class="api-sig"><b>record</b>(
+    targets,
+    duration: float | None = None,
+    frames: int | None = None,
+    tracer=None,
+    clutter: bool = False,
+    noise: bool = True,
+    seed: int = 0,
+    update: float = 0.05,
+    spacing: float = 0.06,
+    start: float = 0.0,
+    range_db: float = 40.0
+) -&gt; 'RadarData'</div>
+<p>Raw samples of <code>frames</code> frames (or for <code>duration</code> seconds) with the <code>targets</code> (one <a href="{{docs}}api/propagon.movers/#Mover"><code>Mover</code></a> or a list).</p>
+<p><code>tracer</code>: a <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> of the scene; <code>update</code>: how often paths are traced (s); <code>range_db</code>: paths weaker than the strongest by more than this are left out. <code>clutter</code>: the scene's own echoes. <code>spacing</code>: distance of the points of rough surfaces (m).</p>
+<h3 class="api-m" id="Radar.copy">copy</h3>
+<div class="api-sig"><b>copy</b>(**kw) -&gt; 'Radar'</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RadarData" class="api-h"><span class="k">class</span>RadarData</h2>
+<div class="api-sig"><b>RadarData</b>(samples: np.ndarray, radar: Radar, times: np.ndarray)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radarscene.py#L686">source</a></p>
+<p>Raw samples <code>(frames, chirps, transmitters, receivers, samples)</code> in square roots of watts, the radar and the time of each chirp. Recordings of real radars fit too: see <code>from_samples</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RadarData.from_samples"><span class="k">classmethod</span>from_samples</h3>
+<div class="api-sig"><b>from_samples</b>(samples, radar: Radar, conjugate: bool = False) -&gt; 'RadarData'</div>
+<p>Measured samples in the same order. <code>conjugate</code>: for radars in which a longer way gives a rising phase (test: all echoes then lie in the second half of the range axis).</p>
+<h3 class="api-m" id="RadarData.ranges">ranges</h3>
+<div class="api-sig"><b>ranges</b>(frame=None, oversample: int = 1) -&gt; tuple</div>
+<p>Range spectrum of every chirp and the range axis (m); Hann window, noise power per cell as in a sample.</p>
+<h3 class="api-m" id="RadarData.range_doppler">range_doppler</h3>
+<div class="api-sig"><b>range_doppler</b>(
+    frame: int = 0,
+    azimuth_deg: float | None = None,
+    remove_static: bool = False,
+    oversample: int = 1
+) -&gt; RangeDoppler</div>
+<p>Power over speed and range of one frame: mean of all antenna pairs, or their beam towards <code>azimuth_deg</code>. <code>remove_static</code> subtracts what does not change during the frame.</p>
+<h3 class="api-m" id="RadarData.range_time">range_time</h3>
+<div class="api-sig"><b>range_time</b>(remove_static: bool = False) -&gt; tuple</div>
+<p><code>(power (frames, R), times, ranges)</code>.</p>
+<h3 class="api-m" id="RadarData.spectrogram">spectrogram</h3>
+<div class="api-sig"><b>spectrogram</b>(
+    range_m: tuple | None = None,
+    window: int | None = None,
+    hop: int | None = None,
+    remove_static: bool = False,
+    azimuth_deg: float | None = None,
+    oversample: int = 1
+) -&gt; Spectrogram</div>
+<p>Speed over time, summed over the cells within <code>range_m = (nearest, farthest)</code>.</p>
+<p><code>window</code> and <code>hop</code> in chirps of one transmitter (default: a frame, and half of it when frames follow without gaps).</p>
+<h3 class="api-m" id="RadarData.range_angle">range_angle</h3>
+<div class="api-sig"><b>range_angle</b>(frame: int = 0, azimuths_deg=None, remove_static: bool = False) -&gt; tuple</div>
+<p><code>(power (A, R), azimuths, ranges)</code>: beams of all antenna pairs over the azimuth, power summed over speed.</p>
+<h3 class="api-m" id="RadarData.detections">detections</h3>
+<div class="api-sig"><b>detections</b>(
+    frame: int = 0,
+    p_fa: float = 1e-06,
+    remove_static: bool = False,
+    max_targets: int = 50
+) -&gt; list</div>
+<p>Peaks above the noise and the neighbours of one frame (CFAR), strongest first: range, speed, azimuth and SNR.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="radar_cross_section" class="api-h"><span class="k">def</span>radar_cross_section</h2>
+<div class="api-sig"><b>radar_cross_section</b>(
+    target: Mover,
+    fc: float = 77000000000.0,
+    azimuth_deg=0.0,
+    elevation_deg: float = 0.0,
+    distance: float = 30.0,
+    looks: int = 200,
+    polarization: str = 'V',
+    rx_polarization: str | None = None,
+    sway_deg: float = 1.0,
+    seed: int = 0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radarscene.py#L833">source</a></p>
+<p>Radar cross section (m^2) of a moving body for <code>looks</code> moments <code>(azimuths, looks)</code>.</p>
+<p><code>azimuth_deg</code>: direction to the radar from the body's own x axis (0: seen from the front). The looks are spread over the motion, 37 ms apart, with the body held at its place, and over <code>sway_deg</code> to both sides of the direction; take the mean for the average.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 8.0.0 (0fe12c8) by <code>tools/build_api.py</code>.</p>
