@@ -30,7 +30,7 @@ for name, f in idx["files"].items():
 board = Path(a.src) / "propagon/benchmarks/data/leaderboard_v1.json"
 (ROOT / "data/benchmarks/leaderboard.json").write_text(board.read_text())
 
-DATA = {"radio-map": "The scenario library: 100 cities ray-traced at 3.5 GHz, three base stations each.",
+DATA = {"radio-map": "Library 1 of the scenario library: 100 cities ray-traced at 3.5 GHz, three base stations each.",
         "csi-compression": "3GPP TR 38.843 feedback setup: UMa at 2 GHz, 32 ports, 80 % indoor devices.",
         "csi-prediction": "3GPP TR 38.843 prediction setup: UMa at 2 GHz, 16 ports, 2 receive antennas, 20 dB of observation SNR.",
         "beam-spatial": "3GPP TR 38.843 beam setup: UMa at 30 GHz, 32 transmit beams, best receive beam.",
