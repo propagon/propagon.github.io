@@ -4,7 +4,7 @@ async function siteFile(name, as = 'text') {
   for (let i = 1; ; i++) {
     let why;
     try {
-      const r = await fetch(new URL('../' + name, self.location.href));
+      const r = await fetch(new URL('../' + name, self.location.href), { cache: 'no-cache' });      // never the copy of an older release
       if (r.ok) return await r[as]();
       why = `status ${r.status}`;
     } catch (e) { why = e.message; }

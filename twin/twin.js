@@ -9,7 +9,7 @@
 
   function python() {
     if (worker) return worker;
-    const mine = worker = new Worker('worker.js');
+    const mine = worker = new Worker('worker.js?v=c2e8b2e4');
     const over = () => { if (worker === mine) worker = null; };       // the next thing that somebody does starts it again
     worker.onmessage = ({ data }) => {
       if (data.failed) over();
