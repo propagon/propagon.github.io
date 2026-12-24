@@ -78,7 +78,10 @@ def main(changelog):
     for page in (RELEASES, ROOT / "index.html"):
         put(page, r"(<(?:b|span) data-latest>)(.*?)(</)", "v" + version)
     put(RELEASES, r"(<span data-updated>)(.*?)(</)", f"{today.day} {today:%b %Y}")
-    put(ROOT / "docs" / "nav.json", r'("version": ")([^"]*)(")', version)
+    nav = ROOT / "docs" / "nav.json"
+    if f'"version": "{version}"' not in nav.read_text(encoding="utf-8"):     # a new release: its date gives the year to cite
+        put(nav, r'("released": ")([^"]*)(")', today.isoformat())
+    put(nav, r'("version": ")([^"]*)(")', version)
     print("latest release:", version)
 
 
