@@ -1,4 +1,4 @@
-/* Top bar: drop-down menus (assets/menu.js, written by tools/build_menu.py from docs/menu.json),
+/* Top bar: drop-down menus (assets/menu.json, written by tools/build_menu.py from docs/menu.json),
    and the mark on the current page or section. On phones the bar shows where you are: tap it
    for the menus, swipe it left or right to move to the next or previous section. */
 (() => {
@@ -217,10 +217,9 @@
     document.addEventListener('click', e => { if (open && !header.contains(e.target)) close(); });
     header.addEventListener('focusin', e => { if (open && !open.panel.contains(e.target) && e.target !== open.link) close(); });
   };
-  const src = document.createElement('script');
-  src.src = base + 'assets/menu.js';
-  src.onload = () => build(window.PROPAGON_MENU);
-  document.head.appendChild(src);
+  // Browsers may keep a file for ten minutes. "no-cache" makes them ask for a newer one first, so a new menu shows at once.
+  fetch(base + 'assets/menu.json', { cache: 'no-cache' }).then(r => r.json()).then(build)
+    .catch(e => console.error('no drop-down menus:', e));      // the links in the bar work without them
 
   // Keyboard: arrow keys on the label move between sections
   if (btn) btn.addEventListener('keydown', e => {
@@ -234,7 +233,7 @@
   const header = document.querySelector('header.site');
   if (!header || document.querySelector('script[data-site-search]')) return;
   const s = document.createElement('script');
-  s.src = (header.dataset.base || '') + 'assets/search.js?v=3';
+  s.src = (header.dataset.base || '') + 'assets/search.js?v=0e237604';
   s.dataset.siteSearch = '';
   document.head.appendChild(s);
 })();
@@ -244,7 +243,7 @@
   if (document.querySelector('script[data-site-hl]') || !document.querySelector('pre')) return;
   const header = document.querySelector('header.site');
   const s = document.createElement('script');
-  s.src = ((header && header.dataset.base) || '') + 'assets/highlight.js?v=1';
+  s.src = ((header && header.dataset.base) || '') + 'assets/highlight.js?v=a5bcc9c6';
   s.dataset.siteHl = '';
   document.head.appendChild(s);
 })();

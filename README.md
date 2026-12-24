@@ -33,7 +33,7 @@ domain's DNS at GitHub Pages (CNAME record to `<user>.github.io`).
   live demos; their old guide anchors (`link/#use-coding`, `system/#mobility`, ...) redirect to
   the docs pages through `data-redirects` (handled by `assets/chrome.js`).
 - Navigation has one source. The top-bar menus are in `docs/menu.json`; `tools/build_menu.py` (run by
-  `build_docs.py`) writes them to `assets/menu.js`, updates the header of the hand-written pages and
+  `build_docs.py`) writes them to `assets/menu.json`, updates the header of the hand-written pages and
   fails on a dead link. The tabs of the docs are `sections` in `docs/nav.json`; each page group names
   its `section` (default `guides`). The API modules are grouped by `docs/api-topics.json`; a new module
   that is in no topic shows under "More modules" until it is added there. A demo's name in the list on
@@ -66,6 +66,8 @@ domain's DNS at GitHub Pages (CNAME record to `<user>.github.io`).
 - Two docs pages are built from data files of the simulator: `python3 tools/build_cross_tool.py --src
   ../propagon` ("Four tools, one scenario", also the script behind the demo `#crosstool`) and
   `python3 tools/build_generator_checklist.py --src ../propagon`.
-- `assets/`: shared stylesheet, chart helpers and the Pyodide loader.
+- `assets/`: shared stylesheet, chart helpers and the Pyodide loader. Browsers may keep a file for ten minutes, so
+  `tools/build_versions.py` (run by `build_docs.py`) puts a version made from the content of each script and style
+  sheet into its address. Run it after editing one of them, or visitors may see the old one for a while.
 - `mobile/`: the phone app at `/mobile/`. Built from `mobile/` of the simulator repository, never edited here. After a
   simulator release: `cd ../propagon/mobile && npm ci && node scripts/build-web.mjs --cdn ../../propagon.github.io/mobile`.

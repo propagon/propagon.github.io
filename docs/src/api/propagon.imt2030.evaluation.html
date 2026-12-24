@@ -1,0 +1,61 @@
+<p class="crumb-mod"><code>from propagon.imt2030 import evaluation</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/evaluation.py">propagon/imt2030/evaluation.py</a></p>
+<p>One IMT-2030 evaluation from start to finish.</p>
+<p><a href="#Evaluation"><code>Evaluation</code></a> runs the methods of Report ITU-R M.2577-0 for one <a href="{{docs}}api/propagon.imt2030.candidate/#Candidate"><code>Candidate</code></a>, keeps every result with the function, arguments, seed and software versions that made it, compares the results with the requirements of M.2576-0 and applies the acceptance rules of M.2578-0. A saved evaluation can be repeated by someone else with <a href="#Evaluation.verify"><code>Evaluation.verify</code></a>.</p>
+<blockquote><p>ev = Evaluation(nr_reference()) ev.run(plan("quick")) print(ev.table()) ev.save("evaluation.json")</p></blockquote>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Evaluation"><code>Evaluation</code></a></td><td>class · candidate: the technology (default: 5G NR as the reference, see nr_reference); evaluator: who evaluates, for the report. results: {requirement id: result}; runs: what was run.</td></tr>
+<tr><td><a href="#plan"><code>plan</code></a></td><td>The steps of a named plan (PLANS: "calculated", "quick", "full") as a new list of dict(function, args) to change as needed.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Evaluation" class="api-h"><span class="k">class</span>Evaluation</h2>
+<div class="api-sig"><b>Evaluation</b>(candidate: Candidate | None = None, evaluator: str = '')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/evaluation.py#L139">source</a></p>
+<p><code>candidate</code>: the technology (default: 5G NR as the reference, see <a href="{{docs}}api/propagon.imt2030.candidate/#nr_reference"><code>nr_reference</code></a>); <code>evaluator</code>: who evaluates, for the report. <code>results</code>: {requirement id: result}; <code>runs</code>: what was run.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Evaluation.run">run</h3>
+<div class="api-sig"><b>run</b>(steps=None, progress=None, workers: int = 1, resume: bool = False) -&gt; 'Evaluation'</div>
+<p>Run <code>steps</code> (a list from <a href="#plan"><code>plan</code></a>, or a plan's name; default <code>"full"</code>) one after the other, or <code>workers</code> at a time in separate processes (the dense urban downlink needs 5 GB, the results are the same). <code>resume</code> leaves out the steps that this evaluation has run before with the same arguments. A later step replaces the result of an earlier one for the same requirement, unless the earlier one belongs to another test configuration and meets the requirement: M.2577-0 asks for one configuration of an environment to do so. <code>progress</code> is called with (step number, number of steps, step, seconds).</p>
+<h3 class="api-m" id="Evaluation.merge">merge</h3>
+<div class="api-sig"><b>merge</b>(other: 'Evaluation') -&gt; 'Evaluation'</div>
+<p>Add the runs and results of another evaluation of the same candidate, e.g. one that ran on another computer.</p>
+<h3 class="api-m" id="Evaluation.add_external">add_external</h3>
+<div class="api-sig"><b>add_external</b>(name: str, value, evidence: str, **inputs) -&gt; None</div>
+<p>Enter a result from another tool, a measurement or a calculation of your own. <code>evidence</code> (a document, a data file, a method) is printed in the report, where the result is marked as external.</p>
+<h3 class="api-m" id="Evaluation.rows">rows</h3>
+<div class="api-sig"><b>rows</b>(optional: bool = True) -&gt; list</div>
+<p>The compliance table: every requirement row (<a href="{{docs}}api/propagon.imt2030.spec/#requirements"><code>requirements</code></a>) with <code>result</code> (the entry of <code>results</code> or None), <code>value</code> and <code>met</code> (True, False or None: nothing reported). <code>certain</code> is False when the 95 % interval of the result reaches across the requirement.</p>
+<h3 class="api-m" id="Evaluation.acceptance">acceptance</h3>
+<div class="api-sig"><b>acceptance</b>() -&gt; dict</div>
+<p><a href="{{docs}}api/propagon.imt2030.spec/#acceptance"><code>propagon.imt2030.acceptance</code></a> for the present results.</p>
+<h3 class="api-m" id="Evaluation.summary">summary</h3>
+<div class="api-sig"><b>summary</b>() -&gt; dict</div>
+<p>How many of the assessed requirement rows are <code>met</code>, <code>not_met</code> and <code>open</code>, plus the acceptance.</p>
+<h3 class="api-m" id="Evaluation.table">table</h3>
+<div class="api-sig"><b>table</b>() -&gt; str</div>
+<p>The compliance table as text.</p>
+<h3 class="api-m" id="Evaluation.to_dict">to_dict</h3>
+<div class="api-sig"><b>to_dict</b>() -&gt; dict</div>
+
+<h3 class="api-m" id="Evaluation.save">save</h3>
+<div class="api-sig"><b>save</b>(path) -&gt; str</div>
+<p>Write everything to one JSON file with a checksum over its content.</p>
+<h3 class="api-m" id="Evaluation.load"><span class="k">classmethod</span>load</h3>
+<div class="api-sig"><b>load</b>(path) -&gt; 'Evaluation'</div>
+<p>Read a saved evaluation; a file that was changed after it was saved is refused.</p>
+<h3 class="api-m" id="Evaluation.verify">verify</h3>
+<div class="api-sig"><b>verify</b>(functions=None, tol: float = 1e-06, progress=None) -&gt; list</div>
+<p>Run the recorded steps again (only those named in <code>functions</code>) and compare: a list of <code>dict(requirement, recorded, repeated, same)</code>. Other library versions or processors can change the last digits, <code>tol</code> is the relative difference allowed.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="plan" class="api-h"><span class="k">def</span>plan</h2>
+<div class="api-sig"><b>plan</b>(name: str = 'full') -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/evaluation.py#L69">source</a></p>
+<p>The steps of a named plan (<code>PLANS</code>: <code>"calculated"</code>, <code>"quick"</code>, <code>"full"</code>) as a new list of <code>dict(function, args)</code> to change as needed.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="PLANS"><td><code>PLANS</code></td><td><code>{'calculated': _CALCULATED, 'quick': _CALCULATED + _LINKS + _se(('UL',)) + [dict(functi...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (6ce0ccb) by <code>tools/build_api.py</code>.</p>

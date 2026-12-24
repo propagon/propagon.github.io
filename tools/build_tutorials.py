@@ -152,6 +152,7 @@ TUTORIALS = [
     ("system-3-0", "system", "3.0", "6G evaluation and ns-3", ["examples/system/15_imt2030.py", "examples/system/16_ns3.py"], "system-imt2030", "system/#imt2030-demo"),
     ("system-3-1", "system", "3.1", "GPU and ray-traced networks", ["examples/system/17_gpu_rt.py"], "system-gpu-rt", "system/#rtnet-demo"),
     ("system-3-2", "system", "3.2", "Network planning and more RAN", ["examples/system/18_planning_ran.py"], "system-ran", "system/#ppp-demo"),
+    ("v9-0", "core", "9.0", "Evaluate a radio technology for 6G", ["examples/90_imt2030_evaluation.py"], "imt2030", "system/#imt2030-toolkit"),
 ]
 # command-line options the tutorial runs a script with (the long studies have a shorter --quick form)
 ARGV = {f"examples/system/{n}.py": ["--quick"] for n in (

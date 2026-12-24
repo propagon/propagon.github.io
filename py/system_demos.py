@@ -1261,6 +1261,46 @@ def imt2030_check(fc_ghz=7, ports=64, layers=16, ues=6, slots=30, peak_layers=8,
     return _finite(out)
 
 
+def imt2030_toolkit(carriers=6, bw_mhz=100, dl_layers=8, dl_qm=10, ul_layers=8, ul_qm=8, slot="mini", duplex="FDD",
+                    users=20, seed=0):
+    """The requirements of Report ITU-R M.2576 that can be calculated, and the
+    factory positioning simulation of M.2577 with a few users, for a radio
+    technology described by its carriers, layers, modulation and slots."""
+    warnings.simplefilter("ignore")
+    t0 = time.time()
+    from propagon import imt2030 as I
+    from propagon.imt2030.report import format_required, format_value, format_where
+    bw = float(bw_mhz) * 1e6
+    c = I.nr_reference()
+    c.name = "Your technology"
+    c.description = ""
+    c.carriers = [dict(bandwidth_hz=bw, scs_hz=30e3, fr="FR1") for _ in range(int(max(1, min(int(carriers), 16))))]
+    c.dl_layers, c.dl_qm, c.ul_layers, c.ul_qm = int(dl_layers), int(dl_qm), int(ul_layers), int(ul_qm)
+    c.latency = dict(pattern="FDD" if duplex == "FDD" else "DDDSU", scs_khz=30, capability=2 if slot == "mini" else 1,
+                     mapping="B" if slot == "mini" else "A", symbols=4 if slot == "mini" else 14, p=0.1)
+    ev = I.Evaluation(c).run("calculated")
+    users = int(max(0, min(int(users), 60)))
+    if users:
+        ev.run([dict(function="positioning", args=dict(environment="InF-ISAC", users=users, seed=int(seed)))])
+    rows = []
+    for r in ev.rows(optional=False):
+        ratio = None
+        if r["met"] is not None and r["op"] and not isinstance(r["value"], dict) and not isinstance(r["value"], bool):
+            v, w = float(r["value"]), float(r["value_required"])
+            ratio = v / w if r["op"] == ">=" else (w / v if v else None)
+        rows.append(dict(id=r["id"], name=r["name"], unit=r["unit"] or "", where=format_where(r), direction=r["direction"] or "",
+                         required=format_required(r), value=format_value(r), met=r["met"],
+                         ratio=None if ratio is None else round(ratio, 3)))
+    rows.sort(key=lambda r: r["met"] is None)                    # what was evaluated here comes first
+    s = ev.summary()
+    out = dict(version=propagon.__version__, rows=rows, met=s["met"], not_met=s["not_met"], open=s["open"], total=s["total"],
+               errors=ev.results["positioning/InF-ISAC"]["samples"] if users else [], users=users,
+               bandwidth=c.bandwidth_hz / 1e6, report=I.report(ev, format="html"),
+               documents=[dict(document=d["document"], status=d["status"]) for d in I.documents()])
+    out["ms"] = round((time.time() - t0) * 1e3)
+    return _finite(out)
+
+
 def ns3_export(per_cell=10, shadowing=True, realizations=10, seed=1):
     """The network of examples/system/16_ns3.py (TR 38.901 UMa, 7 sites x 3 sectors, 500 m, 3.5 GHz,
     20 MHz, one 3GPP element per sector) exported for ns-3 5G-LENA: the scenario file and the ns-3

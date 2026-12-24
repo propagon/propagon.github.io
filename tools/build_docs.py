@@ -304,6 +304,8 @@ def main():
     build_menu.main()
     import build_search
     build_search.main()
+    import build_versions
+    build_versions.main()
     import check_links
     import check_markup
     import check_roadmap
