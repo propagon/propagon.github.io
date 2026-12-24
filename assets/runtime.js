@@ -9,7 +9,7 @@ async function pgFile(name) {
   for (let i = 1; ; i++) {
     let why;
     try {
-      const r = await fetch(new URL(name, PG_BASE));
+      const r = await fetch(new URL(name, PG_BASE), { cache: 'no-cache' });      // never the copy of an older release
       if (r.ok) return await r.text();
       why = `status ${r.status}`;
     } catch (e) { why = e.message; }

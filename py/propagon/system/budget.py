@@ -160,8 +160,14 @@ class RMaLMLC(RMa):
         return np.where(los, pl_l, np.maximum(pl_l, pl_n - 12.0)), np.where(los, sf_l, sf_n)
 
 
-#: scenarios that exist only in Propagon System (name -> class)
-SYSTEM_SCENARIOS = {"RMa-LMLC": RMaLMLC}
+def _inf_sh_large():
+    """InF-SH in the 300 m x 150 m x 10 m hall (TR 38.901 Table 7.8-7, Report ITU-R M.2577-0 clause 8.3.5)."""
+    from ..scenarios.tr38901 import InF
+    return InF("SH", hall=(300.0, 150.0, 10.0))
+
+
+#: scenarios that exist only in Propagon System (name -> class or function that builds it)
+SYSTEM_SCENARIOS = {"RMa-LMLC": RMaLMLC, "InF-SH-300x150": _inf_sh_large}
 
 
 def resolve_scenario(name, release=None):

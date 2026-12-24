@@ -1,0 +1,55 @@
+<p class="crumb-mod"><code>from propagon.imt2030 import candidate</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/candidate.py">propagon/imt2030/candidate.py</a></p>
+<p>The technology under evaluation.</p>
+<p>A <a href="#Candidate"><code>Candidate</code></a> holds what the evaluation needs to know about a radio interface: carriers, layers, modulation, frame structure, antennas per test configuration and the functions the inspected requirements ask for. Write your own as a JSON or TOML file (<a href="#Candidate.load"><code>Candidate.load</code></a>, start from <a href="#Candidate.save"><code>Candidate.save</code></a> of the bundled one).</p>
+<p><a href="#nr_reference"><code>nr_reference</code></a> is 5G NR (Release 19). No 6G radio interface is specified yet, so NR is the reference technology of the toolkit and its results are results of NR, not of 6G.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Candidate"><code>Candidate</code></a></td><td>class · carriers: aggregated carriers for peak rate, user rate and capacity, each dict(bandwidth_hz, scs_hz, fr); dl_layers / ul_layers, dl_qm / ul_qm: most layers per user and bits per symbol; frame: TDD pattern of the system …</td></tr>
+<tr><td><a href="#nr_reference"><code>nr_reference</code></a></td><td>5G NR as the reference technology: six aggregated 100 MHz carriers at 30 kHz (NR aggregates up to 16), 8 downlink layers with 1024QAM and 8 uplink layers with 256QAM, 4-symbol mini-slots for the latency.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Candidate" class="api-h"><span class="k">class</span>Candidate</h2>
+<div class="api-sig"><b>Candidate</b>(
+    name: str,
+    description: str = '',
+    carriers: list = list(),
+    dl_layers: int = 8,
+    ul_layers: int = 8,
+    dl_qm: int = 10,
+    ul_qm: int = 8,
+    frame: str = 'DDDSU',
+    special: tuple = (10, 2, 2),
+    latency: dict = dict(),
+    control_latency: dict = dict(),
+    antennas: dict = dict(),
+    bandwidths_mhz: list = list(),
+    bands: list = list(),
+    functions: dict = dict(),
+    characteristics: dict = dict()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/candidate.py#L23">source</a></p>
+<p><code>carriers</code>: aggregated carriers for peak rate, user rate and capacity, each <code>dict(bandwidth_hz, scs_hz, fr)</code>; <code>dl_layers</code> / <code>ul_layers</code>, <code>dl_qm</code> / <code>ul_qm</code>: most layers per user and bits per symbol; <code>frame</code>: TDD pattern of the system simulations and <code>special</code> its S slot (downlink, guard, uplink symbols); <code>latency</code>: arguments of <a href="{{docs}}api/propagon.stack.latency/#user_plane_latency"><code>propagon.stack.latency.user_plane_latency</code></a> and <code>control_latency</code> those of <code>control_plane_latency</code>; <code>antennas</code>: {"environment/configuration": dict(bs, txru, spacing, tilt, ue, ...)} replacing the defaults of <code>propagon.imt2030.simulate.ANTENNAS</code>; <code>bandwidths_mhz</code>: channel bandwidths; <code>bands</code>: frequency bands; <code>functions</code>: evidence for the inspected requirements, {"ai": [...], "resilience": [...], "interruption": {"ms": 0.0, "evidence": "..."}}; <code>characteristics</code>: answers to the description template by item number.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Candidate.bandwidth_hz"><span class="k">property</span>bandwidth_hz</h3>
+<p>Aggregated bandwidth (Hz).</p>
+<h3 class="api-m" id="Candidate.to_dict">to_dict</h3>
+<div class="api-sig"><b>to_dict</b>() -&gt; dict</div>
+
+<h3 class="api-m" id="Candidate.from_dict"><span class="k">classmethod</span>from_dict</h3>
+<div class="api-sig"><b>from_dict</b>(d: dict) -&gt; 'Candidate'</div>
+
+<h3 class="api-m" id="Candidate.save">save</h3>
+<div class="api-sig"><b>save</b>(path) -&gt; str</div>
+<p>Write the candidate as JSON.</p>
+<h3 class="api-m" id="Candidate.load"><span class="k">classmethod</span>load</h3>
+<div class="api-sig"><b>load</b>(path) -&gt; 'Candidate'</div>
+<p>Read a candidate from a <code>.json</code> or <code>.toml</code> file.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="nr_reference" class="api-h"><span class="k">def</span>nr_reference</h2>
+<div class="api-sig"><b>nr_reference</b>() -&gt; Candidate</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/imt2030/candidate.py#L100">source</a></p>
+<p>5G NR as the reference technology: six aggregated 100 MHz carriers at 30 kHz (NR aggregates up to 16), 8 downlink layers with 1024QAM and 8 uplink layers with 256QAM, 4-symbol mini-slots for the latency.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (6ce0ccb) by <code>tools/build_api.py</code>.</p>
