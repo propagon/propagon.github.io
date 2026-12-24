@@ -230,7 +230,7 @@ def main():
                 continue                     # the API reference has its own records below
             slug = p["slug"]
             name = slug or "overview"
-            body = (SRC / f"{name}.html").read_text().replace("{{version}}", nav["version"]).replace("{{colab-icon}}", "").replace("{{cards}}", "")
+            body = (SRC / f"{name}.html").read_text().replace("{{version}}", nav["version"]).replace("{{year}}", nav["released"][:4]).replace("{{colab-icon}}", "").replace("{{cards}}", "")
             url = "docs/" + (slug + "/" if slug else "")
             links = []
             if p.get("colab"):

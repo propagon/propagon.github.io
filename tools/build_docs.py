@@ -9,7 +9,7 @@ It writes docs/<slug>/index.html for every page (header, sidebar, "on this page"
 previous/next links and footer are generated) and docs/index.html, then runs
 tools/build_search.py, which writes the site-wide search index assets/search.json. Links inside docs/src are written as seen from a page one folder deep:
 "../install/" is another docs page, "../../demos/" is the demos page.
-Content can use {{version}} for the current release from nav.json.
+Content can use {{version}} for the current release from nav.json, and {{year}} for the year it came out.
 
 Generated sections: a group {"include": "nav-api.json"} in nav.json is replaced by the
 groups in docs/nav-api.json (written by tools/build_api.py; docs/nav-tutorials.json by
@@ -210,7 +210,7 @@ def main():
         body = body.replace("{{docs}}", "../" * d).replace("{{root}}", base)
         # names of scripts in a table may break after an underscore, and only there
         body = re.sub(r"<td>(<a [^>]*>)<code>(\w+\.py)</code>", lambda m: f'<td>{m[1]}<code class="file">{m[2].replace("_", "_<wbr>")}</code>', body)
-        body = body.replace("{{colab-icon}}", COLAB_ICON).replace("{{version}}", version)
+        body = body.replace("{{colab-icon}}", COLAB_ICON).replace("{{version}}", version).replace("{{year}}", nav["released"][:4])
         if slug == "":
             body = body.replace("{{sections}}", section_cards(p)).replace("{{cards}}", cards(p))
         if slug == "api":
