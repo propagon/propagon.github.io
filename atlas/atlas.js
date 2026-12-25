@@ -92,11 +92,37 @@
       <dt>SHA-256</dt><dd><code style="font-size:12px">${esc((s.sha256 || '').slice(0, 32))}…</code></dd>${libRow(s)}</dl>
       <pre><code>from propagon import atlas
 sc = atlas.load("${esc(s.name)}")
-p = sc.paths("bs", "grid", 28e9)</code></pre></div><div class="prev" id="a-prev"></div>`;
+p = sc.paths("bs", "grid", 28e9)</code></pre></div><div><div class="aview" role="group" aria-label="View of the scenario">
+      <button type="button" data-v="top">Top view</button><button type="button" data-v="3d">3D view</button></div><div class="prev" id="a-prev"></div></div>`;
+    d.querySelectorAll('.aview button').forEach(b => b.addEventListener('click', () => {
+      try { localStorage.setItem('atlas-view', b.dataset.v); } catch (e) { /* private browsing */ }
+      figure(name);
+    }));
+    figure(name);
+  }
+
+  // the top view, or the 3D view (atlas3d.js) where the browser can draw it: wide screens start in 3D
+  function viewMode() {
+    try { const v = localStorage.getItem('atlas-view'); if (v === 'top' || v === '3d') return v; } catch (e) { /* private browsing */ }
+    return matchMedia('(min-width: 861px)').matches ? '3d' : 'top';
+  }
+
+  async function figure(name) {
+    const host = $('a-prev'), mode = viewMode();
+    if (!host) return;
+    document.querySelectorAll('.aview button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === mode)));
+    let note = '';
+    if (mode === '3d' && window.Atlas3D) {
+      host.innerHTML = '<p class="anote">Loading the 3D view…</p>';
+      try { await window.Atlas3D.show(host, name); return; }
+      catch (e) { if (!host.isConnected) return; note = e.message; }
+    }
     try {
       const pv = await (await fetch(`../data/atlas/preview/${encodeURIComponent(name)}.json`)).json();
-      preview($('a-prev'), pv);
-    } catch (e) { $('a-prev').innerHTML = '<p class="anote">No preview for this scenario yet.</p>'; }
+      if (!host.isConnected) return;
+      preview(host, pv);
+      if (note) host.insertAdjacentHTML('afterbegin', `<p class="anote" style="margin:0 0 8px">${esc(note)} The top view instead:</p>`);
+    } catch (e) { if (host.isConnected) host.innerHTML = '<p class="anote">No preview for this scenario yet.</p>'; }
   }
 
   // buildings, base stations and a path-gain map at 28 GHz (preview JSON from tools/build_atlas_site.py)
