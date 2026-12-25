@@ -79,7 +79,21 @@ ds = atlas.generate(sc, "params.toml") # channels for your arrays and OFDM setti
   <li>The scene and tracer settings that made it, so <code>sc.retrace(fc)</code> traces it again at any other carrier, grid or base-station layout.</li>
 </ul>
 <p>Files are 6 to 189 MB, 35.4 GB in all, with 634 million paths. Across the places, a median 38 % of users are in line of sight of at least one base station. Each index entry also gives the population, the number of buildings and the line-of-sight share at every carrier, so <code>atlas.search</code> can pick open or dense places. The library index ships with the package (<code>propagon/atlas/data/library_atlas-2.json</code>), next to library 1's.</p>
-<h2 id="limit">Known limit</h2>
+<h2 id="heights">Known limit: building heights</h2>
+<p>Where the map data (Overture Maps, which includes OpenStreetMap) has no height for a building, 10 m was assumed. The table counts the buildings that are 10 m high. A few of them may really have this height.</p>
+<table><thead><tr><th></th><th>Library 1</th><th>Library 2</th></tr></thead><tbody>
+<tr><td>Buildings</td><td>12,328</td><td>138,169</td></tr>
+<tr><td>10 m high</td><td>60 %</td><td>89 %</td></tr>
+<tr><td>Places where every building is 10 m high</td><td>3 of 100</td><td>246 of 508</td></tr>
+<tr><td>Places where at least 90 % are</td><td>16</td><td>354</td></tr>
+<tr><td>Places where at least half are</td><td>50</td><td>430</td></tr>
+</tbody></table>
+<p>The height of a building decides which streets are in its shadow, what is reflected and where a rooftop base station stands. Places with a high share have the real street plan, but line of sight, path loss and coverage are those of a low town with equal roofs. Use them as varied street layouts, not to predict coverage in the real city, and do not compare them with measurements made there. Tracing a place again does not change its heights.</p>
+<p>The <a href="../../data/atlas/building-heights.csv" download>share for each place</a> lists all 608. To check a file yourself:</p>
+<pre><code>from propagon import atlas
+heights = [b.height for b in atlas.load("palermo").scene().buildings]
+print(sum(h == 10 for h in heights) / len(heights))     # 0.92</code></pre>
+<h2 id="limit">Known limit: building corners</h2>
 <p>Both libraries were traced before version 8.0.0, which corrects the loss of paths that bend around the corners of buildings. Links in line of sight do not change (within 0.1 dB). When three library 1 cities were traced again with 8.0.0, with 900 users and three base stations each, 2 % of the other links in Rome, 4 % in Copenhagen and 26 % in Chicago changed by more than 1 dB. Most of them became weaker, by up to 14 dB. With 8.0.0 or later installed, <code>sc.retrace(fc)</code> traces a scenario again with the corrected loss.</p>
 <h2 id="download">Downloads and citation</h2>
 <p>The files are on the GitHub release <a href="https://github.com/propagon/propagon/releases/tag/atlas-2">atlas-2</a>. <code>atlas.load</code> fetches them the same way as library 1. On Zenodo, library 2 is the second version of the Propagon Atlas record, with its own DOI, <a href="https://doi.org/10.5281/zenodo.25550774">10.5281/zenodo.25550774</a> (<a href="../cite/#atlas-2">reference to copy</a>). There, the files are packed by continent in zips of at most about 2.5 GB, and <code>zenodo_parts.json</code> lists which places each zip holds.</p>
@@ -91,7 +105,7 @@ ds = atlas.generate(sc, "params.toml") # channels for your arrays and OFDM setti
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/scenario-library-2.html">Edit this page on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../scenario-library/"><span>Previous</span>Library 1: 100 cities</a><a class="next" href="../multimodal/"><span>Next</span>Camera, LiDAR and traffic</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#places">How the places were chosen</a><a href="#contents">What each place holds</a><a href="#limit">Known limit</a><a href="#download">Downloads and citation</a><a href="#licence">Licence</a><a href="#next">Next</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#places">How the places were chosen</a><a href="#contents">What each place holds</a><a href="#heights">Known limit: building heights</a><a href="#limit">Known limit: building corners</a><a href="#download">Downloads and citation</a><a href="#licence">Licence</a><a href="#next">Next</a></nav>
 </div>
 </main>
 <footer class="site">
