@@ -16,7 +16,8 @@ with real satellite motion:
   (equally spaced geostationary satellites), :meth:`Constellation.walker_delta`
   (Walker delta pattern i: T/P/F) and :meth:`Constellation.from_tle`
   (two-line element sets; the mean elements are propagated with the same
-  J2 model, not SGP4, so expect a drift of some km per day against SGP4).
+  J2 model, not SGP4: for a low orbit expect some km difference at the
+  epoch and tens of km after a day).
 * Earth-fixed coordinates use the Greenwich mean sidereal time (IAU 1982
   expression, Vallado eq. 3-47), so epochs and times can be given as UTC
   ``datetime`` objects or ISO strings.
@@ -448,7 +449,8 @@ class Constellation:
         boresight to the user (Earth-fixed beam), ``"nadir"`` to the Earth's
         centre. With ``min_elevation_deg`` only satellites that are visible
         at some time are returned (``track.par['index']`` is the satellite)."""
-        v = self.ue_perspective(lat_deg, lon_deg, 0.0, times, min_elevation_deg or -90.0)
+        v = self.ue_perspective(lat_deg, lon_deg, 0.0, times,
+                                -90.0 if min_elevation_deg is None else min_elevation_deg)
         t = v["times"]
         out = []
         up = np.array([0.0, 0.0, self.radius])

@@ -166,7 +166,7 @@
 <p>The same datasets come from the shell with <code>propagon dataset csi -n 1000 --out csi.npz</code>.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 7 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 7 s on a 4-core CPU without a GPU, with Propagon 9.0.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v2.1 added</h2>
 <ul><li>New <code>propagon.ai</code>: dataset generators for the three use cases of 3GPP TR 38.843 V19.0.0 with its evaluation assumptions. <code>csi_dataset</code> (Table 6.2.1-1: UMa ISD 200 m, 2 GHz, 32/16 gNB ports, 4/2 UE antennas; compression with 80 % indoor UEs, prediction with CSI every 5 ms; channel per PRB, subband eigenvectors), <code>beam_dataset</code> (Table 6.3.1-1: 30 GHz, (4, 8, 2) gNB with 32/64 DFT beams, two-panel UE with 4/8 beams per panel; L1-RSRP of every beam pair, spatial or temporal with the Clause 6.3.1 trajectory options) and <code>positioning_dataset</code> (Table 6.4.1-1 and TR 38.857 Table 6-1: InF-DH, 18 TRPs, CIRs with absolute time of arrival, FR1 or FR2).</li><li><code>Dataset</code> container (<code>save</code>/<code>load_dataset</code> as <code>.npz</code> with metadata, <code>split</code>, <code>subset</code>, <code>to_torch</code>), <code>trajectory</code> (options 1-3), <code>dft_beams</code>, <code>inf_trp_positions</code>.</li><li>Metrics: <code>sgcs</code> and <code>beam_metrics</code> (Top-1, Top-K/1, average L1-RSRP difference).</li><li>Command line: <code>propagon dataset csi|csi-prediction|beam|beam-temporal|positioning -n N --out F</code>.</li><li>Example 27 (datasets and non-AI baselines), <code>tests/test_ai_datasets.py</code>.</li></ul>
@@ -204,8 +204,8 @@ for K in (4, 8, 16):
   indoor: (100,) bool
   speed_kmh: (100,) float64
   sector: (100,) int64
-  K= 4 strongest DFT components: mean SGCS 0.818
-  K= 8 strongest DFT components: mean SGCS 0.921
+  K= 4 strongest DFT components: mean SGCS 0.816
+  K= 8 strongest DFT components: mean SGCS 0.920
   K=16 strongest DFT components: mean SGCS 0.977</pre>
 <h2 id="step-3">3. Beam management (Table 6.3.1-1)</h2>
 <pre><code class="language-python">bm = ai.beam_dataset(100, seed=2)
@@ -225,7 +225,7 @@ print("  Set B best beam as Set A prediction:", ai.beam_metrics(scores, R, k=2))
   los: (100,) bool
   indoor: (100,) bool
   sector: (100,) int64
-  Set B best beam as Set A prediction: {'top1': 44.0, 'top2/1': 44.0, 'rsrp_diff_db': 3.7095842742919922}</pre>
+  Set B best beam as Set A prediction: {'top1': 20.0, 'top2/1': 20.0, 'rsrp_diff_db': 3.9546111679077147}</pre>
 <h2 id="step-4">4. Positioning (Table 6.4.1-1)</h2>
 <pre><code class="language-python">pos = ai.positioning_dataset(40, seed=3)
 trp = np.asarray(pos.meta["config"]["trp"])
@@ -246,7 +246,7 @@ print("saved", bm.save(out), "-&gt;", ai.load_dataset(out).summary().splitlines(
   rsrp_dbm: (40, 18) float32
   position: (40, 3) float64
   weighted-centroid baseline: median error 6.0 m, 90 % 22.4 m
-saved /tmp/propagon-izymw439/beams.npz -&gt; beam dataset, 100 samples</pre>
+saved /tmp/propagon-tkmmdp2v/beams.npz -&gt; beam dataset, 100 samples</pre>
 <h2 id="next">Where to go next</h2>
 <ul>
 <li>The guide: <a href="../../ai-datasets/">AI/ML datasets</a></li>

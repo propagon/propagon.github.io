@@ -164,7 +164,7 @@
 <p>* Shows the NR link abstraction: MCS thresholds of TS 38.214 MCS table 1 with the default MIESM placeholder, and the transport block sizes. * Runs a 7-site (21-cell) network with wrap-around, BS antenna configuration 1 (4 ports), 4 users per cell, in the downlink with proportional-fair and round-robin scheduling, and in the uplink with TS 38.213 power control. * Runs the same network with FTP model 3 and XR traffic.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 27 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 29 s on a 4-core CPU without a GPU, with Propagon 9.0.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What System 0.3 added</h2>
 <ul><li><code>SystemSimulation</code>: slot-level downlink or uplink simulation of a whole network with traffic buffers, per-cell schedulers on TS 38.214 RBGs, delayed CSI, MCS selection, outer-loop link adaptation, HARQ with chase combining (4 transmissions, 8-slot round trip) and packet expiry. Downlink: rank-1 eigen-beamforming from the delayed CSI, MMSE-IRC with the actual precoders of the interfering cells. Uplink: TS 38.213 Clause 7.1.1 open-loop power control with a power-headroom cap, MMSE-IRC, interference-averaged SRS CSI. Users attach by the port-0 RSRP of their fading channels (<code>attach="channel"</code>, as in the TR 38.901 Table 7.8-2 calibration); users out of reach even after all HARQ transmissions are not scheduled. <code>SimulationResult</code> with per-user, per-transport-block and per-packet records, the resource grid of chosen cells (<code>record_cells</code>) and <code>summary()</code>.</li><li><code>propagon.system.abstraction</code>: the link-to-system interface (<code>LinkAbstraction</code>) for Propagon Link, with TS 38.214 V19.5.0 MCS tables 1-3, CQI tables, RBG sizes and the transport block size procedure, TS 38.212 code-block segmentation; <code>MIESMAbstraction</code> (BICM mutual information of the NR constellations, finite-blocklength BLER per code block; placeholder) and <code>TableAbstraction</code> (BLER curves per MCS). Tables in <code>data/nr_38214_tables.json</code>, extracted by <code>tools/extract_38214_system_tables.py</code>.</li><li>Schedulers: <code>ProportionalFair</code>, <code>RoundRobin</code>, <code>MaxRate</code>, base class <code>Scheduler</code>; <code>OuterLoop</code>.</li><li><code>Network.hexagonal(n_rings=1, wrap_around=True)</code>: wrap-around for 7-site layouts too (was 19 sites only).</li><li><code>NetworkChannel</code>: the serving site always has explicit fast fading, even when it is not among the <code>n_sites</code> strongest sites.</li><li><code>summary()</code> reports <code>cells_without_users</code>; <code>link_budget</code> keeps <code>bias_db</code> in <code>info</code>.</li><li><code>FTPModel3.arrivals</code> works on 32-bit builds (Pyodide in the browser).</li><li>Tests <code>tests/test_system_scheduling.py</code>, example <code>examples/system/03_scheduling.py</code>.</li></ul>
@@ -223,13 +223,13 @@ pk = r.packets
 d = pk["done"] - pk["t"]
 print(f"  packets within the 15 ms budget: {100 * np.mean(d &lt;= pk['pdb']):.1f} % "
       f"(4 users x 8 Mbps on 18 MHz is a heavy load)")</code></pre>
-<pre class="out">DL full buffer, PF           cell  47.4 Mbps, initial BLER 0.101, mean MCS 21.3, RBGs used 95 %, user 5 %/50 % 2.29/9.85 Mbps
-DL full buffer, round robin  cell  43.0 Mbps, initial BLER 0.101, mean MCS 20.5, RBGs used 95 %, user 5 %/50 % 1.86/8.64 Mbps
-UL full buffer, PF           cell  27.9 Mbps, initial BLER 0.152, mean MCS 14.0, RBGs used 90 %, user 5 %/50 % 0.23/5.22 Mbps
-DL FTP 3 (2 files/s/user)    cell  23.9 Mbps, initial BLER 0.071, mean MCS 22.6, RBGs used 44 %
+<pre class="out">DL full buffer, PF           cell  47.3 Mbps, initial BLER 0.098, mean MCS 21.3, RBGs used 95 %, user 5 %/50 % 2.35/9.81 Mbps
+DL full buffer, round robin  cell  43.2 Mbps, initial BLER 0.101, mean MCS 20.5, RBGs used 95 %, user 5 %/50 % 1.85/8.75 Mbps
+UL full buffer, PF           cell  28.6 Mbps, initial BLER 0.126, mean MCS 14.6, RBGs used 90 %, user 5 %/50 % 0.13/5.40 Mbps
+DL FTP 3 (2 files/s/user)    cell  23.9 Mbps, initial BLER 0.070, mean MCS 22.7, RBGs used 44 %
   files done 26 of 53 (the rest arrived near the end of the 300 ms run), median transfer time 80.4 ms
-DL XR cloud gaming 8 Mbps    cell  25.7 Mbps, initial BLER 0.109, mean MCS 18.1, RBGs used 62 %
-  packets within the 15 ms budget: 64.2 % (4 users x 8 Mbps on 18 MHz is a heavy load)</pre>
+DL XR cloud gaming 8 Mbps    cell  25.7 Mbps, initial BLER 0.109, mean MCS 18.2, RBGs used 62 %
+  packets within the 15 ms budget: 63.8 % (4 users x 8 Mbps on 18 MHz is a heavy load)</pre>
 <h2 id="next">Where to go next</h2>
 <ul>
 <li>The guide: <a href="../../system-scheduling/">Scheduling and link adaptation</a></li>

@@ -455,6 +455,8 @@ class Simulation:
     fc: carrier frequency in Hz, or a list of frequencies: :meth:`run` then returns
         one channel per carrier with shared randomness (:meth:`run_multifrequency`).
     seed: master seed; the same seed and layout reproduce the same channels.
+        ``None`` (default) is the same as 0, so repeated runs give the same channels:
+        for independent draws give every run its own seed.
     spherical_waves: use exact element-wise path lengths at both ends (to
         the first- and last-bounce scatterers, and for the LOS path) instead
         of the plane-wave approximation. Needed for near-field / extremely
@@ -1535,6 +1537,8 @@ class Simulation:
             if self.gamma_db_per_m > 0:
                 h *= (10 ** (-self.gamma_db_per_m * d / 20))[:, None, None]
             coeffs.append(h)
+            if not self.absolute_delays:                                  # relative to the direct path, as in run()
+                d = d - np.linalg.norm(Prx - Ptx, axis=1)
             delays.append(d / SPEED_OF_LIGHT)
         c_ris = np.stack(coeffs, -1)
         W_tx, W_rx = tx_arr.port_weights(), rx_arr.port_weights()

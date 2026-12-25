@@ -666,7 +666,7 @@ runner('ne-run', async () => {
 });
 
 // TR 38.843 evaluation (examples/system/12_ai_ran.py, docs/system-ai-ran.json of the simulator, System 2.1.0)
-const BP_EVAL = {"cases":["spatial, Set B 8","spatial, Set B 4","temporal, Set B 32","temporal, Set B 8"],"top1":[75.5,54.5,79.4,61.7],"min":[46.4,33.1,47.2,55.6],"median":[79.5,60.5,72.3,73.5],"max":[96.9,76.4,96.6,93.4],"nonai":[41.8,24.2,80.2,37.7],"n_train":20000};
+const BP_EVAL = {"cases":["spatial, Set B 8","spatial, Set B 4","temporal, Set B 32","temporal, Set B 8"],"top1":[67.0,51.0,69.1,60.8],"min":[46.4,33.1,47.2,55.6],"median":[79.5,60.5,72.3,73.5],"max":[96.9,76.4,96.6,93.4],"nonai":[21.5,11.4,54.1,17.8],"n_train":20000};
 const bpSync = () => {
   const t = $('bp-uc').value === 'temporal', o = $('bp-setb').options;
   o[1].disabled = t; o[2].disabled = !t;

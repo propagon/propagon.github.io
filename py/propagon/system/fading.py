@@ -34,6 +34,7 @@ from ..clusters import generate_clusters
 from ..geometry import SPEED_OF_LIGHT
 from ..scenarios.tr38901 import LSP_NAMES
 from .budget import LinkBudget, resolve_scenario
+from .network import require_one_carrier
 
 
 def _unit(theta_deg, phi_deg):
@@ -264,6 +265,7 @@ class NetworkChannel:
         rng = np.random.default_rng(self.seed)
         lb, net, ues = self.lb, self.lb.network, self.lb.ues
         U = len(ues)
+        require_one_carrier(net, "NetworkChannel")
         self.fc = float(net.cells[0].fc)
         self.lam = SPEED_OF_LIGHT / self.fc
         if self.ue_antenna is None:
