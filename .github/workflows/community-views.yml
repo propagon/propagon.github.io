@@ -1,0 +1,67 @@
+# After a place is listed in data/atlas/community.json: builds its top view and 3D view from its Zenodo record and
+# commits them (data/atlas/preview/community/, data/atlas/scene/community/). The job that reads the file can write
+# nothing; the job that commits takes only JSON views of listed places (tools/check_community.py place-views).
+name: Community place views
+on:
+  push:
+    branches: [main]
+    paths: ["data/atlas/community.json"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: community-views
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --quiet --only-binary=:all: propagon
+      - name: Build the views that are missing
+        run: |
+          for part in preview scene; do              # what is there already counts as built (--missing)
+            mkdir -p "$RUNNER_TEMP/views/$part"
+            if [ -d "data/atlas/$part/community" ]; then cp -r "data/atlas/$part/community" "$RUNNER_TEMP/views/$part/"; fi
+          done
+          python3 tools/build_atlas_site.py --community data/atlas/community.json --fetch --missing --jobs 2 --out "$RUNNER_TEMP/views"
+          mkdir -p "$RUNNER_TEMP/new"
+          for part in preview scene; do
+            if [ -d "$RUNNER_TEMP/views/$part/community" ]; then
+              mkdir -p "$RUNNER_TEMP/new/$part/community"
+              cp "$RUNNER_TEMP/views/$part/community/"*.json "$RUNNER_TEMP/new/$part/community/" 2>/dev/null || true
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: community-views
+          path: ${{ runner.temp }}/new/
+          if-no-files-found: ignore
+  commit:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: community-views
+          path: ${{ runner.temp }}/new
+      - name: Commit the views of listed places
+        run: |
+          [ -d "$RUNNER_TEMP/new" ] || { echo "no views"; exit 0; }
+          python3 tools/check_community.py place-views "$RUNNER_TEMP/new"
+          git add data/atlas/preview/community data/atlas/scene/community 2>/dev/null || true
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Views of community places"
+          git push

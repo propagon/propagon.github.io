@@ -2,6 +2,7 @@
 
     python tools/build_atlas_site.py LIBRARY_INDEX.json [MORE.json ...] --pgs DIR [DIR ...]
     python tools/build_atlas_site.py LIB1.json LIB2.json --fetch --missing
+    python tools/build_atlas_site.py --community data/atlas/community.json --fetch --missing
 
 Each LIBRARY_INDEX.json is a library index written by
 ``propagon.atlas.make_library_index``. One index is copied to
@@ -18,6 +19,11 @@ strongest paths to a lattice of sample users) goes to data/atlas/scene/<name>.js
 download address, a few at a time, checks its SHA-256 against the index, builds
 the preview and the 3D data and deletes the file again. ``--missing`` skips
 scenarios that already have them; ``--parts`` builds only one of the two.
+``--community FILE`` builds the views of the community places listed in FILE
+(data/atlas/community.json), from their Zenodo records, into
+data/atlas/preview/community/ and data/atlas/scene/community/, for the device
+sets the entry names in ``main_link``. ``--out DIR`` writes everything there
+instead of data/atlas (the check of a pull request that adds a place).
 
 Needs propagon installed (pip install propagon).
 """
@@ -34,15 +40,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "data", "atlas")
 
 
-def preview(sc, fc_pref=28e9, max_cells=80, max_polys=1500):
+def _link_sets(sc, tx_set, rx_set):
+    """The transmitter and receiver sets of the views, when a link joins them at some carrier."""
+    tx, rx = sc.tx_sets.get(tx_set), sc.rx_sets.get(rx_set)
+    fcs = [l["fc"] for l in sc.links if l["tx_set"] == tx_set and l["rx_set"] == rx_set]
+    return tx, rx, fcs
+
+
+def preview(sc, fc_pref=28e9, max_cells=80, max_polys=1500, tx_set="bs", rx_set="grid"):
     """Preview dict: half (m), map (dB rows, None where no user), lo, hi, polys, bs."""
-    rx = sc.rx_sets.get("grid")
-    tx = sc.tx_sets.get("bs")
-    if rx is None or tx is None:
+    tx, rx, fcs = _link_sets(sc, tx_set, rx_set)
+    if rx is None or tx is None or not fcs or not rx.grid or rx.grid.get("index") is None:
         return None
-    fcs = sc.carriers
     fc = min(fcs, key=lambda f: abs(f - fc_pref))
-    f = sc.link_arrays("bs", "grid", fc)
+    f = sc.link_arrays(tx_set, rx_set, fc)
     off = f["offsets"]
     p = (np.abs(f["a"]) ** 2).reshape(len(f["a"]), -1).sum(1) / 2.0
     tot = np.zeros(len(off) - 1)
@@ -112,17 +123,16 @@ def _inside(px, py, q):
     return bool(np.count_nonzero(cross) % 2)
 
 
-def scene3d(sc, fc_pref=28e9, user_step_m=20.0, max_paths=6, within_db=30.0):
+def scene3d(sc, fc_pref=28e9, user_step_m=20.0, max_paths=6, within_db=30.0, tx_set="bs", rx_set="grid"):
     """Data of the 3D view: buildings, terrain, base stations, the best-server
     path-gain map at the stored grid's spacing and the strongest paths from the
     best base station to sample users about ``user_step_m`` apart. Positions in
     decimetres, packed as little-endian typed arrays in base64."""
-    rx = sc.rx_sets.get("grid")
-    tx = sc.tx_sets.get("bs")
-    if rx is None or tx is None or not rx.grid or rx.grid.get("index") is None:
+    tx, rx, fcs = _link_sets(sc, tx_set, rx_set)
+    if rx is None or tx is None or not fcs or not rx.grid or rx.grid.get("index") is None:
         return None
-    fc = min(sc.carriers, key=lambda f: abs(f - fc_pref))
-    f = sc.link_arrays("bs", "grid", fc)
+    fc = min(fcs, key=lambda f: abs(f - fc_pref))
+    f = sc.link_arrays(tx_set, rx_set, fc)
     off = np.asarray(f["offsets"], np.int64)
     pw = (np.abs(f["a"]) ** 2).reshape(len(f["a"]), -1).sum(1) / 2.0      # as preview(): both polarizations
     n_tx, n_rx = len(tx), len(rx)
@@ -267,24 +277,26 @@ def merge_indexes(docs):
     return lib
 
 
-def fetch(e, base_url, folder, tries=3):
-    """Download one library file into ``folder`` and check its SHA-256 against the index entry."""
+def fetch(e, url, folder, tries=3):
+    """Download one scenario file from ``url`` into ``folder`` and check its size and SHA-256 against the index entry."""
     import hashlib
     import time
     import urllib.request
-    fn = e.get("file") or e["name"] + ".pgs"
-    url = base_url.rstrip("/") + "/" + fn
-    path = os.path.join(folder, fn)
+    path = os.path.join(folder, e["name"].replace("/", "_") + ".pgs")
+    limit = int(e["bytes"]) + 1 if e.get("bytes") else None
     for k in range(tries):
         try:
-            h = hashlib.sha256()
+            h, got = hashlib.sha256(), 0
             req = urllib.request.Request(url, headers={"User-Agent": "propagon-site"})
             with urllib.request.urlopen(req, timeout=300) as r, open(path, "wb") as fh:
                 for chunk in iter(lambda: r.read(1 << 20), b""):
+                    got += len(chunk)
+                    if limit and got > limit:
+                        raise ValueError(f"{e['name']}: larger than the index says")
                     h.update(chunk)
                     fh.write(chunk)
             if e.get("sha256") and h.hexdigest() != e["sha256"]:
-                raise ValueError(f"{fn}: the checksum differs from the index")
+                raise ValueError(f"{e['name']}: the checksum differs from the index")
             return path
         except (OSError, ValueError):
             if os.path.exists(path):
@@ -297,25 +309,41 @@ def fetch(e, base_url, folder, tries=3):
 PARTS = {"preview": preview, "scene": scene3d}
 
 
-def write_parts(name, path, parts=("preview", "scene")):
+def view_path(out, part, name):
+    """data/atlas/<part>/<name>.json; a community place, community/<name>, goes into the folder community/."""
+    return os.path.join(out, part, *name.split("/")) + ".json"
+
+
+def write_parts(name, path, parts=("preview", "scene"), out=OUT, sets=("bs", "grid")):
     """Write the preview and the 3D data of one scenario file; returns {part: dict or None}."""
     from propagon import atlas
     sc = atlas.Scenario.open(path, verify=False)
-    out = {}
+    got = {}
     try:
         for part in parts:
-            d = out[part] = PARTS[part](sc)
+            d = got[part] = PARTS[part](sc, tx_set=sets[0], rx_set=sets[1])
             if d is not None:
-                with open(os.path.join(OUT, part, name + ".json"), "w", encoding="utf-8") as fh:
+                os.makedirs(os.path.dirname(view_path(out, part, name)), exist_ok=True)
+                with open(view_path(out, part, name), "w", encoding="utf-8") as fh:
                     json.dump(d, fh, separators=(",", ":"))
     finally:
-        sc.close()
-    return out
+        if sc._zip is not None:
+            sc._zip.close()
+    return got
+
+
+def community_places(path):
+    """``[(community/<name>, entry)]`` of a community index, withdrawn places left out."""
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    return [("community/" + n, dict(e, name="community/" + n)) for n, e in sorted(doc.get("scenarios", {}).items())
+            if e.get("status", "listed") != "withdrawn"]
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("index", nargs="+")
+    ap.add_argument("index", nargs="*", help="library indexes (written to data/atlas/library.json)")
+    ap.add_argument("--community", help="community index: build the views of its places")
     ap.add_argument("--pgs", nargs="*", default=[])
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--fetch", action="store_true", help="download files not found locally (deleted after use)")
@@ -323,27 +351,36 @@ def main():
     ap.add_argument("--parts", nargs="+", choices=sorted(PARTS), default=["preview", "scene"],
                     help="what to build: the top view (preview) and the 3D view (scene)")
     ap.add_argument("--jobs", type=int, default=4, help="downloads at once with --fetch")
+    ap.add_argument("--out", default=OUT, help="folder for the views (default data/atlas)")
     a = ap.parse_args()
-    lib = merge_indexes([json.load(open(p)) for p in a.index])
-    for part in a.parts:
-        os.makedirs(os.path.join(OUT, part), exist_ok=True)
-    with open(os.path.join(OUT, "library.json"), "w", encoding="utf-8") as fh:
-        json.dump(lib, fh, indent=1)
-        fh.write("\n")
+    if not a.index and not a.community:
+        ap.error("give library indexes, --community FILE, or both")
+    todo = []                                   # (name, entry, url, device sets)
+    lib = None
+    if a.index:
+        lib = merge_indexes([json.load(open(p)) for p in a.index])
+        with open(os.path.join(a.out, "library.json"), "w", encoding="utf-8") as fh:
+            json.dump(lib, fh, indent=1)
+            fh.write("\n")
+        for name, e in lib.get("scenarios", {}).items():
+            base = e.get("base_url") or lib.get("base_url")
+            fn = e.get("file") or name + ".pgs"
+            todo.append((name, dict(e, name=name), base.rstrip("/") + "/" + fn if base else None, ("bs", "grid")))
+    if a.community:
+        for name, e in community_places(a.community):
+            todo.append((name, e, e.get("url"), tuple(e.get("main_link") or ("bs", "grid"))))
     local, remote = [], []
-    for name, e in lib.get("scenarios", {}).items():
+    for name, e, url, sets in todo:
         if a.only and name not in a.only:
             continue
-        if a.missing and all(os.path.exists(os.path.join(OUT, part, name + ".json")) for part in a.parts):
+        if a.missing and all(os.path.exists(view_path(a.out, part, name)) for part in a.parts):
             continue
-        fn = e.get("file") or name + ".pgs"
+        fn = e.get("file") or name.split("/")[-1] + ".pgs"
         path = next((os.path.join(d, fn) for d in a.pgs if os.path.exists(os.path.join(d, fn))), None)
         if path is not None:
-            local.append((name, path))
-        elif a.fetch:
-            base = e.get("base_url") or lib.get("base_url")
-            if base:
-                remote.append((name, dict(e, name=name), base))
+            local.append((name, path, sets))
+        elif a.fetch and url:
+            remote.append((name, e, url, sets))
     n = 0
 
     def done(name, got):
@@ -353,10 +390,10 @@ def main():
             n += 1
         said = [f"preview {len(pv['polys'])} buildings, map {len(pv['map'])}x{len(pv['map'][0])}" if pv else "",
                 f"3D {s3['b']['n']} buildings, {s3['u']['n']} users, {s3['p']['n']} paths{', hills' if 't' in s3 else ''}" if s3 else ""]
-        print(f"{name}: " + "; ".join(x for x in said if x), flush=True)
+        print(f"{name}: " + ("; ".join(x for x in said if x) or "no views (the receivers are not a grid)"), flush=True)
 
-    for name, path in local:
-        done(name, write_parts(name, path, a.parts))
+    for name, path, sets in local:
+        done(name, write_parts(name, path, a.parts, a.out, sets))
     if remote:
         import tempfile
         from concurrent.futures import ThreadPoolExecutor
@@ -364,12 +401,13 @@ def main():
             for i in range(0, len(remote), max(1, a.jobs)):
                 batch = remote[i:i + max(1, a.jobs)]
                 paths = list(pool.map(lambda r: fetch(r[1], r[2], tmp), batch))
-                for (name, _e, _b), path in zip(batch, paths):
+                for (name, _e, _u, sets), path in zip(batch, paths):
                     try:
-                        done(name, write_parts(name, path, a.parts))
+                        done(name, write_parts(name, path, a.parts, a.out, sets))
                     finally:
                         os.remove(path)
-    print(f"library.json: {len(lib.get('scenarios', {}))} scenarios; {n} built ({', '.join(a.parts)})")
+    total = len(todo)
+    print(f"{total} scenarios" + (" (library.json written)" if lib is not None else "") + f"; {n} built ({', '.join(a.parts)})")
 
 
 if __name__ == "__main__":

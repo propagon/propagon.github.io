@@ -1,0 +1,95 @@
+# Checks a pull request that adds a place to the community index, data/atlas/community.json, and posts the report
+# on it (tools/check_community.py). The tools come from the base branch and the pull request's index is read as data:
+# nothing of the pull request runs, and the job that reads the uploaded file has no write access to anything.
+name: Community place check
+on:
+  pull_request_target:
+    paths: ["data/atlas/community.json"]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "number of the pull request to check again"
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: community-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: What the pull request changes
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          REPO: ${{ github.repository }}
+        run: python3 tools/check_community.py diff --repo "$REPO" --pr "$PR" --work "$RUNNER_TEMP/community"
+      - name: Download the file, open it, trace links again, build the views
+        if: steps.diff.outputs.added != ''
+        run: python3 tools/check_community.py check --work "$RUNNER_TEMP/community"
+      - uses: actions/setup-node@v4
+        if: always() && steps.diff.outputs.added != ''
+        with:
+          node-version: 22
+      - name: Pictures of the two views
+        if: always() && steps.diff.outputs.added != ''
+        continue-on-error: true
+        run: |
+          npm install --no-save playwright && npx playwright install --with-deps chromium
+          python3 tools/check_community.py stage --work "$RUNNER_TEMP/community"
+          python3 -m http.server 8765 > /dev/null 2>&1 &
+          sleep 1
+          node tools/shot_community.js "$RUNNER_TEMP/community"
+      - name: The report
+        if: always()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 tools/check_community.py report --work "$RUNNER_TEMP/community" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: community-check
+          path: ${{ runner.temp }}/community/report/
+          if-no-files-found: warn
+  comment:
+    needs: check
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: community-check
+          path: report
+      - name: Post the report on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body=report/comment.md
+          if [ ! -f "$body" ]; then
+            printf '<!-- community-check -->\nThe community place check stopped before it wrote its report: %s\n' "$RUN_URL" > c.md
+            body=c.md
+          fi
+          id=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- community-check -->")))][0].id // empty')
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@"$body" > /dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@"$body" > /dev/null
+          fi

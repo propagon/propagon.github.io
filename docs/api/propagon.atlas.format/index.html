@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">format</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.0.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.1.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -195,9 +195,11 @@
 <a href="../../api/propagon.ai.hub/">hub</a>
 <a href="../../api/propagon.ai.radiomap/">radiomap</a>
 </details>
-<details class="dgroup dfold" open><summary><span><code>propagon.atlas</code></span><i>7</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon.atlas</code></span><i>9</i></summary>
 <a href="../../api/propagon.atlas/">propagon.atlas</a>
 <a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.cli/">cli</a>
+<a href="../../api/propagon.atlas.community/">community</a>
 <a href="../../api/propagon.atlas.dataset/">dataset</a>
 <a href="../../api/propagon.atlas.format/" aria-current="page">format</a>
 <a href="../../api/propagon.atlas.generator/">generator</a>
@@ -504,7 +506,7 @@
 <tr><td><a href="#flatten_paths"><code>flatten_paths</code></a></td><td>Flat arrays for a list of Paths, one per transmitter (all with the same receivers).</td></tr>
 <tr><td><a href="#merge_flat"><code>merge_flat</code></a></td><td>Join flat path arrays of consecutive (transmitter, receiver block) parts in transmitter-major order into one link.</td></tr>
 <tr><td><a href="#unflatten_paths"><code>unflatten_paths</code></a></td><td>A Paths for transmitter t of a stored link.</td></tr>
-<tr><td><a href="#load"><code>load</code></a></td><td>Open a scenario file (arrays are read when first used), or a library scenario by name (2.14: downloaded once into the cache, see search).</td></tr>
+<tr><td><a href="#load"><code>load</code></a></td><td>Open a scenario file (arrays are read when first used), a library scenario by name (2.14: downloaded once into the cache, see search), or a community place, community/&lt;name&gt; (from its uploader's Zenodo record, see …</td></tr>
 <tr><td><a href="#trace_scenario"><code>trace_scenario</code></a></td><td>Trace a scene and package it as a Scenario.</td></tr>
 </tbody></table>
 <div class="api-obj">
@@ -688,7 +690,7 @@
 <h2 id="load" class="api-h"><span class="k">def</span>load</h2>
 <div class="api-sig"><b>load</b>(path, verify: bool = True) -&gt; Scenario</div>
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/format.py#L847">source</a></p>
-<p>Open a scenario file (arrays are read when first used), or a library scenario by name (2.14: downloaded once into the cache, see <a href="../../api/propagon.atlas.library/#search"><code>propagon.atlas.search</code></a>).</p>
+<p>Open a scenario file (arrays are read when first used), a library scenario by name (2.14: downloaded once into the cache, see <a href="../../api/propagon.atlas.library/#search"><code>propagon.atlas.search</code></a>), or a community place, <code>community/&lt;name&gt;</code> (from its uploader's Zenodo record, see <a href="../../api/propagon.atlas.community/"><code>propagon.atlas.community</code></a>).</p>
 </div>
 <div class="api-obj">
 <h2 id="trace_scenario" class="api-h"><span class="k">def</span>trace_scenario</h2>
@@ -707,7 +709,7 @@
     rx_chunk: int = 500,
     **tracer_kw
 ) -&gt; Scenario</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/format.py#L857">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/format.py#L860">source</a></p>
 <p>Trace a scene and package it as a <a href="#Scenario"><code>Scenario</code></a>.</p>
 <p><code>transmitters</code> / <code>receivers</code>: <code>{set name: positions (n, 3) or DeviceSet}</code>. <code>carriers</code>: one or more frequencies (Hz). <code>tracer</code>: a <a href="../../api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> on <code>scene</code> or <code>None</code> to build one from <code>tracer_kw</code>. <code>pairs</code>: list of <code>(tx set, rx set)</code> to trace (default every transmitter set to every receiver set; add <code>("bs", "bs")</code> with the BS set also among the receivers for base-station to base-station paths). <code>max_paths</code> / <code>threshold_db</code> keep only the strongest paths per link (see <a href="#prune_paths"><code>prune_paths</code></a>; recorded in the manifest). Receivers are traced <code>rx_chunk</code> at a time to bound memory. <code>progress(i, n, text)</code> is called after each trace.</p>
 </div>
@@ -720,7 +722,7 @@
 <tr id="TRACER_KEYS"><td><code>TRACER_KEYS</code></td><td><code>('max_depth', 'los', 'reflection', 'diffraction', 'penetration', 'ground', 'n_rays', 'r...</code></td></tr>
 <tr id="PATH_FIELDS"><td><code>PATH_FIELDS</code></td><td><code>('a', 'delay', 'dod', 'doa', 'doppler', 'kind', 'order', 'interactions', 'points', 'fac...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (0614f23) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.1.0 (358a6f2) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/atlas/format.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.atlas.dataset/"><span>Previous</span>dataset</a><a class="next" href="../../api/propagon.atlas.generator/"><span>Next</span>generator</a></nav>

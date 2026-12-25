@@ -1,0 +1,71 @@
+<p>Anyone can add a place they traced with Propagon to the <a href="../../atlas/">scenario library</a>. The file stays on your own Zenodo record, under your name and your licence, and its DOI is what people cite. A pull request adds one entry to the community index, a check on it opens the file and traces a sample of its links again, and a maintainer lists the place by merging. It then shows on the map next to the 608 library places, under Community, and loads in Python by name.</p>
+<pre><code># the checks of the pull request, on your computer
+propagon atlas check havana-old-town.pgs
+# publish havana-old-town.pgs on Zenodo, then write havana-old-town.entry.json
+propagon atlas submit havana-old-town.pgs --zenodo 1234567
+# open a pull request that adds the entry to data/atlas/community.json</code></pre>
+<pre><code>from propagon import atlas
+atlas.search(library="community")   # every community place
+# from its Zenodo record, checked against its SHA-256, then from the cache
+sc = atlas.load("community/havana-old-town")</code></pre>
+<h2 id="needs">What a place needs</h2>
+<ul>
+  <li>A scenario file (<code>.pgs</code>) made with Propagon 9.1.0 or newer, the first release with the check. A file made with an older version can be traced again with a newer one (<code>sc.retrace(fc)</code> for each carrier, then <code>sc.save</code>).</li>
+  <li>A receiver grid that the views can draw: the users of the <a href="../city-pipeline/">city pipeline</a>, or any set made by <code>atlas.user_grid</code>. The entry names this link, such as <code>bs</code> to <code>grid</code>; other transmitters and receivers stay in the file.</li>
+  <li>A place on Earth. Files from the city pipeline hold their coordinates and their map box. For a scene of your own, such as an office, give the coordinates with <code>--lat</code> and <code>--lon</code>.</li>
+  <li>At most 500 MB.</li>
+  <li>An open licence: the Open Database Licence (ODbL 1.0) when the buildings come from OpenStreetMap or Overture, as in the city pipeline, because that map data stays under it; CC BY 4.0 or CC0 1.0 for your own models or measurements.</li>
+</ul>
+<h2 id="steps">Step by step</h2>
+<ol>
+  <li><strong>Trace the place and save it.</strong> With the city pipeline, the place fields go into the file:
+<pre><code>from propagon import atlas
+sc = atlas.city_scenario("havana-old-town", 23.1339, -82.36613, radius_m=200, out="havana-old-town.pgs",
+                         meta=dict(city="Havana", country="Cuba", continent="North America", environment="urban"))</code></pre></li>
+  <li><strong>Check it.</strong> <code>propagon atlas check havana-old-town.pgs</code> runs the checks of the pull request on your computer and prints them, so a place reaches the pull request ready. For this place, 287 buildings around the Capitolio, it takes about 9 seconds:
+<pre><code>havana-old-town.pgs (10.5 MB, made with propagon 9.1.0), checked with propagon 9.1.0
+  ok    Format        165 arrays, every checksum verified, nothing pickled, format version 1
+  ok    Contents      1 transmitter and 2 receiver sets, 12 links, 163,134 paths, all finite and inside the scene; bs -> grid in line of sight: 4 %
+  ok    Traced again  50 random links at 3.5, 7, 15, 28, 60, 140 GHz traced again: no difference, the same strongest path type in 50 of 50 (seed 691291411)
+All checks passed.</code></pre></li>
+  <li><strong>Publish it on Zenodo.</strong> Make a new upload on <a href="https://zenodo.org/">zenodo.org</a> with the <code>.pgs</code> file, the resource type Dataset, a title that names the place, yourself among the creators (with your ORCID iD if you have one) and the licence. Publish it: the record number is in its address, <code>zenodo.org/records/1234567</code>.</li>
+  <li><strong>Write the entry.</strong> <code>propagon atlas submit havana-old-town.pgs --zenodo 1234567</code> reads the record, makes sure that the file there is this file (by its size and MD5) and that the licence and the creator agree, checks everything again and writes <code>havana-old-town.entry.json</code>. Missing place fields can be given as options (<code>--city</code>, <code>--country</code>, <code>--continent</code>, <code>--environment</code>, <code>--lat</code>, <code>--lon</code>), and so can <code>--by</code> (which creator traced it), <code>--orcid</code>, <code>--github</code> and <code>--about</code>, a sentence about the place.</li>
+  <li><strong>Open a pull request</strong> on <a href="https://github.com/propagon/propagon.github.io">propagon/propagon.github.io</a> that adds the entry to <code>data/atlas/community.json</code>, under its name, and changes nothing else. In a clone of the site, <code>--into data/atlas/community.json</code> puts it there for you.</li>
+</ol>
+<h2 id="check">What the check does</h2>
+<p>A check runs on every pull request that changes the community index and posts its report there, within a few minutes. Nothing is listed until every check passes, and the maintainer looks at the place in 3D before merging: pictures of both views are in the files of the check's run.</p>
+<div class="status" style="overflow-x:auto"><table>
+<thead><tr><th>Check</th><th>Passes when</th></tr></thead>
+<tbody>
+<tr><td>Change</td><td>The pull request changes <code>data/atlas/community.json</code> only and adds one place, under a lower-case name that no library and no listed place uses</td></tr>
+<tr><td>Download</td><td>The file on the Zenodo record has the size, MD5 and SHA-256 of the entry, and at most 500 MB</td></tr>
+<tr><td>Format</td><td>Propagon opens it with every array checksum verified: only <code>manifest.json</code> and NumPy arrays, nothing pickled, a format version Propagon reads</td></tr>
+<tr><td>Contents</td><td>At least one transmitter set, receiver set and link; gains, delays, directions and Doppler shifts are finite numbers; devices and interaction points lie in the scene; line-of-sight shares between 0 and 1</td></tr>
+<tr><td>Traced again</td><td>50 random links, traced again with the stored scene, settings and pruning and the Propagon version that made the file, agree within 0.5 dB, with the same strongest path type</td></tr>
+<tr><td>Entry</td><td>Every number of the entry matches the file; the coordinates lie in the file's map box; the licence is one of the three and the record's; the name is one of the record's creators, with the same ORCID iD</td></tr>
+<tr><td>Views</td><td>The top view and the 3D view of the place are built</td></tr>
+</tbody></table></div>
+<p>The second trace catches a file edited by hand or traced with other settings than those it stores. The check reads the file as data, a manifest and plain arrays, and runs nothing from the pull request or the file.</p>
+<h2 id="after">After the merge</h2>
+<p>The views of the place are built from its Zenodo record and join the site, and the place shows on the map with a light ring, in the table and under Community in the Library filter. Its card names who traced it, with the ORCID iD, the licence, the map data's attribution and the DOI to cite. <code>atlas.search(library="community")</code> finds it, or <code>atlas.search(..., community=True)</code> together with the libraries, and <code>atlas.load("community/havana-old-town")</code> downloads it from Zenodo once and checks it against the SHA-256 of the entry. Propagon reads the community index from this site, so a new place needs no new release.</p>
+<h2 id="change">A new version, or taking a place out</h2>
+<ul>
+  <li>A listed file never changes, so that results stay repeatable. Publish the new file as a new version of your Zenodo record and add it as a new place, such as <code>havana-old-town-2</code>. The old entry can then say <code>"status": "replaced", "replaced_by": "havana-old-town-2"</code>: it still loads, with a warning.</li>
+  <li>To take a place out, for a licence problem or wrong data, its entry says <code>"status": "withdrawn", "reason": "..."</code>. It leaves search and the map, and loading it names the reason. The uploader or a maintainer can open that pull request.</li>
+</ul>
+<h2 id="entry">The entry</h2>
+<p>An entry, as <code>propagon atlas submit</code> writes it (shortened):</p>
+<pre><code>"havana-old-town": {
+  "city": "Havana", "country": "Cuba", "continent": "North America", "environment": "urban",
+  "lat": 23.1339, "lon": -82.36613, "bbox": [23.132103, -82.368084, 23.135697, -82.364176], "radius_m": 200.0,
+  "about": "Old Havana around the Capitolio",
+  "carriers_ghz": [3.5, 7.0, 15.0, 28.0, 60.0, 140.0], "tx_sets": {"bs": 3}, "rx_sets": {"grid": 2801, "bs": 3},
+  "n_links": 12, "n_paths": 163134, "n_buildings": 287, "n_triangles": 3632,
+  "main_link": ["bs", "grid"], "users": 2801, "los_share": {"3.5GHz": 0.0432, "28GHz": 0.0432, ...},
+  "file": "havana-old-town.pgs", "bytes": 10519236, "sha256": "1ca8425a7db7f15f13e6b7dede6c3d0b...",
+  "zenodo": 1234567, "doi": "10.5281/zenodo.1234567",
+  "url": "https://zenodo.org/records/1234567/files/havana-old-town.pgs?download=1",
+  "license": "ODbL-1.0", "attribution": ["Buildings: Overture Maps Foundation (ODbL 1.0, includes OpenStreetMap contributors)"],
+  "credit": {"name": "Doe, Jane", "orcid": "0000-0002-1825-0097", "github": "jane-doe"},
+  "propagon": "9.1.0", "added": "2027-01-15", "status": "listed"
+}</code></pre>

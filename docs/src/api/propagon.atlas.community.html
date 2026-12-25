@@ -1,0 +1,175 @@
+<p class="crumb-mod"><code>from propagon.atlas import community</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py">propagon/atlas/community.py</a></p>
+<p>Community places in the scenario library: scenarios that Propagon users traced and published on their own Zenodo records, listed after a check.</p>
+<pre><code class="language-python">&gt;&gt;&gt; from propagon import atlas
+&gt;&gt;&gt; atlas.search(library="community")
+&gt;&gt;&gt; sc = atlas.load("community/havana-old-town")       # from its Zenodo record, checked</code></pre>
+<p>The index of community places is <code>data/atlas/community.json</code> on propagon.github.io (or <code>$PROPAGON_COMMUNITY_URL</code>), cached for a day. Each entry names the uploader's Zenodo record, the file's size and SHA-256, the licence and the credit; files are downloaded from Zenodo into the library cache and checked against the checksum before use.</p>
+<p>Adding a place (<a href="https://propagon.github.io/docs/atlas-community/">https://propagon.github.io/docs/atlas-community/</a>):</p>
+<blockquote><p>propagon atlas check myplace.pgs                     # the checks of the pull request propagon atlas submit myplace.pgs --zenodo 1234567   # after publishing it on Zenodo</p></blockquote>
+<p><a href="#check_upload"><code>check_upload</code></a> runs the checks: the format (only a manifest and NumPy arrays, every checksum, nothing pickled), the contents (finite gains and delays, devices and interactions inside the scene), a sample of links traced again with the stored settings, which must agree within 0.5 dB with the same strongest path type, and, given an entry, every field of the entry against the file and its Zenodo record. <a href="#community_entry"><code>community_entry</code></a> writes that entry.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#is_community_name"><code>is_community_name</code></a></td><td>community/&lt;name&gt; (and no file of that name) means a community place.</td></tr>
+<tr><td><a href="#community_index"><code>community_index</code></a></td><td>The community index: {"format": ..., "scenarios": {name: entry}}.</td></tr>
+<tr><td><a href="#community_entries"><code>community_entries</code></a></td><td>{"community/&lt;name&gt;": entry} for every community place (withdrawn ones only with include_withdrawn=True).</td></tr>
+<tr><td><a href="#download"><code>download</code></a></td><td>Download the community place community/&lt;name&gt; from its Zenodo record into the cache and check its SHA-256 checksum. Returns the local path. A withdrawn place raises LookupError with the reason.</td></tr>
+<tr><td><a href="#zenodo_record"><code>zenodo_record</code></a></td><td>The metadata of a published Zenodo record (the REST API's JSON).</td></tr>
+<tr><td><a href="#zenodo_url"><code>zenodo_url</code></a></td><td>The public download address of file key of a Zenodo record.</td></tr>
+<tr><td><a href="#zenodo_file"><code>zenodo_file</code></a></td><td>{key, size, md5, url} of file key of a Zenodo record.</td></tr>
+<tr><td><a href="#orcid_ok"><code>orcid_ok</code></a></td><td>An ORCID iD with a correct check digit (ISO 7064 11,2).</td></tr>
+<tr><td><a href="#md5_file"><code>md5_file</code></a></td><td>MD5 hex digest of a file (the checksum Zenodo lists).</td></tr>
+<tr><td><a href="#place_summary"><code>place_summary</code></a></td><td>The fields of an index entry that come from the file.</td></tr>
+<tr><td><a href="#check_upload"><code>check_upload</code></a></td><td>The checks of a community upload; returns the report {"ok", "file", "bytes", "sha256", "propagon", "created_by", "checks": [{"check", "ok", "detail"}], "retrace"}.</td></tr>
+<tr><td><a href="#format_report"><code>format_report</code></a></td><td>The report of check_upload as text.</td></tr>
+<tr><td><a href="#community_entry"><code>community_entry</code></a></td><td>The index entry of a scenario file published on Zenodo record zenodo.</td></tr>
+<tr><td><a href="#add_to_index"><code>add_to_index</code></a></td><td>Put entry into a community index file (made when missing), in name order.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="is_community_name" class="api-h"><span class="k">def</span>is_community_name</h2>
+<div class="api-sig"><b>is_community_name</b>(name) -&gt; bool</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L86">source</a></p>
+<p><code>community/&lt;name&gt;</code> (and no file of that name) means a community place.</p>
+</div>
+<div class="api-obj">
+<h2 id="community_index" class="api-h"><span class="k">def</span>community_index</h2>
+<div class="api-sig"><b>community_index</b>(
+    refresh: bool = False,
+    url: str | None = None,
+    max_age: float = INDEX_MAX_AGE
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L102">source</a></p>
+<p>The community index: <code>{"format": ..., "scenarios": {name: entry}}</code>.</p>
+<p>Fetched from <code>url</code> (default <code>$PROPAGON_COMMUNITY_URL</code> or <code>COMMUNITY_URL</code>) and cached in the library cache; the cached copy is used for <code>max_age</code> seconds, and when the site cannot be reached.</p>
+</div>
+<div class="api-obj">
+<h2 id="community_entries" class="api-h"><span class="k">def</span>community_entries</h2>
+<div class="api-sig"><b>community_entries</b>(include_withdrawn: bool = False, refresh: bool = False) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L129">source</a></p>
+<p><code>{"community/&lt;name&gt;": entry}</code> for every community place (withdrawn ones only with <code>include_withdrawn=True</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="download" class="api-h"><span class="k">def</span>download</h2>
+<div class="api-sig"><b>download</b>(name: str, force: bool = False, progress=None) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L139">source</a></p>
+<p>Download the community place <code>community/&lt;name&gt;</code> from its Zenodo record into the cache and check its SHA-256 checksum. Returns the local path. A withdrawn place raises <code>LookupError</code> with the reason.</p>
+</div>
+<div class="api-obj">
+<h2 id="zenodo_record" class="api-h"><span class="k">def</span>zenodo_record</h2>
+<div class="api-sig"><b>zenodo_record</b>(record: int, timeout: float = 60.0) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L170">source</a></p>
+<p>The metadata of a published Zenodo record (the REST API's JSON).</p>
+</div>
+<div class="api-obj">
+<h2 id="zenodo_url" class="api-h"><span class="k">def</span>zenodo_url</h2>
+<div class="api-sig"><b>zenodo_url</b>(record: int, key: str) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L183">source</a></p>
+<p>The public download address of file <code>key</code> of a Zenodo record.</p>
+</div>
+<div class="api-obj">
+<h2 id="zenodo_file" class="api-h"><span class="k">def</span>zenodo_file</h2>
+<div class="api-sig"><b>zenodo_file</b>(rec: dict, key: str) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L188">source</a></p>
+<p><code>{key, size, md5, url}</code> of file <code>key</code> of a Zenodo record.</p>
+</div>
+<div class="api-obj">
+<h2 id="orcid_ok" class="api-h"><span class="k">def</span>orcid_ok</h2>
+<div class="api-sig"><b>orcid_ok</b>(orcid: str) -&gt; bool</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L232">source</a></p>
+<p>An ORCID iD with a correct check digit (ISO 7064 11,2).</p>
+</div>
+<div class="api-obj">
+<h2 id="md5_file" class="api-h"><span class="k">def</span>md5_file</h2>
+<div class="api-sig"><b>md5_file</b>(path, chunk: int = 1 &lt;&lt; 20) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L243">source</a></p>
+<p>MD5 hex digest of a file (the checksum Zenodo lists).</p>
+</div>
+<div class="api-obj">
+<h2 id="place_summary" class="api-h"><span class="k">def</span>place_summary</h2>
+<div class="api-sig"><b>place_summary</b>(sc) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L283">source</a></p>
+<p>The fields of an index entry that come from the file.</p>
+</div>
+<div class="api-obj">
+<h2 id="check_upload" class="api-h"><span class="k">def</span>check_upload</h2>
+<div class="api-sig"><b>check_upload</b>(
+    path,
+    entry: dict | None = None,
+    links: int = 50,
+    seed: int | None = None,
+    record: dict | None = None,
+    online: bool = True,
+    retrace: bool = True
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L704">source</a></p>
+<p>The checks of a community upload; returns the report <code>{"ok", "file", "bytes", "sha256", "propagon", "created_by", "checks": [{"check", "ok", "detail"}], "retrace"}</code>.</p>
+<p><code>links</code> random links (with <code>seed</code>, else a fresh one) are traced again, which needs the Propagon version that made the file. <code>entry</code>: also check an index entry (with its Zenodo record unless <code>online=False</code>; <code>record</code> gives that record's metadata instead of fetching it).</p>
+</div>
+<div class="api-obj">
+<h2 id="format_report" class="api-h"><span class="k">def</span>format_report</h2>
+<div class="api-sig"><b>format_report</b>(rep: dict) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L738">source</a></p>
+<p>The report of <a href="#check_upload"><code>check_upload</code></a> as text.</p>
+</div>
+<div class="api-obj">
+<h2 id="community_entry" class="api-h"><span class="k">def</span>community_entry</h2>
+<div class="api-sig"><b>community_entry</b>(
+    path,
+    zenodo: int,
+    name: str | None = None,
+    record: dict | None = None,
+    file: str | None = None,
+    city=None,
+    country=None,
+    continent=None,
+    environment=None,
+    lat=None,
+    lon=None,
+    license=None,
+    by=None,
+    orcid=None,
+    github=None,
+    about=None,
+    added=None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L750">source</a></p>
+<p>The index entry of a scenario file published on Zenodo record <code>zenodo</code>.</p>
+<p>Place fields come from the file (as <a href="{{docs}}api/propagon.atlas.city/#city_scenario"><code>city_scenario</code></a> stores them) unless given; the licence and the credit from the record (<code>by</code>: which creator, default the first). Check the result with <a href="#check_upload"><code>check_upload</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="add_to_index" class="api-h"><span class="k">def</span>add_to_index</h2>
+<div class="api-sig"><b>add_to_index</b>(entry: dict, index_path) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/community.py#L795">source</a></p>
+<p>Put <code>entry</code> into a community index file (made when missing), in name order.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="COMMUNITY_URL"><td><code>COMMUNITY_URL</code></td><td><code>'https://propagon.github.io/data/atlas/community.json'</code></td></tr>
+<tr id="ENV_COMMUNITY_URL"><td><code>ENV_COMMUNITY_URL</code></td><td><code>'PROPAGON_COMMUNITY_URL'</code></td></tr>
+<tr id="ENV_ZENODO_API"><td><code>ENV_ZENODO_API</code></td><td><code>'PROPAGON_ZENODO_API'</code></td></tr>
+<tr id="ZENODO_API"><td><code>ZENODO_API</code></td><td><code>'https://zenodo.org/api'</code></td></tr>
+<tr id="ZENODO_RECORDS"><td><code>ZENODO_RECORDS</code></td><td><code>'https://zenodo.org/records'</code></td></tr>
+<tr id="PREFIX"><td><code>PREFIX</code></td><td><code>'community/'</code></td></tr>
+<tr id="INDEX_FORMAT"><td><code>INDEX_FORMAT</code></td><td><code>'propagon-community'</code></td></tr>
+<tr id="MAX_BYTES"><td><code>MAX_BYTES</code></td><td><code>500000000</code></td></tr>
+<tr id="MAX_UNPACKED"><td><code>MAX_UNPACKED</code></td><td><code>4000000000</code></td></tr>
+<tr id="MAX_MEMBER"><td><code>MAX_MEMBER</code></td><td><code>2000000000</code></td></tr>
+<tr id="MAX_MEMBERS"><td><code>MAX_MEMBERS</code></td><td><code>20000</code></td></tr>
+<tr id="MAX_MANIFEST"><td><code>MAX_MANIFEST</code></td><td><code>50000000</code></td></tr>
+<tr id="MAX_INDEX"><td><code>MAX_INDEX</code></td><td><code>20000000</code></td></tr>
+<tr id="INDEX_MAX_AGE"><td><code>INDEX_MAX_AGE</code></td><td><code>86400.0</code></td></tr>
+<tr id="TOLERANCE_DB"><td><code>TOLERANCE_DB</code></td><td><code>0.5</code></td></tr>
+<tr id="LICENSES"><td><code>LICENSES</code></td><td><code>{'ODbL-1.0': 'odc-odbl', 'CC-BY-4.0': 'cc-by-4.0', 'CC0-1.0': 'cc0-1.0'}</code></td></tr>
+<tr id="SHARE_ALIKE"><td><code>SHARE_ALIKE</code></td><td><code>('openstreetmap', 'overture')</code></td></tr>
+<tr id="CONTINENTS"><td><code>CONTINENTS</code></td><td><code>('Africa', 'Antarctica', 'Asia', 'Europe', 'North America', 'Oceania', 'South America')</code></td></tr>
+<tr id="ENVIRONMENTS"><td><code>ENVIRONMENTS</code></td><td><code>('dense-urban', 'urban', 'suburban', 'rural', 'campus', 'industrial', 'indoor-office', ...</code></td></tr>
+<tr id="STATUSES"><td><code>STATUSES</code></td><td><code>('listed', 'withdrawn', 'replaced')</code></td></tr>
+<tr id="FAR_KINDS"><td><code>FAR_KINDS</code></td><td><code>('satellite', 'sat')</code></td></tr>
+<tr id="NAME_RE"><td><code>NAME_RE</code></td><td><code>re.compile('[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?')</code></td></tr>
+<tr id="ORCID_RE"><td><code>ORCID_RE</code></td><td><code>re.compile('\\d{4}-\\d{4}-\\d{4}-\\d{3}[\\dX]')</code></td></tr>
+<tr id="GITHUB_RE"><td><code>GITHUB_RE</code></td><td><code>re.compile('[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?')</code></td></tr>
+<tr id="VERSION_RE"><td><code>VERSION_RE</code></td><td><code>re.compile('propagon (\\d+\\.\\d+\\.\\d+)')</code></td></tr>
+<tr id="DATE_RE"><td><code>DATE_RE</code></td><td><code>re.compile('\\d{4}-\\d{2}-\\d{2}')</code></td></tr>
+<tr id="ENTRY_KEYS"><td><code>ENTRY_KEYS</code></td><td><code>frozenset(('name', 'city', 'country', 'continent', 'environment', 'lat', 'lon', 'bbox',...</code></td></tr>
+<tr id="CREDIT_KEYS"><td><code>CREDIT_KEYS</code></td><td><code>frozenset(('name', 'orcid', 'github', 'affiliation'))</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 9.1.0 (358a6f2) by <code>tools/build_api.py</code>.</p>
