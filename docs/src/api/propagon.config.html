@@ -31,8 +31,9 @@ formats = ["json", "csv", "npz", "ns3-qd"]</code></pre>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
 <tr><td><a href="#load_config"><code>load_config</code></a></td><td>Read a setup from a file path (.toml, .json, .yaml/.yml), a TOML/JSON string, or a dict. Returns a validated dict with defaults.</td></tr>
-<tr><td><a href="#validate"><code>validate</code></a></td><td>Check a setup and fill defaults; raises ValueError with the field.</td></tr>
-<tr><td><a href="#to_toml"><code>to_toml</code></a></td><td>Write a setup dict as TOML (tables, arrays of tables, inline tables).</td></tr>
+<tr><td><a href="#unknown_keys"><code>unknown_keys</code></a></td><td>The settings of a setup that Propagon does not know, one sentence each. A misspelled setting would otherwise have no effect.</td></tr>
+<tr><td><a href="#validate"><code>validate</code></a></td><td>Check a setup and fill defaults; raises ValueError with the field and warns about settings that it does not know.</td></tr>
+<tr><td><a href="#to_toml"><code>to_toml</code></a></td><td>Write a setup dict as TOML (tables, arrays of tables, inline tables). TOML has no empty value: settings that are None are left out.</td></tr>
 <tr><td><a href="#save_config"><code>save_config</code></a></td><td>Write a setup dictionary to path as JSON (.json) or TOML (any other extension).</td></tr>
 <tr><td><a href="#run_config"><code>run_config</code></a></td><td>Run a setup (path, string or dict). Returns {"config", "summary", "paths" | "channels" | "coverage", "files"}; with write the outputs listed in [output] go to output.dir (relative to the setup file).</td></tr>
 <tr><td><a href="#write_outputs"><code>write_outputs</code></a></td><td>Write the results of run_config to out_dir in the formats the setup asks for; returns the paths written.</td></tr>
@@ -41,43 +42,49 @@ formats = ["json", "csv", "npz", "ns3-qd"]</code></pre>
 <div class="api-obj">
 <h2 id="load_config" class="api-h"><span class="k">def</span>load_config</h2>
 <div class="api-sig"><b>load_config</b>(src) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L79">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L83">source</a></p>
 <p>Read a setup from a file path (<code>.toml</code>, <code>.json</code>, <code>.yaml</code>/<code>.yml</code>), a TOML/JSON string, or a dict. Returns a validated dict with defaults.</p>
+</div>
+<div class="api-obj">
+<h2 id="unknown_keys" class="api-h"><span class="k">def</span>unknown_keys</h2>
+<div class="api-sig"><b>unknown_keys</b>(cfg: dict) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L127">source</a></p>
+<p>The settings of a setup that Propagon does not know, one sentence each. A misspelled setting would otherwise have no effect.</p>
 </div>
 <div class="api-obj">
 <h2 id="validate" class="api-h"><span class="k">def</span>validate</h2>
 <div class="api-sig"><b>validate</b>(cfg: dict) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L112">source</a></p>
-<p>Check a setup and fill defaults; raises <code>ValueError</code> with the field.</p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L161">source</a></p>
+<p>Check a setup and fill defaults; raises <code>ValueError</code> with the field and warns about settings that it does not know.</p>
 </div>
 <div class="api-obj">
 <h2 id="to_toml" class="api-h"><span class="k">def</span>to_toml</h2>
 <div class="api-sig"><b>to_toml</b>(cfg: dict) -&gt; str</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L145">source</a></p>
-<p>Write a setup dict as TOML (tables, arrays of tables, inline tables).</p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L202">source</a></p>
+<p>Write a setup dict as TOML (tables, arrays of tables, inline tables). TOML has no empty value: settings that are <code>None</code> are left out.</p>
 </div>
 <div class="api-obj">
 <h2 id="save_config" class="api-h"><span class="k">def</span>save_config</h2>
 <div class="api-sig"><b>save_config</b>(cfg: dict, path) -&gt; None</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L171">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L232">source</a></p>
 <p>Write a setup dictionary to <code>path</code> as JSON (<code>.json</code>) or TOML (any other extension).</p>
 </div>
 <div class="api-obj">
 <h2 id="run_config" class="api-h"><span class="k">def</span>run_config</h2>
 <div class="api-sig"><b>run_config</b>(src, base_dir=None, write: bool = True) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L210">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L271">source</a></p>
 <p>Run a setup (path, string or dict). Returns <code>{"config", "summary", "paths" | "channels" | "coverage", "files"}</code>; with <code>write</code> the outputs listed in <code>[output]</code> go to <code>output.dir</code> (relative to the setup file).</p>
 </div>
 <div class="api-obj">
 <h2 id="write_outputs" class="api-h"><span class="k">def</span>write_outputs</h2>
 <div class="api-sig"><b>write_outputs</b>(res: dict, out_dir) -&gt; list</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L274">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L346">source</a></p>
 <p>Write the results of <a href="#run_config"><code>run_config</code></a> to <code>out_dir</code> in the formats the setup asks for; returns the paths written.</p>
 </div>
 <div class="api-obj">
 <h2 id="main" class="api-h"><span class="k">def</span>main</h2>
 <div class="api-sig"><b>main</b>(argv=None) -&gt; int</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L321">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/config.py#L410">source</a></p>
 <p>The <code>propagon</code> command line: run, example, check, version, dataset, benchmark, emulate, cosim, edit, twin.</p>
 <p><code>propagon imt2030</code> evaluates a radio technology; <code>propagon atlas</code> searches the scenario library and checks and submits community places. Returns the exit code.</p>
 </div>
@@ -87,4 +94,4 @@ formats = ["json", "csv", "npz", "ns3-qd"]</code></pre>
 <tr id="FORMATS"><td><code>FORMATS</code></td><td><code>('json', 'csv', 'npz', 'ns3-qd')</code></td></tr>
 <tr id="EXAMPLE"><td><code>EXAMPLE</code></td><td><code>'# Propagon simulation setup\n[simulation]\nmodel = "raytrace" # "3gpp", "raytrace", "h...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.1.0 (d2a79bf) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>

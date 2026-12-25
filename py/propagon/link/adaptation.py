@@ -37,7 +37,7 @@ SCHEME = {1: "pi/2-bpsk", 2: "qpsk", 4: "16qam", 6: "64qam", 8: "256qam", 10: "1
 @cache
 def adaptation_tables() -> dict:
     """The extracted tables (``data/link_adaptation.json``)."""
-    with open(_DATA / "link_adaptation.json") as f:
+    with open(_DATA / "link_adaptation.json", encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -325,7 +325,7 @@ def calibrate_awgn(qm: int, rate, ref: ReferenceResource | None = None, target: 
 @cache
 def awgn_reference() -> dict:
     """The shipped AWGN curves (``data/link_awgn.json``, made by ``tools/calibrate_awgn.py``)."""
-    with open(_DATA / "link_awgn.json") as f:
+    with open(_DATA / "link_awgn.json", encoding="utf-8") as f:
         return json.load(f)
 
 

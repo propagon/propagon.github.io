@@ -17,7 +17,7 @@ _DATA = Path(__file__).with_name("data") / "tr38901_sc.json"
 
 @lru_cache(maxsize=1)
 def tables() -> dict:
-    return json.loads(_DATA.read_text())
+    return json.loads(_DATA.read_text(encoding="utf-8"))
 
 
 def _family(name: str) -> str:

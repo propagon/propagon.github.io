@@ -238,7 +238,7 @@ def conifer(needle_area: float = 0.3, needle_length: float = 0.05, needle_width:
 
 @functools.lru_cache(maxsize=1)
 def _p833():
-    return json.loads(resources.files("propagon").joinpath("data", "p833_ret.json").read_text())["species"]
+    return json.loads(resources.files("propagon").joinpath("data", "p833_ret.json").read_text(encoding="utf-8"))["species"]
 
 
 def vegetation_species() -> dict:

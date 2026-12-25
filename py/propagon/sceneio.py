@@ -42,12 +42,13 @@ import json
 import math
 import re
 import struct
+import warnings
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
 
-from .materials import MATERIALS, Material, get_material
+from .materials import MATERIALS, Material, get_material, material_from_dict, material_to_dict
 from .scene import Scene, read_obj, read_ply
 
 __all__ = ["load_scene", "save_scene", "load_mitsuba", "save_mitsuba", "load_gltf", "save_gltf",
@@ -479,10 +480,10 @@ def scene_meshes(scene: Scene, ground_size="auto"):
             sel = mats == m
             mat = scene.materials[m]
             if b["building"] >= 0:
-                put(("bld", mat.name), b["tris"][sel], mat, "building", f"buildings {mat.name}")
+                put(("bld", int(m)), b["tris"][sel], mat, "building", f"buildings {mat.name}")
             else:
                 nm = b.get("name") or f"mesh {mat.name}"
-                put(("mesh", nm, mat.name), b["tris"][sel], mat, "mesh", nm)
+                put(("mesh", nm, int(m)), b["tris"][sel], mat, "mesh", nm)
     out = []
     used = set()
     for k in order:
@@ -510,12 +511,21 @@ def scene_meshes(scene: Scene, ground_size="auto"):
     return out
 
 
+def _place(known: list, m: Material) -> int:
+    """Index of a material in ``known``, which grows. Materials that share a name can differ."""
+    for i, x in enumerate(known):
+        if x is m or x == m:
+            return i
+    known.append(m)
+    return len(known) - 1
+
+
 def _itu_type(m: Material):
     """(type, thickness) if ``m`` is an ITU material Sionna knows by name."""
     base = m.name.split(" ")[0]
     if base.startswith("itu-") and base in MATERIALS and base != "itu-vacuum":
         ref = MATERIALS[base]
-        if (ref.a, ref.b, ref.c, ref.d, ref.bands) == (m.a, m.b, m.c, m.d, m.bands) and not m.layers:
+        if (ref.a, ref.b, ref.c, ref.d, ref.bands) == (m.a, m.b, m.c, m.d, m.bands) and not m.layers and m.permeability == 1.0:
             return base[4:].replace("-", "_"), m.thickness
     return None
 
@@ -530,22 +540,30 @@ def save_mitsuba(scene: Scene, path, fc: float | None = None, ground_size="auto"
     material as a ``radio-material`` with its permittivity and conductivity at
     ``fc`` (needed then). Each object keeps its name; buildings are grouped by
     material. ``scattering_coefficient`` (material name -> S) is written into
-    the materials."""
+    the materials. The format has no layered or magnetic walls: a warning names
+    those that are written with their outer layer or as not magnetic."""
     path = Path(path)
     mesh_dir = path.parent / "meshes"
     mesh_dir.mkdir(parents=True, exist_ok=True)
     meshes = scene_meshes(scene, ground_size)
     S = scattering_coefficient or {}
-    mats, lines = {}, []
+    known, ids, lines = [], [], []
     for m in meshes:
         mat = m["material"]
-        if mat.name in mats:
+        if _place(known, mat) < len(ids):
             continue
+        lost = [what for what, x in (("layers", mat.layers), ("permeability", mat.permeability != 1.0),
+                                     ("inner structure", mat.surface is not None)) if x]
+        if lost:
+            warnings.warn(f"a Mitsuba file cannot hold the {' and '.join(lost)} of the material {mat.name!r}", stacklevel=2)
         slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", mat.name)
         if "itu-" + slug.replace("_", "-") in MATERIALS:      # Sionna RT refuses "mat-concrete" and the like
             slug = "propagon-" + slug
-        mid = "mat-" + slug
-        mats[mat.name] = mid
+        mid = base = "mat-" + slug
+        k = 2
+        while mid in ids:
+            mid, k = f"{base}_{k}", k + 1
+        ids.append(mid)
         extra = f'    <float name="scattering_coefficient" value="{float(S[mat.name]):g}"/>\n' if mat.name in S else ""
         it = _itu_type(mat)
         if getattr(mat, "absorber", False):
@@ -569,7 +587,7 @@ def save_mitsuba(scene: Scene, path, fc: float | None = None, ground_size="auto"
         shapes.append(f'  <shape type="ply" id="mesh-{m["slug"]}">\n'
                       f'    <string name="filename" value="{fn}"/>\n'
                       f'    <boolean name="face_normals" value="true"/>\n'
-                      f'    <ref id="{mats[m["material"].name]}" name="bsdf"/>\n  </shape>\n')
+                      f'    <ref id="{ids[_place(known, m["material"])]}" name="bsdf"/>\n  </shape>\n')
     path.write_text('<scene version="2.1.0">\n  <!-- written by Propagon -->\n' + "".join(lines)
                     + "".join(shapes) + "</scene>\n", encoding="utf-8")
     return path
@@ -580,6 +598,7 @@ def save_mitsuba(scene: Scene, path, fc: float | None = None, ground_size="auto"
 # ---------------------------------------------------------------------------
 _CT = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
 _NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+_LOOKS = ("KHR_materials_", "KHR_texture_", "KHR_lights_", "EXT_texture_", "KHR_xmp")   # extensions without shapes
 _Y2Z = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)   # glTF Y-up -> Z-up
 
 
@@ -627,6 +646,10 @@ def load_gltf(path, ground: str = "auto", objects=None, default_material="itu-co
         g = js
     else:
         g = json.loads(raw.decode("utf-8"))
+    missing = [x for x in g.get("extensionsRequired", []) if not x.startswith(_LOOKS) and x != "KHR_mesh_quantization"]
+    if missing:
+        raise ValueError(f"{path.name} needs {', '.join(missing)}, which Propagon cannot read: "
+                         "export the model without mesh compression")
     buffers = []
     for b in g.get("buffers", []):
         uri = b.get("uri")
@@ -643,19 +666,29 @@ def load_gltf(path, ground: str = "auto", objects=None, default_material="itu-co
         nc = _NC[a["type"]]
         ct = _CT[a["componentType"]]
         cnt = a["count"]
-        if "bufferView" not in a:
-            return np.zeros((cnt, nc))
-        bv = g["bufferViews"][a["bufferView"]]
-        buf = buffers[bv["buffer"]]
-        start = bv.get("byteOffset", 0) + a.get("byteOffset", 0)
-        size = struct.calcsize(ct)
-        stride = bv.get("byteStride", size * nc)
-        if stride == size * nc:
-            arr = np.frombuffer(buf, dtype="<" + ct, count=cnt * nc, offset=start).reshape(cnt, nc)
-        else:
-            arr = np.stack([np.frombuffer(buf, dtype="<" + ct, count=nc, offset=start + k * stride)
-                            for k in range(cnt)])
-        return arr.astype(float) if ct == "f" else arr.astype(np.int64)
+
+        def values(view, offset, ct, nc, cnt):
+            bv = g["bufferViews"][view]
+            buf = buffers[bv["buffer"]]
+            start = bv.get("byteOffset", 0) + offset
+            size = struct.calcsize(ct)
+            stride = bv.get("byteStride", size * nc)
+            if stride == size * nc:
+                return np.frombuffer(buf, dtype="<" + ct, count=cnt * nc, offset=start).reshape(cnt, nc)
+            return np.stack([np.frombuffer(buf, dtype="<" + ct, count=nc, offset=start + k * stride)
+                             for k in range(cnt)])
+        arr = values(a["bufferView"], a.get("byteOffset", 0), ct, nc, cnt) if "bufferView" in a else np.zeros((cnt, nc), ct)
+        if "sparse" in a:                                       # some elements have other values
+            sp = a["sparse"]
+            at, to = sp["indices"], sp["values"]
+            arr = arr.copy()
+            arr[values(at["bufferView"], at.get("byteOffset", 0), _CT[at["componentType"]], 1, sp["count"]).ravel()] = \
+                values(to["bufferView"], to.get("byteOffset", 0), ct, nc, sp["count"])
+        if ct == "f":
+            return arr.astype(float)
+        if a.get("normalized"):                                 # integers that stand for -1..1 or 0..1
+            return np.maximum(arr / float(np.iinfo(ct).max), -1.0)
+        return arr.astype(np.int64)
 
     report = {"unmatched": [], "skipped": [], "scattering_coefficient": {}, "xpd_coefficient": {}}
 
@@ -666,6 +699,9 @@ def load_gltf(path, ground: str = "auto", objects=None, default_material="itu-co
         ex = gm.get("extras", {}) or {}
         if "propagon_material" in ex:
             p = ex["propagon_material"]
+            if isinstance(p, dict) and "f_range_ghz" in p:                  # all values
+                m = material_from_dict(p)
+                return MATERIALS[m.name] if MATERIALS.get(m.name) == m else m
             if isinstance(p, dict):
                 if p.get("absorber"):
                     return dataclasses.replace(MATERIALS["absorber"], name=p["name"])
@@ -747,20 +783,18 @@ def save_gltf(scene: Scene, path, ground_size="auto") -> Path:
     blob = bytearray()
     g = {"asset": {"version": "2.0", "generator": "Propagon"}, "scene": 0, "scenes": [{"nodes": []}],
          "nodes": [], "meshes": [], "materials": [], "accessors": [], "bufferViews": [], "buffers": []}
-    mat_idx = {}
+    known, mat_idx = [], {}
     Zi = np.linalg.inv(_Y2Z)
     for m in meshes:
         mat = m["material"]
-        key = (mat.name, m["kind"] == "ground")
+        key = (_place(known, mat), m["kind"] == "ground")
         if key not in mat_idx:
             mat_idx[key] = len(g["materials"])
             col = _color(mat, m["kind"])
             g["materials"].append({
                 "name": mat.name, "doubleSided": True,
                 "pbrMetallicRoughness": {"baseColorFactor": [*col, 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.9},
-                "extras": {"propagon_material": {"name": mat.name, "a": mat.a, "b": mat.b, "c": mat.c, "d": mat.d,
-                                                 "thickness": mat.thickness, "source": mat.source,
-                                                 **({"absorber": True} if getattr(mat, "absorber", False) else {})}}})
+                "extras": {"propagon_material": material_to_dict(mat)}})
         v = _apply(Zi, m["vertices"]).astype("<f4")
         f = np.asarray(m["faces"], "<u4")
         for arr, target in ((v, 34962), (f, 34963)):

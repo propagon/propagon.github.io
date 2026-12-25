@@ -19,7 +19,7 @@ import math
 import socket
 import threading
 import time as _time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from functools import lru_cache
 from importlib import resources
 from pathlib import Path
@@ -28,6 +28,16 @@ import numpy as np
 
 __all__ = ["Report", "Track", "Replay", "Inbox", "Recorder", "read_reports", "write_reports", "report_from_rrc",
            "report_to_rrc", "parse_item"]
+
+
+_FAR = 1e7          # m, and m/s: nothing of a site is farther away
+
+
+def _time_of(t) -> float:
+    t = float(t)
+    if not abs(t) < 1e12:                                   # also NaN
+        raise ValueError("time is a number of seconds")
+    return t
 
 
 @dataclass
@@ -44,14 +54,14 @@ class Report:
     serving: str | None = None
 
     def __post_init__(self):
-        self.time, self.phone = float(self.time), str(self.phone)
-        self.levels = {str(k): float(v) for k, v in self.levels.items() if v is not None and math.isfinite(float(v))}
+        self.time, self.phone = _time_of(self.time), str(self.phone)
+        self.levels = {str(k): float(v) for k, v in self.levels.items() if v is not None and abs(float(v)) <= 1000}
         for k in ("position", "velocity"):
             v = getattr(self, k)
             if v is not None:
                 v = tuple(float(x) for x in v)
-                if len(v) not in (2, 3) or not all(map(math.isfinite, v)):
-                    raise ValueError(f"{k} has two or three finite numbers")
+                if len(v) not in (2, 3) or not all(abs(x) <= _FAR for x in v):
+                    raise ValueError(f"{k} has two or three numbers, at most 10,000 km")
                 setattr(self, k, v)
 
 
@@ -70,15 +80,19 @@ class Track:
     gone: bool = False
 
     def __post_init__(self):
-        self.time, self.name = float(self.time), str(self.name)
+        self.time, self.name = _time_of(self.time), str(self.name)
+        if not isinstance(self.kind, str):
+            raise ValueError("kind is a word")
         for k in ("position", "velocity"):
             v = tuple(float(x) for x in getattr(self, k))
-            if len(v) not in (2, 3) or not all(map(math.isfinite, v)):
-                raise ValueError(f"{k} has two or three finite numbers")
+            if len(v) not in (2, 3) or not all(abs(x) <= _FAR for x in v):
+                raise ValueError(f"{k} has two or three numbers, at most 10,000 km")
             setattr(self, k, v + (0.0,) * (3 - len(v)))
         if self.heading is None:
             v = self.velocity
             self.heading = math.degrees(math.atan2(v[1], v[0])) if math.hypot(v[0], v[1]) > 0.1 else None
+        elif not math.isfinite(float(self.heading)):
+            raise ValueError("heading is a finite number")
 
 
 def parse_item(d) -> Report | Track:
@@ -150,8 +164,7 @@ class Replay:
             self._next += 1
         if self.loop and self.items and self._next >= len(self.items):
             shift = self.items[-1].time - self.items[0].time + 1e-3
-            for r in self.items:                              # the same day again, later
-                r.time += shift
+            self.items = [replace(r, time=r.time + shift) for r in self.items]        # the same day again, later
             self._next = 0
         return out
 
@@ -177,8 +190,6 @@ class Recorder:
         self._file.close()
         if hasattr(self.feed, "close"):
             self.feed.close()
-        if hasattr(self.feed, "close"):
-            self.feed.close()
 
 
 class Inbox:
@@ -197,7 +208,7 @@ class Inbox:
         for x in items:
             try:
                 ok.append(parse_item(x))
-            except (ValueError, TypeError, AttributeError):
+            except (ValueError, TypeError, AttributeError, OverflowError, RecursionError):
                 self.dropped += 1
         with self._lock:
             room = max(0, self.limit - len(self._items))

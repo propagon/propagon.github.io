@@ -35,7 +35,7 @@ _DIR = os.path.join(os.path.dirname(__file__), "data")
 
 
 def _load(name):
-    with open(os.path.join(_DIR, name)) as f:
+    with open(os.path.join(_DIR, name), encoding="utf-8") as f:
         return json.load(f)
 
 

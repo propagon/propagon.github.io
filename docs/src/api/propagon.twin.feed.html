@@ -24,7 +24,7 @@
     velocity: tuple | None = None,
     serving: str | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L34">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L44">source</a></p>
 <p>The levels a phone measured: <code>levels</code> maps a cell name to its RSRP (dBm). <code>position</code> is in metres in the scene's frame (x east, y north, z up); two numbers mean "in the street, at phone height". <code>serving</code> names the serving cell, <code>velocity</code> is in m/s.</p>
 </div>
 <div class="api-obj">
@@ -38,13 +38,13 @@
     kind: str = 'car',
     gone: bool = False
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L59">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L69">source</a></p>
 <p>Where an object is at <code>time</code>: a new <code>name</code> appears in the scene as a <code>kind</code> (<code>"car"</code>, <code>"van"</code>, <code>"bus"</code>, <code>"truck"</code>, <code>"drone"</code>), <code>gone=True</code> takes it out. <code>heading</code> in degrees from east, counter-clockwise; without it, that of the velocity.</p>
 </div>
 <div class="api-obj">
 <h2 id="Replay" class="api-h"><span class="k">class</span>Replay</h2>
 <div class="api-sig"><b>Replay</b>(items, loop: bool = False)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L129">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L143">source</a></p>
 <p>A recording as a feed: <code>poll(now)</code> gives what happened since the last call. <code>now</code> is the twin's clock, which starts with the recording; a twin that runs at ten times real time plays it ten times as fast.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Replay.start"><span class="k">property</span>start</h3>
@@ -59,7 +59,7 @@
 <div class="api-obj">
 <h2 id="Recorder" class="api-h"><span class="k">class</span>Recorder</h2>
 <div class="api-sig"><b>Recorder</b>(feed, path)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L159">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L172">source</a></p>
 <p>A feed that writes down what another feed brings, one JSON object per line at the end of the file, to play it again with <a href="#Replay"><code>Replay</code></a>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Recorder.poll">poll</h3>
@@ -73,7 +73,7 @@
 <div class="api-obj">
 <h2 id="Inbox" class="api-h"><span class="k">class</span>Inbox</h2>
 <div class="api-sig"><b>Inbox</b>(limit: int = 100000)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L184">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L195">source</a></p>
 <p>A feed for reports that come from outside: <code>put</code> from any thread, or <code>listen</code> on a UDP <code>port</code>. <code>poll</code> empties it. <code>dropped</code> counts what could not be read or did not fit in <code>limit</code>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Inbox.put">put</h3>
@@ -93,19 +93,19 @@
 <div class="api-obj">
 <h2 id="parse_item" class="api-h"><span class="k">def</span>parse_item</h2>
 <div class="api-sig"><b>parse_item</b>(d) -&gt; Report | Track</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L84">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L98">source</a></p>
 <p>A <a href="#Report"><code>Report</code></a> or <a href="#Track"><code>Track</code></a> from a dict or JSON text (an object with <code>levels</code> is a report).</p>
 </div>
 <div class="api-obj">
 <h2 id="read_reports" class="api-h"><span class="k">def</span>read_reports</h2>
 <div class="api-sig"><b>read_reports</b>(path) -&gt; list</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L106">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L120">source</a></p>
 <p>The reports and tracks of a file with one JSON object per line, by time.</p>
 </div>
 <div class="api-obj">
 <h2 id="write_reports" class="api-h"><span class="k">def</span>write_reports</h2>
 <div class="api-sig"><b>write_reports</b>(items, path) -&gt; Path</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L123">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L137">source</a></p>
 <p class="api-nodoc">No description yet.</p>
 </div>
 <div class="api-obj">
@@ -118,14 +118,14 @@
     origin=None,
     position=None
 ) -&gt; Report</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L267">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L278">source</a></p>
 <p>A <a href="#Report"><code>Report</code></a> from an RRC MeasurementReport.</p>
 <p><code>message</code>: the bytes on the UL-DCCH (TS 38.331), as a base station or a trace has them. <code>cells</code>: the cell name for each physical cell identity. The message has no clock and no name of the phone, so <code>time</code> and <code>phone</code> come from the caller. The position is the one the phone reported (<code>CommonLocationInfo</code>, when the network asked for it), converted with the scene's <code>origin</code> (latitude, longitude), or <code>position</code>. Levels are the middle of the reported 1 dB steps; cells that are not in <code>cells</code> are left out.</p>
 </div>
 <div class="api-obj">
 <h2 id="report_to_rrc" class="api-h"><span class="k">def</span>report_to_rrc</h2>
 <div class="api-sig"><b>report_to_rrc</b>(report: Report, cells: dict, origin=None, identity: int = 1) -&gt; bytes</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L313">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/twin/feed.py#L324">source</a></p>
 <p>The RRC MeasurementReport that a phone would send for <code>report</code> (the inverse of <a href="#report_from_rrc"><code>report_from_rrc</code></a>). The serving cell is <code>report.serving</code> or the strongest one; at most the eight strongest others fit in a report.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.1.0 (d2a79bf) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>

@@ -12,7 +12,7 @@ from .base import need
 
 def _faces(counts, indices, left_handed, pts):
     """Triangles of a USD mesh's polygons."""
-    from .insite import _face_triangles
+    from ..scene import polygon_faces
     out, o = [], 0
     for n in counts:
         idx = np.asarray(indices[o:o + n], int)
@@ -20,7 +20,7 @@ def _faces(counts, indices, left_handed, pts):
         if n == 3:
             tri = [(0, 1, 2)]
         elif n > 3:
-            tri = _face_triangles(pts[idx])
+            tri = polygon_faces(pts[idx], range(len(idx)))
         else:
             continue
         for t in tri:

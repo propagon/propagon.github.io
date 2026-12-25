@@ -37,9 +37,13 @@ Run it with ``propagon run setup.toml`` or :func:`run_config`.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
+import math
 import os
+import re
 import sys
+import warnings
 
 import numpy as np
 
@@ -85,10 +89,12 @@ def load_config(src) -> dict:
         text, ext = None, ""
         if isinstance(src, (str, os.PathLike)) and os.path.exists(src):
             ext = os.path.splitext(str(src))[1].lower()
-            with open(src) as f:
+            with open(src, encoding="utf-8-sig") as f:             # Notepad of Windows may put a mark in front
                 text = f.read()
         else:
             text = str(src)
+            if isinstance(src, os.PathLike) or "\n" not in text and re.search(r"\.(toml|json|ya?ml)\s*$", text, re.I):
+                raise FileNotFoundError(f"there is no setup file {text}")
         cfg = _parse(text, ext)
     return validate(cfg)
 
@@ -109,8 +115,54 @@ def _parse(text, ext):
     return tomllib.loads(text)
 
 
+_KEYS = {"simulation": ("model", "scenario", "fc", "bandwidth", "seed"),
+         "scene": ("city_grid", "geojson", "osm", "mesh", "center", "radius_m", "default_height"),
+         "coverage": ("method",),
+         "tcsl": ("atmosphere", "delay_scaling", "apply_threshold", "los", "xpr_db"),
+         "transmitters": ("position", "power_dbm", "name"),
+         "receivers": ("positions", "grid", "name"),
+         "output": ("dir", "formats")}
+
+
+def unknown_keys(cfg: dict) -> list:
+    """The settings of a setup that Propagon does not know, one sentence each.
+    A misspelled setting would otherwise have no effect."""
+    import inspect
+
+    from .coverage import coverage_map
+    from .hybrid import HybridModel
+    from .raytrace import RayTracer
+    from .scene import city_grid
+
+    def options(*functions, without=()):
+        return tuple(p for f in functions for p, v in inspect.signature(f).parameters.items()
+                     if p not in without and v.kind != v.VAR_KEYWORD)
+    keys = dict(_KEYS, raytrace=options(RayTracer, without=("scene", "seed")), hybrid=options(HybridModel, without=("scenario", "seed")))
+    if (cfg.get("simulation") or {}).get("model") == "coverage":
+        keys["raytrace"] += options(coverage_map, without=("sites", "x", "y", "z", "fc", "scene", "method", "tracer",
+                                                           "scenario", "bandwidth", "seed", "hybrid"))
+    out = []
+
+    def check(where, d, known):
+        for k in d if isinstance(d, dict) else ():
+            if k not in known:
+                near = difflib.get_close_matches(str(k), known, 1, 0.5)
+                out.append(f"unknown setting {where}{k}" + (f" (did you mean {near[0]}?)" if near else ""))
+    check("", cfg, tuple(keys))
+    for sec, known in keys.items():
+        for d in cfg[sec] if isinstance(cfg.get(sec), list) else [cfg.get(sec)]:
+            check(f"{sec}.", d, known)
+    scene, rx = cfg.get("scene"), cfg.get("receivers")
+    check("scene.city_grid.", scene.get("city_grid") if isinstance(scene, dict) else None, options(city_grid))
+    check("receivers.grid.", rx.get("grid") if isinstance(rx, dict) else None, ("x", "y", "z"))
+    return out
+
+
 def validate(cfg: dict) -> dict:
-    """Check a setup and fill defaults; raises ``ValueError`` with the field."""
+    """Check a setup and fill defaults; raises ``ValueError`` with the field
+    and warns about settings that it does not know."""
+    for text in unknown_keys(cfg):
+        warnings.warn(text, stacklevel=3)
     sim = cfg.setdefault("simulation", {})
     model = sim.setdefault("model", "3gpp")
     if model not in MODELS:
@@ -133,6 +185,11 @@ def validate(cfg: dict) -> dict:
     rx = cfg.get("receivers") or {}
     if "positions" not in rx and "grid" not in rx:
         raise ValueError("[receivers] needs positions = [[x, y, z], ...] or grid = {x=[a,b,n], y=[a,b,n], z=h}")
+    pos = rx.get("positions", [])
+    if isinstance(pos, list) and pos and isinstance(pos[0], (int, float)):               # one receiver
+        pos = [pos]
+    if not isinstance(pos, list) or any(not isinstance(p, list) or len(p) != 3 for p in pos):
+        raise ValueError("every receiver needs a position [x, y, z]")
     out = cfg.setdefault("output", {})
     out.setdefault("dir", "propagon-results")
     fm = out.setdefault("formats", ["json"])
@@ -143,27 +200,31 @@ def validate(cfg: dict) -> dict:
 
 
 def to_toml(cfg: dict) -> str:
-    """Write a setup dict as TOML (tables, arrays of tables, inline tables)."""
+    """Write a setup dict as TOML (tables, arrays of tables, inline tables).
+    TOML has no empty value: settings that are ``None`` are left out."""
     def val(v):
         if isinstance(v, bool):
             return "true" if v else "false"
         if isinstance(v, (int, float, np.integer, np.floating)):
             return repr(float(v)) if isinstance(v, (float, np.floating)) else str(int(v))
         if isinstance(v, str):
-            return json.dumps(v)
+            return json.dumps(v, ensure_ascii=False).replace("\x7f", "\\u007f")
         if isinstance(v, dict):
-            return "{ " + ", ".join(f"{k} = {val(x)}" for k, x in v.items()) + " }"
+            return "{ " + ", ".join(f"{key(k)} = {val(x)}" for k, x in v.items() if x is not None) + " }"
         return "[" + ", ".join(val(x) for x in v) + "]"
+
+    def key(k):
+        return k if re.fullmatch(r"[A-Za-z0-9_-]+", str(k)) else val(str(k))
     lines = []
     for sec, body in cfg.items():
         if isinstance(body, list) and body and all(isinstance(b, dict) for b in body):
             for b in body:
-                lines.append(f"[[{sec}]]")
-                lines += [f"{k} = {val(x)}" for k, x in b.items()]
+                lines.append(f"[[{key(sec)}]]")
+                lines += [f"{key(k)} = {val(x)}" for k, x in b.items() if x is not None]
                 lines.append("")
         elif isinstance(body, dict):
-            lines.append(f"[{sec}]")
-            lines += [f"{k} = {val(x)}" for k, x in body.items()]
+            lines.append(f"[{key(sec)}]")
+            lines += [f"{key(k)} = {val(x)}" for k, x in body.items() if x is not None]
             lines.append("")
     return "\n".join(lines)
 
@@ -171,7 +232,7 @@ def to_toml(cfg: dict) -> str:
 def save_config(cfg: dict, path) -> None:
     """Write a setup dictionary to ``path`` as JSON (``.json``) or TOML (any other extension)."""
     ext = os.path.splitext(str(path))[1].lower()
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(json.dumps(cfg, indent=2) if ext == ".json" else to_toml(cfg))
 
 
@@ -262,13 +323,24 @@ def run_config(src, base_dir=None, write: bool = True) -> dict:
                     p = HybridModel(sim["scenario"], seed=seed + k, **hk).apply(p)
             out_paths.append(p)
         res["paths"] = out_paths
-        summary["links"] = [dict(tx=k, rx=i, gain_db=float(p.gain_db()[i]), n_paths=int(p.n_paths[i]),
-                                 los=bool(p.los()[i]), delay_spread_ns=float(p.delay_spread()[i] * 1e9))
-                            for k, p in enumerate(out_paths) for i in range(p.n_rx)]
+        summary["links"] = [dict(tx=k, rx=i, gain_db=float(g), n_paths=int(n), los=bool(los), delay_spread_ns=float(ds * 1e9))
+                            for k, p in enumerate(out_paths)
+                            for i, (g, n, los, ds) in enumerate(zip(p.gain_db(), p.n_paths, p.los(), p.delay_spread()))]
     res["summary"] = summary
     if write:
         res["files"] = write_outputs(res, os.path.join(base, cfg["output"]["dir"]))
     return res
+
+
+def _finite(x):
+    """JSON has no infinite numbers and no NaN: the gain of a link without a path is ``null``."""
+    if isinstance(x, dict):
+        return {k: _finite(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_finite(v) for v in x]
+    if isinstance(x, (float, np.floating)) and not math.isfinite(x):
+        return None
+    return x
 
 
 def write_outputs(res: dict, out_dir) -> list:
@@ -280,10 +352,10 @@ def write_outputs(res: dict, out_dir) -> list:
     fm = cfg["output"]["formats"]
     if "json" in fm:
         fn = os.path.join(out_dir, "summary.json")
-        with open(fn, "w") as f:
-            json.dump(dict(res["summary"], config=cfg), f, indent=2, default=float)
+        with open(fn, "w", encoding="utf-8") as f:
+            json.dump(_finite(dict(res["summary"], config=cfg)), f, indent=2, default=float)
         files.append(fn)
-    with open(os.path.join(out_dir, "setup.toml"), "w") as f:
+    with open(os.path.join(out_dir, "setup.toml"), "w", encoding="utf-8") as f:
         f.write(to_toml(cfg))
     files.append(os.path.join(out_dir, "setup.toml"))
     for k, p in enumerate(res.get("paths", [])):
@@ -299,6 +371,15 @@ def write_outputs(res: dict, out_dir) -> list:
         if "ns3-qd" in fm:
             files += export_ns3_qd(p, os.path.join(out_dir, "ns3"), scenario=f"tx{k}")["files"]
     if res.get("channels") is not None:
+        if "csv" in fm:
+            import csv
+            fn = os.path.join(out_dir, "links.csv")
+            with open(fn, "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, ["tx", "rx", *res["summary"]["links"][0]])
+                w.writeheader()
+                n_rx = res["summary"]["n_rx"]
+                w.writerows(dict(tx=i // n_rx, rx=i % n_rx, **x) for i, x in enumerate(res["summary"]["links"]))
+            files.append(fn)
         if "npz" in fm:
             for k, c in enumerate(res["channels"]):
                 fn = os.path.join(out_dir, f"channel_{k}.npz")
@@ -306,7 +387,15 @@ def write_outputs(res: dict, out_dir) -> list:
                 files.append(fn)
         if "ns3-qd" in fm:
             files += export_ns3_qd(res["channels"], os.path.join(out_dir, "ns3"), scenario="propagon")["files"]
-    if res.get("coverage") is not None and ("npz" in fm or "csv" in fm):
+    if res.get("coverage") is not None and "csv" in fm:
+        cov = res["coverage"]
+        X, Y = np.meshgrid(cov.x, cov.y)
+        fn = os.path.join(out_dir, "coverage.csv")
+        np.savetxt(fn, np.column_stack([np.ravel(v) for v in (X, Y, cov.best_rx_dbm, cov.best_server, cov.sinr_db)]),
+                   fmt=["%.3f", "%.3f", "%.3f", "%d", "%.3f"], delimiter=",", comments="",
+                   header="x,y,best_rx_dbm,best_server,sinr_db", encoding="utf-8")
+        files.append(fn)
+    if res.get("coverage") is not None and "npz" in fm:
         cov = res["coverage"]
         fn = os.path.join(out_dir, "coverage.npz")
         np.savez_compressed(fn, x=cov.x, y=cov.y, rx_dbm=cov.rx_dbm, best_rx_dbm=cov.best_rx_dbm,
@@ -371,11 +460,25 @@ def main(argv=None) -> int:
     elif a.cmd == "example":
         print(EXAMPLE)
     elif a.cmd == "check":
-        cfg = load_config(a.setup)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")                        # printed below
+            cfg = load_config(a.setup)
+        wrong = unknown_keys(cfg)
+        base = os.path.dirname(os.path.abspath(a.setup))
+        wrong += [f"there is no file {cfg['scene'][k]} (scene.{k})" for k in ("geojson", "osm", "mesh")
+                  if isinstance(cfg.get("scene", {}).get(k), str) and not os.path.exists(os.path.join(base, cfg["scene"][k]))]
+        if wrong:
+            print("\n".join(wrong))
+            return 1
         print(f"ok: model {cfg['simulation']['model']}, {len(cfg['transmitters'])} transmitter(s)")
     elif a.cmd == "dataset":
         from . import ai
         k = a.kind
+        folder = os.path.dirname(os.path.abspath(a.out or "."))
+        if a.samples < 1:
+            ap.error("--samples must be at least 1")
+        if not os.path.isdir(folder):
+            ap.error(f"there is no folder {folder}")
         if k.startswith("csi"):
             d = ai.csi_dataset(a.samples, "prediction" if k.endswith("prediction") else "compression",
                                seed=a.seed, progress=True)

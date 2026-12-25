@@ -8,11 +8,12 @@
 <tr><td><a href="#GaussianField"><code>GaussianField</code></a></td><td>class · Zero-mean, unit-variance 2-D Gaussian field with exponential ACF.</td></tr>
 <tr><td><a href="#FieldBank"><code>FieldBank</code></a></td><td>class · Lazily created, reproducible fields keyed by a tuple (e.g. tx, state, name).</td></tr>
 <tr><td><a href="#SpatialRNG"><code>SpatialRNG</code></a></td><td>class · Drop-in for the few numpy.random.Generator methods used to draw clusters, returning spatially consistent values (TR 38.901 Sec. 7.6.3.1).</td></tr>
+<tr><td><a href="#key_text"><code>key_text</code></a></td><td>repr as NumPy 2 writes it, also with older versions: seeds are made from it, and the same seed has to give the same channels everywhere.</td></tr>
 </tbody></table>
 <div class="api-obj">
 <h2 id="GaussianField" class="api-h"><span class="k">class</span>GaussianField</h2>
 <div class="api-sig"><b>GaussianField</b>(corr_dist: float, rng: np.random.Generator, n_sinusoids: int = 512)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/random_fields.py#L22">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/random_fields.py#L41">source</a></p>
 <p>Zero-mean, unit-variance 2-D Gaussian field with exponential ACF.</p>
 <p class="api-sec">Parameters</p>
 <p>corr_dist: Decorrelation distance in metres (<code>exp(-1)</code> correlation point). rng: <code>numpy.random.Generator</code> used to draw the field. n_sinusoids: Number of sinusoids. 512 gives a distribution that is Gaussian to within about 1 % in the tails relevant for channel modelling.</p>
@@ -25,7 +26,7 @@
 <div class="api-obj">
 <h2 id="FieldBank" class="api-h"><span class="k">class</span>FieldBank</h2>
 <div class="api-sig"><b>FieldBank</b>(seed: int | None, acf='exp', n_sinusoids: int = 512, dims: int = 2)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/random_fields.py#L56">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/random_fields.py#L75">source</a></p>
 <p>Lazily created, reproducible fields keyed by a tuple (e.g. tx, state, name).</p>
 <p><code>acf</code>, <code>n_sinusoids</code> and <code>dims</code> choose the generator: the default (exponential ACF, 512 sinusoids, horizontal plane) is <a href="#GaussianField"><code>GaussianField</code></a> as in Propagon 1.0-1.3; anything else uses <a href="{{docs}}api/propagon.sos/#SoS"><code>propagon.sos.SoS</code></a>.</p>
 <div class="api-meth">
@@ -42,7 +43,7 @@
 <div class="api-obj">
 <h2 id="SpatialRNG" class="api-h"><span class="k">class</span>SpatialRNG</h2>
 <div class="api-sig"><b>SpatialRNG</b>(bank: FieldBank, key: tuple, pos, corr_dist: float, rng, pos_b=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/random_fields.py#L108">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/random_fields.py#L127">source</a></p>
 <p>Drop-in for the few <code>numpy.random.Generator</code> methods used to draw clusters, returning spatially consistent values (TR 38.901 Sec. 7.6.3.1).</p>
 <p>The k-th call returns values of the k-th set of independent fields evaluated at <code>pos</code> (and <code>pos_b</code> for links where both ends move), so two nearby receivers, or one receiver at two nearby positions, draw similar clusters. <code>integers</code> (used only to seed auxiliary generators) falls back to <code>rng</code>.</p>
 <div class="api-meth">
@@ -72,4 +73,10 @@
 
 </div>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.1.0 (d2a79bf) by <code>tools/build_api.py</code>.</p>
+<div class="api-obj">
+<h2 id="key_text" class="api-h"><span class="k">def</span>key_text</h2>
+<div class="api-sig"><b>key_text</b>(x) -&gt; str</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/random_fields.py#L22">source</a></p>
+<p><code>repr</code> as NumPy 2 writes it, also with older versions: seeds are made from it, and the same seed has to give the same channels everywhere.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>

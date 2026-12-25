@@ -565,11 +565,11 @@ class CSIPredictor:
         return cls(MLP.from_dict(d["net"]), d["n_obs"], d.get("horizon", 1), d.get("info", {}))
 
     def save(self, path):
-        Path(path).write_text(json.dumps(self.to_dict()))
+        Path(path).write_text(json.dumps(self.to_dict()), encoding="utf-8")
 
     @classmethod
     def load(cls, path):
-        return cls.from_dict(json.loads(Path(path).read_text()))
+        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
 
 
 def train_predictor(past, fut, hidden: int = 64, epochs: int = 20, batch: int = 8192, lr: float = 3e-3,
@@ -634,7 +634,7 @@ def csi_models(path=None) -> dict:
     ``"Y"`` and ``"Z"`` for the three payload ranges and the ``"predictor"``,
     trained by ``tools/train_csi.py`` on :func:`propagon.ai.csi_dataset` data
     (TR 38.843 Table 6.2.1-1 UMa assumptions at 2 GHz)."""
-    d = json.loads(Path(path or DATA / "csi_models.json").read_text())
+    d = json.loads(Path(path or DATA / "csi_models.json").read_text(encoding="utf-8"))
     out = {k: CSICompressor.from_dict(v) for k, v in d["compressors"].items()}
     out["predictor"] = CSIPredictor.from_dict(d["predictor"])
     out["info"] = d.get("info", {})
@@ -686,7 +686,7 @@ def evaluate_prediction(past, fut, predictor=None, wiener=None, speed_kmh=None) 
 def companies_38843() -> dict:
     """Company results of the TR 38.843 V19.0.0 CSI workbooks (see
     ``tools/extract_38843_csi.py``)."""
-    return json.loads((DATA / "ai_csi_38843.json").read_text())
+    return json.loads((DATA / "ai_csi_38843.json").read_text(encoding="utf-8"))
 
 
 def _pct(x):

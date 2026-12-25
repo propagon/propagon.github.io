@@ -305,7 +305,7 @@ def load_alist(source) -> np.ndarray:
     """Parity-check matrix from alist text (a file path or the text itself)."""
     text = source
     if "\n" not in str(source):
-        with open(source) as f:
+        with open(source, encoding="utf-8") as f:
             text = f.read()
     vals = [int(v) for v in text.split()]
     n, m = vals[0], vals[1]
@@ -338,7 +338,7 @@ def write_alist(H, path=None) -> str:
     lines += [pad(c, mc) for c in cols] + [pad(r, mr) for r in rows]
     text = "\n".join(lines) + "\n"
     if path:
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             f.write(text)
     return text
 

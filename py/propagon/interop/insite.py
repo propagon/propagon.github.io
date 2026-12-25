@@ -37,6 +37,7 @@ import numpy as np
 from ..geometry import SPEED_OF_LIGHT
 from ..materials import MATERIALS, Material
 from ..raytrace import INTER_DIFFRACTION, INTER_REFLECTION, INTER_SCATTERING
+from ..scene import polygon_faces
 from .base import (INTER_TRANSMISSION, build_paths, carrier_phase_sign, make_scenario, path_length,
                    single_polarization, split_transmissions, unit_from_zenith_azimuth, warn, zenith_azimuth)
 
@@ -133,23 +134,6 @@ def _material(b: _Block) -> Material:
     return Material(name=name, a=eps, b=0.0, c=sigma, d=0.0, thickness=d or 0.2, source=f"Wireless InSite, {src}")
 
 
-def _face_triangles(v):
-    """Triangles of a planar polygon in 3D, keeping its winding."""
-    if len(v) == 3:
-        return [(0, 1, 2)]
-    from ..scene import triangulate
-    w = np.roll(v, -1, 0)
-    n = np.cross(v, w).sum(0)                           # Newell normal
-    ax = int(np.argmax(np.abs(n)))
-    q = np.delete(v, ax, axis=1)
-    if ax == 1:
-        q = q[:, ::-1]
-    if n[ax] >= 0:
-        return triangulate(q)
-    m = len(v) - 1
-    return [(m - a, m - b, m - c) for a, b, c in triangulate(q[::-1])]
-
-
 def load_insite_scene(source, ground: str = "auto"):
     """The scene of a Wireless InSite project: every ``.city``, ``.ter``,
     ``.flp``, ``.object`` and ``.obj`` keyword file of a folder, or one such file.
@@ -200,7 +184,7 @@ def load_insite_scene(source, ground: str = "auto"):
                 vs, fs = parts.setdefault(mi, ([], []))
                 base = sum(map(len, vs))
                 vs.append(v)
-                fs += [(a + base, b + base, c + base) for a, b, c in _face_triangles(v)]
+                fs += [(a + base, b + base, c + base) for a, b, c in polygon_faces(v, range(len(v)))]
             for mi, (vs, fs) in parts.items():
                 shapes.append(dict(name=st.name or f"{f.stem} {si + 1}", vertices=np.concatenate(vs),
                                    faces=np.array(fs), material=mats[mi]))

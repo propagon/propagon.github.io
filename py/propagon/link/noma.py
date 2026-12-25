@@ -32,7 +32,7 @@ from .metrics import _q
 
 @functools.lru_cache(maxsize=1)
 def _data():
-    with open(os.path.join(os.path.dirname(__file__), "data", "ts38812_noma.json")) as f:
+    with open(os.path.join(os.path.dirname(__file__), "data", "ts38812_noma.json"), encoding="utf-8") as f:
         return json.load(f)
 
 

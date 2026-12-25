@@ -19,6 +19,25 @@ import zlib
 import numpy as np
 
 
+def key_text(x) -> str:
+    """``repr`` as NumPy 2 writes it, also with older versions: seeds are made
+    from it, and the same seed has to give the same channels everywhere."""
+    if int(np.__version__.split(".")[0]) >= 2:
+        return repr(x)
+    if isinstance(x, np.bool_):
+        return f"np.{bool(x)}_"
+    if isinstance(x, np.generic):
+        return f"np.{type(x).__name__}({x!r})"
+    if type(x) is tuple:
+        return "(" + ", ".join(map(key_text, x)) + (",)" if len(x) == 1 else ")")
+    if type(x) is list:
+        return "[" + ", ".join(map(key_text, x)) + "]"
+    if type(x) is dict:
+        return "{" + ", ".join(f"{key_text(k)}: {key_text(v)}" for k, v in x.items()) + "}"
+    return repr(x)
+
+
+
 class GaussianField:
     """Zero-mean, unit-variance 2-D Gaussian field with exponential ACF.
 
@@ -73,7 +92,7 @@ class FieldBank:
         return self.acf == "exp" and self.n_sinusoids == 512 and self.dims == 2
 
     def _rng(self, full):
-        entropy = [zlib.crc32(repr(k).encode()) for k in full]
+        entropy = [zlib.crc32(key_text(k).encode()) for k in full]
         ss = np.random.SeedSequence([0 if self.seed is None else self.seed] + entropy)
         return np.random.default_rng(ss)
 

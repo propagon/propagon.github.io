@@ -27,6 +27,7 @@ import bz2
 import gzip
 import json
 import math
+import re
 import struct
 import warnings
 import xml.etree.ElementTree as ET
@@ -134,6 +135,31 @@ def triangulate(poly):
     for k in range(1, len(idx) - 1):
         tris.append((idx[0], idx[k], idx[k + 1]))
     return tris
+
+
+def polygon_faces(v, ids) -> list:
+    """Triangles of the polygon with the corners ``v[ids]`` in 3D, keeping its
+    winding. A polygon with a notch, such as a wall around a door, keeps it."""
+    n = len(ids)
+    if n > 3:
+        p = [tuple(map(float, v[i])) for i in ids]
+        o = p[0]
+        q = [(x - o[0], y - o[1], z - o[2]) for x, y, z in p]
+        normal = [0.0, 0.0, 0.0]                                 # Newell's
+        for (x0, y0, z0), (x1, y1, z1) in zip(q, q[1:] + q[:1]):
+            normal[0] += y0 * z1 - z0 * y1
+            normal[1] += z0 * x1 - x0 * z1
+            normal[2] += x0 * y1 - y0 * x1
+        k = max(range(3), key=lambda i: abs(normal[i]))
+        a, b = ((1, 2), (2, 0), (0, 1))[k]
+        if normal[k] < 0:
+            a, b = b, a
+        flat = [(x[a], x[b]) for x in q]
+        turns = [(q1[0] - q0[0]) * (q2[1] - q1[1]) - (q1[1] - q0[1]) * (q2[0] - q1[0])
+                 for q0, q1, q2 in zip(flat, flat[1:] + flat[:1], flat[2:] + flat[:2])]
+        if min(turns) < -1e-9 * abs(normal[k]):
+            return [[ids[i] for i in t] for t in triangulate(flat)]
+    return [[ids[0], ids[k], ids[k + 1]] for k in range(1, n - 1)]
 
 
 def points_in_polygon(pts, poly):
@@ -1384,9 +1410,10 @@ def fetch_overture(south: float, west: float, north: float, east: float, release
 
 
 def read_obj(path):
-    """Vertices and triangle faces of a Wavefront OBJ (polygons are fan-split)."""
+    """Vertices and triangle faces of a Wavefront OBJ (polygons are cut into triangles)."""
     v, f = [], []
-    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+    text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
+    for line in re.sub(r"\\[ \t]*\r?\n", " ", text).splitlines():
         s = line.split()
         if not s:
             continue
@@ -1395,8 +1422,9 @@ def read_obj(path):
         elif s[0] == "f":
             ids = [int(t.split("/")[0]) for t in s[1:]]
             ids = [i - 1 if i > 0 else len(v) + i for i in ids]
-            f += [[ids[0], ids[k], ids[k + 1]] for k in range(1, len(ids) - 1)]
-    return np.array(v, float), np.array(f, int).reshape(-1, 3)
+            f.append(ids)
+    v = np.array(v, float)
+    return v, np.array([t for ids in f for t in polygon_faces(v, ids)], int).reshape(-1, 3)
 
 
 def read_ply(path):
@@ -1418,33 +1446,46 @@ def read_ply(path):
              "ushort": "H", "uint16": "H", "int": "i", "int32": "i", "uint": "I", "uint32": "I",
              "float": "f", "float32": "f", "double": "d", "float64": "d"}
     verts, faces = None, []
+
+    def corners(props):
+        """Which property lists the corners of a face (others hold texture coordinates)."""
+        lists = [k for k, p in enumerate(props) if p[0] == "list"]
+        named = [k for k in lists if props[k][-1] in ("vertex_indices", "vertex_index")]
+        return (named or lists or [None])[0]
+
     if fmt == "ascii":
-        rows = raw[end:].decode("ascii").split("\n")
+        rows = raw[end:].decode("ascii", errors="replace").split("\n")
         k = 0
         for name, n, props in elems:
             if name == "vertex":
-                verts = np.array([[float(x) for x in rows[k + i].split()[:3]] for i in range(n)])
+                at = [[p[-1] for p in props].index(c) for c in "xyz"]
+                verts = np.array([[float(s[c]) for c in at] for s in (r.split() for r in rows[k:k + n])]).reshape(-1, 3)
             elif name == "face":
-                for i in range(n):
-                    s = [int(x) for x in rows[k + i].split()]
-                    ids = s[1:1 + s[0]]
-                    faces += [[ids[0], ids[j], ids[j + 1]] for j in range(1, len(ids) - 1)]
+                which = corners(props)
+                for row in rows[k:k + n]:
+                    s, pos = row.split(), 0
+                    for j, p in enumerate(props):
+                        size = int(s[pos]) if p[0] == "list" else 0
+                        if j == which:
+                            faces.append([int(x) for x in s[pos + 1:pos + 1 + size]])
+                            break
+                        pos += 1 + size
             k += n
     else:
         bo = "<" if "little" in fmt else ">"
         off = end
         for name, n, props in elems:
-            if name == "face" or any(p[0] == "list" for p in props):
+            if any(p[0] == "list" for p in props):
+                which = corners(props) if name == "face" else None
                 for _ in range(n):
-                    for p in props:
+                    for j, p in enumerate(props):
                         if p[0] == "list":
                             cnt_t, it = types[p[1]], types[p[2]]
                             (cnt,) = struct.unpack_from(bo + cnt_t, raw, off)
                             off += struct.calcsize(cnt_t)
-                            ids = struct.unpack_from(bo + it * cnt, raw, off)
+                            if j == which:
+                                faces.append(struct.unpack_from(bo + it * cnt, raw, off))
                             off += struct.calcsize(it) * cnt
-                            if name == "face":
-                                faces += [[ids[0], ids[j], ids[j + 1]] for j in range(1, len(ids) - 1)]
                         else:
                             off += struct.calcsize(types[p[0]])
             else:
@@ -1453,7 +1494,7 @@ def read_ply(path):
                 off += dt.itemsize * n
                 if name == "vertex":
                     verts = np.c_[arr["x"], arr["y"], arr["z"]].astype(float)
-    return verts, np.array(faces, int).reshape(-1, 3)
+    return verts, np.array([t for ids in faces for t in polygon_faces(verts, ids)], int).reshape(-1, 3)
 
 
 def from_mesh(path, material="concrete", scale: float = 1.0, offset=(0.0, 0.0, 0.0),

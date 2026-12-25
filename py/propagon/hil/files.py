@@ -98,7 +98,7 @@ def save_iq(path, x, sample_rate: float, frequency: float | None = None, scale: 
                  "core:sha512": hashlib.sha512(raw).hexdigest()}
         if description:
             about["core:description"] = description
-        meta.write_text(json.dumps({"global": about, "captures": [capture], "annotations": []}, indent=2) + "\n")
+        meta.write_text(json.dumps({"global": about, "captures": [capture], "annotations": []}, indent=2) + "\n", encoding="utf-8")
         return meta
     if kind == ".wv":
         _one(x, ".wv")
@@ -139,7 +139,7 @@ def load_iq(path, sample_rate: float | None = None, n_antennas: int = 1) -> Reco
     path = Path(path)
     kind = path.suffix.lower()
     if kind in (".sigmf-meta", ".sigmf-data", ".sigmf"):
-        meta = json.loads(path.with_suffix(".sigmf-meta").read_text())
+        meta = json.loads(path.with_suffix(".sigmf-meta").read_text(encoding="utf-8"))
         g = meta["global"]
         m = re.fullmatch(r"c([fiu]\d+)(?:_(le|be))?", g["core:datatype"])
         if not m:
@@ -201,7 +201,7 @@ def save_taps(path, channel, times=None) -> Path:
         _, R, U, P = h.shape
         t, r, u, p = (a.ravel() for a in np.meshgrid(times, range(R), range(U), range(P), indexing="ij"))
         d = np.broadcast_to(tau[:, None, None], h.shape).ravel() * 1e9
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             f.write(f"# Propagon tapped delay line, gain_db={gain:.4f}\n"
                     "time_s,rx,tx,path,delay_ns,real,imag\n")
             f.writelines(f"{t:.9g},{r},{u},{p},{d:.6f},{re:.8g},{im:.8g}\n"

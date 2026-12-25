@@ -408,7 +408,7 @@ def _observable(bg: int, Z: int, n_filler: int, ncb: int, N: int, Kp: int, recei
 @cache
 def l2s_data() -> dict:
     """The shipped calibration (``data/link_l2s.json``, made by ``tools/calibrate_l2s.py``)."""
-    with open(_DATA / "link_l2s.json") as f:
+    with open(_DATA / "link_l2s.json", encoding="utf-8") as f:
         return json.load(f)
 
 

@@ -216,7 +216,7 @@ class ScenarioParameters:
     def to_json(self, path=None, indent: int = 1) -> str:
         s = json.dumps(self.to_dict(), indent=indent)
         if path is not None:
-            Path(path).write_text(s)
+            Path(path).write_text(s, encoding="utf-8")
         return s
 
     def write_conf(self, path=None, write_defaults: bool = False, reference: str | None = None,
@@ -240,7 +240,7 @@ class ScenarioParameters:
             lines.append(f"{k:<22}= {_fmt(v)}")
         s = "\n".join(lines) + "\n"
         if path is not None:
-            Path(path).write_text(s)
+            Path(path).write_text(s, encoding="utf-8")
         return s
 
 
@@ -327,7 +327,7 @@ def parse_conf(text: str, name: str = "custom") -> ScenarioParameters:
 def read_conf(path) -> ScenarioParameters:
     """Read a parameter file in ``key = value % comment`` text form."""
     p = Path(path)
-    return parse_conf(p.read_text(errors="replace"), name=p.stem)
+    return parse_conf(p.read_text(errors="replace", encoding="utf-8"), name=p.stem)
 
 
 def from_json(src) -> ScenarioParameters:
@@ -336,7 +336,7 @@ def from_json(src) -> ScenarioParameters:
         d = src
     else:
         s = str(src)
-        d = json.loads(Path(s).read_text() if not s.lstrip().startswith("{") else s)
+        d = json.loads(Path(s).read_text(encoding="utf-8") if not s.lstrip().startswith("{") else s)
     vals = {}
     for k, v in d.get("parameters", {}).items():
         if isinstance(v, dict) and set(v) == {"real", "imag"}:

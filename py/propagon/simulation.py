@@ -22,7 +22,7 @@ from .antenna import AntennaArray
 from .clusters import ClusterSet, generate_clusters
 from .geometry import SPEED_OF_LIGHT, angles_of, rotation_matrix, unit_vector, wavelength
 from .layout import Receiver, Transmitter
-from .random_fields import FieldBank
+from .random_fields import FieldBank, key_text
 import dataclasses
 
 from .scenarios.tr38901 import LSP_NAMES, LinkParams, Scenario, car_loss, get_scenario, o2i_loss
@@ -678,7 +678,7 @@ class Simulation:
                 "polarization", "anchor_fc", "link_consistency", "k_profile", "element_delays",
                 "spread_matching", "o2i_low_loss", "o2i_corr_dist", "o2i_shared", "o2i_max_depth",
                 "frequencies")
-        s = repr([(k, getattr(self, k)) for k in keys] + [repr(self.scenario),
+        s = key_text([(k, getattr(self, k)) for k in keys] + [repr(self.scenario),
                   getattr(self.scenario, "release", None), repr(self.atmosphere),
                   repr(self.visibility)])
         return zlib.crc32(s.encode())
@@ -698,15 +698,15 @@ class Simulation:
         return self.fields.get((name[0], tx.key) + name[1:], corr_dist)(p_rx)
 
     def _link_rng(self, tx: Transmitter, rx: Receiver) -> np.random.Generator:
-        keys = [zlib.crc32(repr(tx.key).encode()),
-                zlib.crc32(repr(tuple(np.round(rx.track.positions[0], 3))).encode()),
+        keys = [zlib.crc32(key_text(tx.key).encode()),
+                zlib.crc32(key_text(tuple(np.round(rx.track.positions[0], 3))).encode()),
                 zlib.crc32(rx.name.encode())]
         return np.random.default_rng(np.random.SeedSequence(
             [0 if self.seed is None else self.seed] + keys))
 
     def _o2i_rng(self, rx: Receiver, p) -> np.random.Generator:
         """Generator for the building loss of one receiver, the same for every transmitter."""
-        keys = [zlib.crc32(b"o2i"), zlib.crc32(repr(tuple(np.round(p, 3))).encode()),
+        keys = [zlib.crc32(b"o2i"), zlib.crc32(key_text(tuple(np.round(p, 3))).encode()),
                 zlib.crc32(rx.name.encode())]
         return np.random.default_rng(np.random.SeedSequence([0 if self.seed is None else self.seed] + keys))
 
@@ -925,8 +925,8 @@ class Simulation:
             prev = cur
 
     def _pair_seed(self, tx, rx) -> list:
-        return [0 if self.seed is None else self.seed, zlib.crc32(repr(tx.key).encode()),
-                zlib.crc32(repr(tuple(np.round(rx.track.positions[0], 3))).encode()), 77]
+        return [0 if self.seed is None else self.seed, zlib.crc32(key_text(tx.key).encode()),
+                zlib.crc32(key_text(tuple(np.round(rx.track.positions[0], 3))).encode()), 77]
 
     def _plan(self, tx, rx, segment_length, overlap) -> list:
         """Segments of a track: snapshots ``idx``, fade variables ``u_in``/``u_out`` (0 to 1
@@ -1053,8 +1053,8 @@ class Simulation:
         return out
 
     def _segment_rng(self, tx, rx, k):
-        keys = [zlib.crc32(repr(tx.key).encode()),
-                zlib.crc32(repr(tuple(np.round(rx.track.positions[0], 3))).encode()),
+        keys = [zlib.crc32(key_text(tx.key).encode()),
+                zlib.crc32(key_text(tuple(np.round(rx.track.positions[0], 3))).encode()),
                 zlib.crc32(rx.name.encode()), 1000 + k]
         return np.random.default_rng(np.random.SeedSequence(
             [0 if self.seed is None else self.seed] + keys))

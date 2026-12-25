@@ -26,7 +26,7 @@ describes a stack.
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass
+from dataclasses import MISSING, dataclass, fields
 
 import numpy as np
 
@@ -157,6 +157,7 @@ def _load_itu():
 
 ITU_MATERIALS: dict[str, Material] = _load_itu()
 MATERIALS.update(ITU_MATERIALS)
+BUILT_IN = frozenset(MATERIALS)
 
 
 def itu_materials() -> dict:
@@ -246,3 +247,39 @@ def register_material(material: Material):
     """Add a user-defined material class (e.g. from measurements)."""
     MATERIALS[material.name] = material
     return material
+
+
+def material_to_dict(m: Material) -> dict:
+    """All values of a material for a JSON file (:func:`material_from_dict` reads
+    them back), with those of its layers that are not built in. A wall with an
+    inner structure (``surface``) cannot be stored: a warning says so."""
+    if m.surface is not None:
+        warnings.warn(f"the inner structure of the wall {m.name!r} cannot be stored: it becomes a plain wall",
+                      stacklevel=3)
+    d = {}
+    for f in fields(Material):
+        v = getattr(m, f.name)
+        if f.name in ("surface", "layers") or (f.name not in ("f_range_ghz", "thickness") and f.default is not MISSING
+                                               and v == f.default):
+            continue
+        if f.name == "bands":
+            v = [[float(x) for x in b] for b in v]
+        elif isinstance(v, (tuple, list)):
+            v = [float(x) for x in v]
+        elif not isinstance(v, (str, bool)):
+            v = float(v)
+        d[f.name] = v
+    if m.layers:
+        d["layers"] = [[x if isinstance(x, str) and x in BUILT_IN else material_to_dict(get_material(x)), float(t)]
+                       for x, t in m.layers]
+    return d
+
+
+def material_from_dict(d: dict) -> Material:
+    """The material that :func:`material_to_dict` described. Unknown keys are ignored."""
+    known = {f.name for f in fields(Material)} - {"surface"}
+    kw = {k: v for k, v in d.items() if k in known}
+    kw["f_range_ghz"] = tuple(kw.get("f_range_ghz", (0.001, 1000.0)))
+    kw["bands"] = tuple(tuple(b) for b in kw.get("bands", ()))
+    kw["layers"] = tuple((material_from_dict(x) if isinstance(x, dict) else x, float(t)) for x, t in kw.get("layers", ()))
+    return Material(**kw)

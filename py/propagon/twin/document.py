@@ -17,14 +17,14 @@ from __future__ import annotations
 import copy
 import json
 import math
-from dataclasses import asdict, fields
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
 from ..antenna import AntennaArray
 from ..coverage import Site
-from ..materials import MATERIALS, Material, get_material
+from ..materials import BUILT_IN, MATERIALS, Material, get_material, material_from_dict, material_to_dict
 from ..objects import SceneObject, box, bus, car, drone, truck, van
 from ..scene import Building, Scene, clean_polygon
 
@@ -369,7 +369,7 @@ class SiteModel:
     def to_dict(self) -> dict:
         used = {v.get(k) for t in self.things.values() for v in t.values() for k in ("material", "roof_material")}
         used.add(self.settings["ground_material"])
-        own = {m: _material_dict(MATERIALS[m]) for m in sorted(x for x in used if x and x not in _BUILT_IN)}
+        own = {m: material_to_dict(get_material(m)) for m in sorted(x for x in used if x and x not in BUILT_IN)}
         return dict(propagon="site", format=1, settings=copy.deepcopy(self.settings),
                     **({"materials": own} if own else {}), **{k: copy.deepcopy(v) for k, v in self.things.items() if v})
 
@@ -379,10 +379,13 @@ class SiteModel:
             raise ValueError("this is not a Propagon site")
         if d.get("format", 1) > 1:
             raise ValueError("this site was written by a newer version of Propagon")
-        for name, m in d.get("materials", {}).items():
-            if name not in MATERIALS:
-                known = {f.name for f in fields(Material)}
-                MATERIALS[name] = Material(**{k: _frozen(v) for k, v in m.items() if k in known})
+        names = {name: _own_material(material_from_dict({**m, "name": name})) for name, m in d.get("materials", {}).items()}
+        if any(k != v for k, v in names.items()):          # taken by another site or map of this session
+            d = copy.deepcopy(d)
+            for v in (d.get("settings", {}), *(v for k in KINDS for v in d.get(k, {}).values())):
+                for key in ("material", "roof_material", "ground_material"):
+                    if isinstance(v, dict) and isinstance(v.get(key), str):
+                        v[key] = names.get(v[key], v[key])
         s = cls(**d.get("settings", {}))
         s.apply(*(dict(op="add", what=k, id=i, value=v) for k in KINDS for i, v in d.get(k, {}).items()), undoable=False)
         s.version = 0
@@ -419,9 +422,7 @@ class SiteModel:
         """A document of an existing scene and its
         :class:`~propagon.coverage.Site` cells. Names are kept; things without
         a name, or with one that is taken, get one."""
-        def own(m):
-            MATERIALS.setdefault(m.name, m)
-            return m.name
+        own = _own_material
         kw = dict(ground_z=scene.ground_z, ground_material=own(scene.ground_material),
                   origin=list(scene.origin) if scene.origin else None)
         s = cls(**{**kw, **settings})
@@ -471,12 +472,16 @@ class SiteModel:
         return s
 
 
-_BUILT_IN = frozenset(MATERIALS)
+def _own_material(m: Material) -> str:
+    """The name under which a site finds ``m``. Sites name their materials, so
+    one whose name is taken by another material gets a number."""
+    name, k = m.name, 2
+    while name in MATERIALS and not _alike(MATERIALS[name], m):
+        name, k = f"{m.name} ({k})", k + 1
+    if name not in MATERIALS:
+        MATERIALS[name] = m if name == m.name else replace(m, name=name)
+    return name
 
 
-def _frozen(v):
-    return tuple(map(_frozen, v)) if isinstance(v, list) else v
-
-
-def _material_dict(m: Material) -> dict:
-    return json.loads(json.dumps(asdict(m), default=lambda x: np.asarray(x).tolist()))
+def _alike(a: Material, b: Material) -> bool:
+    return a is b or replace(a, name="", source="") == replace(b, name="", source="")

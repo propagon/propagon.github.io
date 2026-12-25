@@ -105,7 +105,7 @@ _REF = None
 def _load():
     global _REF
     if _REF is None:
-        with open(DATA) as f:
+        with open(DATA, encoding="utf-8") as f:
             _REF = json.load(f)
     return _REF
 
@@ -139,7 +139,7 @@ _SBFD = None
 def _load_sbfd():
     global _SBFD
     if _SBFD is None:
-        with open(SBFD_DATA) as f:
+        with open(SBFD_DATA, encoding="utf-8") as f:
             _SBFD = json.load(f)
     return _SBFD
 

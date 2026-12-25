@@ -265,7 +265,7 @@ def fetch_powder(dest, files=tuple(POWDER_FILES)) -> Path:
 def _read_json(src):
     if isinstance(src, dict):
         return src
-    return json.loads(Path(src).read_text())
+    return json.loads(Path(src).read_text(encoding="utf-8"))
 
 
 def load_powder(src, zone: int = 12) -> RSSData:

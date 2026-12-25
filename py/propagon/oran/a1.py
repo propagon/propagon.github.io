@@ -31,7 +31,7 @@ _COMMON = "common_1.0.0"
 
 @lru_cache(maxsize=1)
 def _document() -> dict:
-    return json.loads((resources.files("propagon.oran") / "data" / "a1_policies.json").read_text())
+    return json.loads((resources.files("propagon.oran") / "data" / "a1_policies.json").read_text(encoding="utf-8"))
 
 
 def policy_types() -> dict:

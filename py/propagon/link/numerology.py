@@ -35,7 +35,7 @@ _BW = None
 def _bandwidth_tables():
     global _BW
     if _BW is None:
-        with open(os.path.join(os.path.dirname(__file__), "data", "nr_bandwidths.json")) as f:
+        with open(os.path.join(os.path.dirname(__file__), "data", "nr_bandwidths.json"), encoding="utf-8") as f:
             _BW = json.load(f)
     return _BW
 
