@@ -467,7 +467,7 @@ runner('cf-run', async () => {
 // TR 38.858 SBFD evaluation: mean Average-UPT gain of SBFD Alt 2 and Alt 4 over legacy TDD at the three loads,
 // Propagon (examples/system/08_duplex.py, docs/system-duplex.json of the simulator, System 1.3.0) next to the
 // minimum, median and maximum of the companies' results in the TR 38.858 Annex B.2 workbook (packet option 2)
-const DX_EVAL = {"cases":["Alt 2 low","Alt 2 medium","Alt 2 high","Alt 4 low","Alt 4 medium","Alt 4 high"],"dl":{"min":[-43.7,-60.1,-81.7,-38.5,-66.1,-72.2],"median":[-27.9,-36.7,-49.2,-16.9,-30.0,-33.1],"max":[-1.7,-5.2,-5.5,3.9,1.8,0.8],"propagon":[-11.3,-21.6,-43.5,9.9,2.2,-20.2]},"ul":{"min":[-27.2,-46.7,-48.3,-68.2,-97.0,-99.9],"median":[62.4,47.7,33.4,19.6,-10.0,-37.1],"max":[147.7,138.9,133.9,102.4,93.5,88.6],"propagon":[113.6,108.7,133.8,56.9,41.5,37.2]},"yRange":[-125,175]};
+const DX_EVAL = {"cases":["Alt 2 low","Alt 2 medium","Alt 2 high","Alt 4 low","Alt 4 medium","Alt 4 high"],"dl":{"min":[-43.7,-60.1,-81.7,-38.5,-66.1,-72.2],"median":[-27.9,-36.7,-49.2,-16.9,-30.0,-33.1],"max":[-1.7,-5.2,-5.5,3.9,1.8,0.8],"propagon":[-11.8,-21.9,-43.8,9.5,2.5,-18.8]},"ul":{"min":[-27.2,-46.7,-48.3,-68.2,-97.0,-99.9],"median":[62.4,47.7,33.4,19.6,-10.0,-37.1],"max":[147.7,138.9,133.9,102.4,93.5,88.6],"propagon":[113.1,113.0,138.4,57.7,46.5,41.7]},"yRange":[-125,175]};
 const dxSync = () => { $('dx-coord').disabled = $('dx-frame').value !== 'dynamic'; };
 $('dx-frame').addEventListener('change', dxSync); dxSync();
 runner('dx-run', async () => {
