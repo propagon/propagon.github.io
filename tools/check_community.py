@@ -52,8 +52,8 @@ VERSION_RE = re.compile(r"\d{1,4}\.\d{1,4}\.\d{1,4}")
 MAX_BYTES = 500_000_000
 FIRST = (9, 1, 0)                     # the first Propagon with ``propagon atlas check``
 # The first Propagon that gives scattered paths their right power: files whose tracer scatters must be made with it or
-# a newer one, files traced without scattering may be older. None until that release is out.
-SCATTERING_FIXED = None
+# a newer one, files traced without scattering may be older (for now FIRST asks the same of every file).
+SCATTERING_FIXED = (9, 1, 0)
 UA = {"User-Agent": "propagon-site"}
 CHECKS = ("Change", "Download", "Format", "Contents", "Traced again", "Entry", "Views")
 
