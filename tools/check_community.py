@@ -51,6 +51,9 @@ URL_RE = re.compile(r"https://zenodo\.org/records/(\d{1,12})/files/([A-Za-z0-9._
 VERSION_RE = re.compile(r"\d{1,4}\.\d{1,4}\.\d{1,4}")
 MAX_BYTES = 500_000_000
 FIRST = (9, 1, 0)                     # the first Propagon with ``propagon atlas check``
+# The first Propagon that gives scattered paths their right power: files whose tracer scatters must be made with it or
+# a newer one, files traced without scattering may be older. None until that release is out.
+SCATTERING_FIXED = None
 UA = {"User-Agent": "propagon-site"}
 CHECKS = ("Change", "Download", "Format", "Contents", "Traced again", "Entry", "Views")
 
@@ -209,10 +212,25 @@ def _download(url, path, limit):
 
 
 def _made_with(path):
+    """The manifest's created_by and the settings of the tracer that made the file."""
     with zipfile.ZipFile(path) as z:
         if z.getinfo("manifest.json").file_size > 50_000_000:
             raise ValueError("manifest.json larger than 50 MB")
-        return json.loads(z.read("manifest.json")).get("created_by")
+        man = json.loads(z.read("manifest.json"))
+    tracer = man.get("tracer") if isinstance(man, dict) else None
+    return man.get("created_by") if isinstance(man, dict) else None, tracer if isinstance(tracer, dict) else {}
+
+
+def _too_old(v, tracer):
+    """Why a file made with Propagon v (a checked x.y.z) cannot be listed, or None."""
+    ver = tuple(int(x) for x in v.split("."))
+    if ver < FIRST:
+        return (f"made with propagon {v}: trace it again with Propagon {'.'.join(map(str, FIRST))} or newer "
+                f"(Scenario.retrace), which has the check")
+    if SCATTERING_FIXED and tracer.get("scattering") and ver < SCATTERING_FIXED:
+        return (f"made with propagon {v}, which gives scattered paths too much power: trace it again with Propagon "
+                f"{'.'.join(map(str, SCATTERING_FIXED))} or newer (Scenario.retrace), or without scattering")
+    return None
 
 
 def _save(work, results, extra=None):
@@ -264,15 +282,15 @@ def cmd_check(a) -> int:
     res.append(("Download", True, f"{n / 1e6:.1f} MB from Zenodo record {rec_id} in {secs:.0f} s; size, MD5 and "
                                   f"SHA-256 match the record and the entry"))
     try:
-        made = _made_with(path)
+        made, tracer = _made_with(path)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         return stop("Format", f"no readable manifest ({md(exc, 120)})")
     v = str(e.get("propagon", ""))
     if not VERSION_RE.fullmatch(v) or made != f"propagon {v}":
         return stop("Format", f"the file was made with {md(made, 60)}, the entry names propagon {md(v, 20)}")
-    if tuple(int(x) for x in v.split(".")) < FIRST and not a.propagon:
-        return stop("Format", f"made with propagon {v}: trace it again with Propagon "
-                              f"{'.'.join(map(str, FIRST))} or newer (Scenario.retrace), which has the check")
+    why = None if a.propagon else _too_old(v, tracer)      # --propagon: a local package, for trying the check
+    if why:
+        return stop("Format", why)
     venv = work / "venv"
     spec = a.propagon or f"propagon=={v}"
     t0 = time.time()
