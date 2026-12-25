@@ -336,7 +336,7 @@
   // show the scenario `name` in `host`; resolves once it is drawn, rejects when it cannot be
   async function show(host, name) {
     await loadViewer();
-    const res = await fetch(`../data/atlas/scene/${encodeURIComponent(name)}.json`);
+    const res = await fetch(`../data/atlas/scene/${name.split('/').map(encodeURIComponent).join('/')}.json`);  // community/<name>: a folder
     if (!res.ok) throw new Error('No 3D view for this scenario yet.');
     const S = decode(await res.json());
     if (!host.isConnected) return null;                     // another scenario was chosen meanwhile
