@@ -128,6 +128,8 @@ def ground(x, y, height: float = 1.5, scene=None, cell_samples: int = 1) -> MapS
     ter = getattr(scene, "terrain", None) if scene is not None else None
     if ter is not None:
         pts[:, 2] += ter.height(pts[:, 0], pts[:, 1])
+    elif scene is not None:
+        pts[:, 2] += scene.ground_z
     dx = float(np.diff(x).mean()) if len(x) > 1 else 1.0
     dy = float(np.diff(y).mean()) if len(y) > 1 else 1.0
     k = int(max(1, cell_samples))
@@ -595,6 +597,13 @@ def _radio_map_sbr(sites, surface, fc, tracer, precs, rx_antenna, coherent, band
     from .sbr import sbr_gains
     if coherent:
         raise ValueError("method='sbr' adds ray powers: coherent=True needs method='paths'")
+    sc = tracer.scene
+    left = [n for n, have in (("trees and weather", sc.volumes), ("round pillars", sc.pillars), ("people", sc.bodies),
+                              ("the inside of patterned walls", any(m.surface is not None for m in sc.materials)),
+                              ("waves over the terrain", tracer.terrain_waves is not None)) if have]
+    if left:
+        import warnings
+        warnings.warn(f"method='sbr' leaves out {', '.join(left)}: use method='paths'", stacklevel=3)
     S = len(sites)
     acc = [sbr_gains(tracer, site, surface, fc, precoders=w, rx_antenna=rx_antenna, samples=samples, engine=engine)
            for site, w in zip(sites, precs)]

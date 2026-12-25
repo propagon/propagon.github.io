@@ -243,11 +243,11 @@ class NeuralReceiver:
 
     def save(self, path, precision: str = "float32") -> None:
         """Write the receiver as JSON (weights as base64 ``precision`` floats)."""
-        Path(path).write_text(json.dumps(self.to_dict(precision), separators=(",", ":")))
+        Path(path).write_text(json.dumps(self.to_dict(precision), separators=(",", ":")), encoding="utf-8")
 
     @classmethod
     def load(cls, path) -> NeuralReceiver:
-        return cls.from_dict(json.loads(Path(path).read_text()))
+        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
 
     def __repr__(self):
         return (f"NeuralReceiver(n_rx={self.n_rx}, scheme={self.scheme!r}, channels={self.channels}, "

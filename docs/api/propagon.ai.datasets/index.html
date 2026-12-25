@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">datasets</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -195,9 +195,11 @@
 <a href="../../api/propagon.ai.hub/">hub</a>
 <a href="../../api/propagon.ai.radiomap/">radiomap</a>
 </details>
-<details class="dgroup dfold"><summary><span><code>propagon.atlas</code></span><i>7</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon.atlas</code></span><i>9</i></summary>
 <a href="../../api/propagon.atlas/">propagon.atlas</a>
 <a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.cli/">cli</a>
+<a href="../../api/propagon.atlas.community/">community</a>
 <a href="../../api/propagon.atlas.dataset/">dataset</a>
 <a href="../../api/propagon.atlas.format/">format</a>
 <a href="../../api/propagon.atlas.generator/">generator</a>
@@ -591,7 +593,7 @@
 <p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/datasets.py#L254">source</a></p>
 <p>CSI dataset for AI/ML CSI compression or prediction (TR 38.843 Table 6.2.1-1).</p>
 <p><code>purpose="compression"</code>: one snapshot per UE, 80 % indoor (3 km/h) and 20 % outdoor (30 km/h). <code>"prediction"</code>: outdoor UEs moving at <code>speed_kmh</code> (a number, or a list to draw from per UE) with a CSI snapshot every <code>period</code> s (5 ms CSI-RS periodicity), <code>n_snapshots</code> (default 20) per UE.</p>
-<p>Arrays: <code>H</code> (U, T, PRB, rx, ports) downlink channel at the centre of each PRB with path loss, <code>W</code> (U, T, subbands, rank, ports) eigenvectors of the subband channel covariance (the usual compression target), <code>eigval</code> (U, T, subbands, rank), <code>snr_db</code> (U, T) wideband SNR per receive antenna, <code>position</code> (U, T, 3), <code>los</code>, <code>indoor</code>, <code>speed_kmh</code>, <code>sector</code> (U,).</p>
+<p>Arrays: <code>H</code> (U, T, PRB, rx, ports) downlink channel at the centre of each PRB with path loss, <code>W</code> (U, T, subbands, rank, ports) eigenvectors of the subband channel covariance (the usual compression target; row r is the conjugated precoder of layer r: the layers of one PRB arrive as <code>H @ W.conj().T</code>), <code>eigval</code> (U, T, subbands, rank), <code>snr_db</code> (U, T) wideband SNR per receive antenna, <code>position</code> (U, T, 3), <code>los</code>, <code>indoor</code>, <code>speed_kmh</code>, <code>sector</code> (U,).</p>
 <p><code>n_prb</code> defaults to floor(bandwidth / (12 scs)); give the NR transmission bandwidth configuration (fewer PRBs, guard bands) to match a carrier exactly. <code>tx_power_dbm</code> defaults to the table's 41 dBm per 10 MHz (44 dBm at 20 MHz, 47 dBm at 40 MHz).</p>
 </div>
 <div class="api-obj">
@@ -620,7 +622,7 @@
     seed: int = 0,
     progress: bool = False
 ) -&gt; Dataset</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/datasets.py#L366">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/datasets.py#L368">source</a></p>
 <p>Beam-management dataset: L1-RSRP of every gNB Tx beam and UE Rx beam (TR 38.843 Table 6.3.1-1, BM-Case1 spatial and BM-Case2 temporal).</p>
 <p><code>mode="spatial"</code>: static UEs, 80 % indoor (3 km/h). <code>"temporal"</code>: outdoor UEs on trajectories (Clause 6.3.1 option <code>trajectory_option</code>) at <code>speed_kmh</code>, one measurement every <code>period</code> s, <code>n_snapshots</code> per UE (observation plus prediction window); trajectories that leave the serving site's hexagon are re-drawn.</p>
 <p>Tx beams: <code>n_tx_beams</code> = (azimuths x zeniths), azimuths uniform in sine over +/- <code>tx_half_width_deg</code> around the sector boresight and 4 zenith angles (default 95 to 110 deg). Rx beams: <code>n_rx_beams</code> azimuth beams on each of the two UE panels. RSRP is the mean over subcarriers and both Tx polarizations, summed over the two Rx polarizations, at <code>tx_power_dbm</code> spread over the band.</p>
@@ -629,7 +631,7 @@
 <div class="api-obj">
 <h2 id="inf_trp_positions" class="api-h"><span class="k">def</span>inf_trp_positions</h2>
 <div class="api-sig"><b>inf_trp_positions</b>(hall=(120.0, 60.0), spacing=None, height: float = 8.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/datasets.py#L487">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/datasets.py#L489">source</a></p>
 <p>The 18 gNBs of TR 38.843 Table 6.4.1-1: square lattice with spacing D, D/2 from the walls (D = 20 m for 120 x 60 m, 50 m for 300 x 150 m).</p>
 </div>
 <div class="api-obj">
@@ -648,7 +650,7 @@
     seed: int = 0,
     progress: bool = False
 ) -&gt; Dataset</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/datasets.py#L498">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/datasets.py#L500">source</a></p>
 <p>Positioning dataset (TR 38.843 Table 6.4.1-1, InF-DH): channel impulse responses from the 18 TRPs to UEs dropped uniformly over the hall, with absolute time of arrival (TR 38.901 Clause 7.6.9) so that delays carry the geometry.</p>
 <p><code>fr</code>: <code>"FR1"</code> (3.5 GHz, 100 MHz, 30 kHz; gNB (4, 4, 2) single sector facing down) or <code>"FR2"</code> (28 GHz, 400 MHz, 120 kHz; gNB (4, 8, 2), three sectors, the one facing the UE is used), per TR 38.857 Table 6-1. <code>clutter</code>: (density r, height h_c, size d_clutter). <code>ports</code>: <code>"first"</code> keeps the first gNB and UE element pair, <code>"all"</code> keeps all pairs. <code>n_taps</code> samples at 1 / bandwidth from the TRP's transmission time (the CIR window starts at 0 s).</p>
 <p>Arrays: <code>cir</code> (U, 18, pairs, n_taps), <code>toa_ns</code> (U, 18) LOS propagation time, <code>first_path_ns</code> (U, 18) earliest path, <code>los</code> (U, 18), <code>rsrp_dbm</code> (U, 18), <code>position</code> (U, 3); <code>meta['trp']</code> holds the TRP positions.</p>
@@ -656,13 +658,13 @@
 <div class="api-obj">
 <h2 id="sgcs" class="api-h"><span class="k">def</span>sgcs</h2>
 <div class="api-sig"><b>sgcs</b>(w_hat, w)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/datasets.py#L578">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/datasets.py#L580">source</a></p>
 <p>Squared generalized cosine similarity per layer, averaged over subbands: mean_s |w_hat^H w|^2 / (|w_hat|^2 |w|^2). Arrays <code>(..., subbands, layers, ports)</code>; returns <code>(..., layers)</code> (SGCS is computed separately for each layer, TR 38.843 Clause 6.2.1).</p>
 </div>
 <div class="api-obj">
 <h2 id="beam_metrics" class="api-h"><span class="k">def</span>beam_metrics</h2>
 <div class="api-sig"><b>beam_metrics</b>(scores, rsrp_dbm, k: int = 2) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/datasets.py#L589">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/ai/datasets.py#L591">source</a></p>
 <p>Top-1 (%), Top-K/1 (%) and the average L1-RSRP difference (dB) of the Top-1 predicted Tx beam (TR 38.843 Clause 6.3.1, genie-aided Top-1 Tx beam: Option A, the Tx beam of the largest L1-RSRP over all Tx and Rx beams). <code>scores</code> <code>(N, tx beams)</code> (higher is better: predicted RSRP or probability); <code>rsrp_dbm</code> <code>(N, tx beams, rx beams)</code> or <code>(N, tx beams)</code> of the true channel.</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -670,7 +672,7 @@
 <tr id="C"><td><code>C</code></td><td><code>299792458.0</code></td></tr>
 <tr id="SECTOR_BEARINGS"><td><code>SECTOR_BEARINGS</code></td><td><code>(30.0, 150.0, 270.0)</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (6ce0ccb) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/ai/datasets.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.ai.csi/"><span>Previous</span>csi</a><a class="next" href="../../api/propagon.ai.diff/"><span>Next</span>diff</a></nav>

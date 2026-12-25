@@ -26,21 +26,21 @@
 <p><code>scenario</code>: name or object of the 3GPP scenario whose Table 7.5-6 parameters drive the random part (<code>"UMi"</code>, <code>"UMa"</code>, <code>"InH"</code>, ...). <code>n_random</code>: <code>L'_RC</code>, random clusters drawn before removal (default: the table's cluster count). <code>p0</code>: probability of the minimum inter-arrival gap (Step 5, default 0.2). <code>threshold_db</code>: weak-path and weak-cluster removal (25 dB). <code>no_path</code>: <code>"zero"</code> (Clause 8) or <code>"3gpp"</code> (Clause 7.5 NLOS channel for links without a deterministic path). <code>o2i</code>: indoor receivers (ZOA centre 90 degrees).</p>
 <div class="api-meth">
 <h3 class="api-m" id="HybridModel.link">link</h3>
-<div class="api-sig"><b>link</b>(paths: Paths, i: int, rng: np.random.Generator) -&gt; dict</div>
-<p>Rays of receiver <code>i</code>: dict of arrays <code>a (R, 2, 2)</code>, <code>delay</code>, <code>dod</code>, <code>doa</code>, <code>kind</code>, <code>cluster</code>, <code>deterministic</code> and <code>info</code>.</p>
+<div class="api-sig"><b>link</b>(paths: Paths, i: int, rng: np.random.Generator, floor=lambda x, y: 0.0) -&gt; dict</div>
+<p>Rays of receiver <code>i</code>: dict of arrays <code>a (R, 2, 2)</code>, <code>delay</code>, <code>dod</code>, <code>doa</code>, <code>kind</code>, <code>cluster</code>, <code>deterministic</code> and <code>info</code>. <code>floor(x, y)</code>: height of the ground.</p>
 <h3 class="api-m" id="HybridModel.apply">apply</h3>
-<div class="api-sig"><b>apply</b>(paths: Paths) -&gt; Paths</div>
-<p>Hybrid rays for every receiver of <code>paths</code> as a new <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> (<code>kind</code> 5 marks rays of random clusters; <code>info['cluster']</code>, <code>info['deterministic']</code> and <code>info['links']</code> describe them).</p>
+<div class="api-sig"><b>apply</b>(paths: Paths, scene=None) -&gt; Paths</div>
+<p>Hybrid rays for every receiver of <code>paths</code> as a new <a href="{{docs}}api/propagon.raytrace/#Paths"><code>Paths</code></a> (<code>kind</code> 5 marks rays of random clusters; <code>info['cluster']</code>, <code>info['deterministic']</code> and <code>info['links']</code> describe them). <code>scene</code>: antenna heights count from its ground or terrain (default: from <code>z = 0</code>). Velocities and the Doppler shifts of the paths carry over: a ray around a path has the shift of the path, changed by its own angles.</p>
 </div>
 </div>
 <div class="api-obj">
 <h2 id="hybrid_paths" class="api-h"><span class="k">def</span>hybrid_paths</h2>
 <div class="api-sig"><b>hybrid_paths</b>(paths: Paths, scenario='UMi', **kw) -&gt; Paths</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hybrid.py#L317">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hybrid.py#L335">source</a></p>
 <p>Shortcut for <code>HybridModel(scenario, **kw).apply(paths)</code>.</p>
 </div>
 <h2 id="constants">Constants</h2>
 <table class="api-list"><tbody>
 <tr id="KIND_RANDOM"><td><code>KIND_RANDOM</code></td><td><code>5</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (6ce0ccb) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>

@@ -788,6 +788,12 @@ class Worn:
     def __array__(self, dtype=None, copy=None):
         return np.array(self.position, dtype=dtype or float)
 
+    def __len__(self):                                        # older NumPy asks for a sequence inside a list
+        return 3
+
+    def __getitem__(self, i):
+        return self.position[i]
+
     def at(self, time: float) -> np.ndarray:
         """Position (3,) at a time of the body's clock."""
         return self.pose(np.array([time], float))[1][0]

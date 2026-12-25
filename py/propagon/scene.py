@@ -27,7 +27,9 @@ import bz2
 import gzip
 import json
 import math
+import re
 import struct
+import warnings
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -135,6 +137,31 @@ def triangulate(poly):
     return tris
 
 
+def polygon_faces(v, ids) -> list:
+    """Triangles of the polygon with the corners ``v[ids]`` in 3D, keeping its
+    winding. A polygon with a notch, such as a wall around a door, keeps it."""
+    n = len(ids)
+    if n > 3:
+        p = [tuple(map(float, v[i])) for i in ids]
+        o = p[0]
+        q = [(x - o[0], y - o[1], z - o[2]) for x, y, z in p]
+        normal = [0.0, 0.0, 0.0]                                 # Newell's
+        for (x0, y0, z0), (x1, y1, z1) in zip(q, q[1:] + q[:1]):
+            normal[0] += y0 * z1 - z0 * y1
+            normal[1] += z0 * x1 - x0 * z1
+            normal[2] += x0 * y1 - y0 * x1
+        k = max(range(3), key=lambda i: abs(normal[i]))
+        a, b = ((1, 2), (2, 0), (0, 1))[k]
+        if normal[k] < 0:
+            a, b = b, a
+        flat = [(x[a], x[b]) for x in q]
+        turns = [(q1[0] - q0[0]) * (q2[1] - q1[1]) - (q1[1] - q0[1]) * (q2[0] - q1[0])
+                 for q0, q1, q2 in zip(flat, flat[1:] + flat[:1], flat[2:] + flat[:2])]
+        if min(turns) < -1e-9 * abs(normal[k]):
+            return [[ids[i] for i in t] for t in triangulate(flat)]
+    return [[ids[0], ids[k], ids[k + 1]] for k in range(1, n - 1)]
+
+
 def points_in_polygon(pts, poly):
     """Even-odd rule, vectorised over points ``(N, 2)``."""
     x, y = pts[:, 0][:, None], pts[:, 1][:, None]
@@ -163,6 +190,7 @@ class Building:
     name: str = ""
     osm_id: str = ""
     tags: dict = field(default_factory=dict)
+    height_source: str = ""              # "height" or "levels" of the map, "assumed" (``default_height``), "" unknown
 
     def __post_init__(self):
         self.footprint = clean_polygon(self.footprint)
@@ -170,6 +198,11 @@ class Building:
             raise ValueError("a building footprint needs at least 3 distinct vertices")
         self.height = float(self.height)
         self.base = float(self.base)
+
+    @property
+    def assumed_height(self) -> bool:
+        """True when the map has no height for the building and ``default_height`` was used."""
+        return self.height_source == "assumed"
 
     @property
     def top(self):
@@ -195,6 +228,12 @@ class Building:
         kinds = np.r_[np.zeros(len(walls), int), np.ones(len(roof), int)]
         return tris, kinds
 
+    def underside(self):
+        """Triangles ``(K, 3, 3)`` of the bottom, facing down. The scene adds them to
+        buildings and objects that hang in the air."""
+        p = self.footprint
+        return np.array([[[*p[i], self.base], [*p[k], self.base], [*p[j], self.base]] for i, j, k in triangulate(p)]).reshape(-1, 3, 3)
+
 
 class Scene:
     """A 3D environment made of triangles grouped in blocks with bounding boxes.
@@ -210,7 +249,7 @@ class Scene:
         self.ground_plane = True             # False: no ground plane (e.g. a scene file with its own ground mesh)
         self.buildings: list[Building] = []
         self.materials: list[Material] = []
-        self._mat_index: dict[str, int] = {}
+        self._mat_index: dict[str, list] = {}   # name -> [(material as given, index)]
         self._blocks: list[dict] = []        # tris, kinds, mats, building index (-1 for mesh)
         self._packed = None
         self.terrain = None                  # a propagon.terrain.Terrain once added
@@ -222,14 +261,18 @@ class Scene:
         self._version = 0                    # bumped on every geometry change
         self._static_version = 0             # bumped when anything but the movable objects changes (6.0)
         self._obj_blocks = None
+        self._floor_blocks = None            # undersides of raised buildings
 
     # ------------------------------------------------------------------ #
     def _mat(self, m) -> int:
         m = get_material(m)
-        if m.name not in self._mat_index:
-            self._mat_index[m.name] = len(self.materials)
-            self.materials.append(m)
-        return self._mat_index[m.name]
+        known = self._mat_index.setdefault(m.name, [])
+        for given, i in known:               # as it was given: calibration may have changed the scene's own copy since
+            if given is m or given == m:
+                return i
+        known.append((m, len(self.materials)))
+        self.materials.append(m)
+        return known[-1][1]
 
     def add_building(self, footprint, height=10.0, base=0.0, material="concrete",
                      roof_material=None, **kw) -> Building:
@@ -284,6 +327,7 @@ class Scene:
         self._version += 1
         if static:
             self._static_version += 1
+            self._floor_blocks = None
         self._packed = None
         self._obj_blocks = None
 
@@ -533,11 +577,22 @@ class Scene:
         return out
 
     def _all_blocks(self) -> list:
-        """Static blocks followed by one block per object (triangles in scene coordinates)."""
+        """Static blocks, the undersides of raised buildings, then one block per
+        object (triangles in scene coordinates)."""
+        if self._floor_blocks is None:
+            fb = []
+            for i in np.nonzero(self._raised_buildings())[0]:
+                b = self.buildings[i]
+                tris = b.underside()
+                fb.append(dict(tris=tris, kinds=np.ones(len(tris), int),
+                               mats=np.full(len(tris), self._mat(b.roof_material or b.material)), building=int(i)))
+            self._floor_blocks = fb
+        still = self._blocks + self._floor_blocks if self._floor_blocks else self._blocks
         if not self.objects:
-            return self._blocks
+            return still
         if self._obj_blocks is None:
             ob = []
+            raised = self._raised_objects()
             nb = len(self.buildings)
             k = 0
             for j, o in enumerate(self.objects.values()):
@@ -546,11 +601,43 @@ class Scene:
                 if o.is_prism:
                     n_wall = 2 * len(o.footprint)
                     kinds = np.r_[np.zeros(n_wall, int), np.ones(len(tris) - n_wall, int)]
+                if raised[j]:
+                    under = o.underside()
+                    tris, kinds = np.concatenate([tris, under]), np.r_[kinds, np.full(len(under), 1 if o.is_prism else 2)]
                 ob.append(dict(tris=tris, kinds=kinds, mats=np.full(len(tris), self._mat(o.material)),
                                building=(nb + k) if o.is_prism else -1, obj=j))
                 k += o.is_prism
             self._obj_blocks = ob
-        return self._blocks + self._obj_blocks
+        return still + self._obj_blocks
+
+    def _above_ground(self, xy, z, tol: float = 0.05) -> np.ndarray:
+        """Which undersides at height ``z (K,)`` over ``xy (K, 2)`` hang in the air: more than
+        ``tol`` above the ground and not on top of a building."""
+        xy, z = np.asarray(xy, float).reshape(-1, 2), np.asarray(z, float)
+        g = self.ground_z if self.terrain is None else self.terrain.height(xy[:, 0], xy[:, 1])
+        up = z > g + tol
+        if up.any() and self.buildings:
+            up[up] = self.inside(np.c_[xy, z - tol][up]) < 0
+        return up
+
+    def _raised_buildings(self) -> np.ndarray:
+        """Mask ``(B,)`` of the buildings with an underside in the air (bridges, overhangs)."""
+        if not self.buildings:
+            return np.zeros(0, bool)
+        n = [len(b.footprint) for b in self.buildings]
+        p = np.concatenate([b.footprint + 1e-3 * (b.footprint.mean(0) - b.footprint) for b in self.buildings])
+        up = self._above_ground(p, np.repeat([b.base for b in self.buildings], n))
+        return np.logical_or.reduceat(up, np.r_[0, np.cumsum(n)[:-1]])
+
+    def _raised_objects(self) -> np.ndarray:
+        """The same for the extruded objects ``(O,)`` (a drone, a box on a hoist)."""
+        obj = list(self.objects.values())
+        out = np.zeros(len(obj), bool)
+        k = [j for j, o in enumerate(obj) if o.footprint is not None]
+        if k:
+            low = np.array([o.underside().reshape(-1, 3).min(0)[2] for o in (obj[j] for j in k)])
+            out[k] = self._above_ground(np.array([obj[j].underside().reshape(-1, 3).mean(0)[:2] for j in k]), low)
+        return out
 
     def triangle_objects(self) -> np.ndarray:
         """Index into ``list(scene.objects)`` of each triangle's object (-1 for
@@ -715,14 +802,14 @@ class Scene:
         return float(np.min(np.linalg.norm(a + t[:, None] * ab - p, axis=1)))
 
     def los_map(self, tx, x, y, z: float = 1.5):
-        """LOS from ``tx`` to a grid of receivers at height ``z``.
+        """LOS from ``tx`` to a grid of receivers at height ``z`` above the ground.
 
         Returns an int array ``(len(y), len(x))``: 1 LOS, 0 NLOS, -1 inside a building.
         """
         X, Y = np.meshgrid(np.asarray(x, float), np.asarray(y, float))
         P = np.c_[X.ravel(), Y.ravel(), np.full(X.size, float(z))]
-        if self.terrain is not None:          # z is the height above the terrain
-            P[:, 2] += self.terrain.height(P[:, 0], P[:, 1])
+        # z is the height above the ground
+        P[:, 2] += self.ground_z if self.terrain is None else self.terrain.height(P[:, 0], P[:, 1])
         ins = self.inside(P) >= 0
         los = np.zeros(len(P), int)
         out = ~ins
@@ -880,7 +967,14 @@ def from_osm(src, origin=None, default_height: float = 10.0, level_height: float
     for wid, _nds, tags, _g in ways:
         if "building:part" in tags and tags.get("building:part") != "no":
             parts_of.add(wid)
+    outlines = {ref for _, members, tags in rels       # the relation describes these: not a second building
+                if tags.get("type") == "multipolygon" and "building" in tags
+                for mtype, ref, role, geom in members if mtype == "way" and role in ("outer", "")
+                and len(geom or way_geom.get(ref) or ()) >= 4}
+    own_tags = {wid: tags for wid, _nds, tags, _g in ways if wid in outlines and wid not in parts_of and "building" in tags}
     for wid, _nds, tags, _g in ways:
+        if wid in own_tags:
+            continue
         is_b = ("building" in tags and tags["building"] != "no") or wid in parts_of
         if is_b and wid in way_geom and len(way_geom[wid]) >= 4:
             shapes.append((way_geom[wid], tags, f"way/{wid}"))
@@ -892,7 +986,7 @@ def from_osm(src, origin=None, default_height: float = 10.0, level_height: float
                 continue
             g = geom or way_geom.get(ref)
             if g and len(g) >= 4:
-                shapes.append((g, tags, f"relation/{rid}"))
+                shapes.append((g, {**own_tags.get(ref, {}), **tags} if "building" in tags else tags, f"relation/{rid}"))
     if not shapes:
         raise ValueError("no buildings found in the OSM data")
     if origin is None:
@@ -921,10 +1015,25 @@ def from_osm(src, origin=None, default_height: float = 10.0, level_height: float
             mat = _OSM_MATERIAL.get(str(tags.get("building:material", "")).lower(), material)
         try:
             scene.add_building(fp, height=h, base=base, material=mat, name=tags.get("name", ""),
-                               osm_id=oid, tags=dict(tags))
+                               osm_id=oid, tags=dict(tags), height_source=_height_source(tags))
         except ValueError:
             continue
+    _tell_assumed(scene, default_height)
     return scene
+
+
+def _height_source(tags) -> str:
+    """Where :func:`building_height` takes the height from."""
+    if building_height(tags, 10.0)[0] != building_height(tags, 20.0)[0]:
+        return "assumed"
+    return "levels" if _parse_length(tags.get("height") or tags.get("building:height")) is None else "height"
+
+
+def _tell_assumed(scene, default_height):
+    n = sum(b.assumed_height for b in scene.buildings)
+    if n:
+        warnings.warn(f"{n} of {scene.n_buildings} buildings have no height in the map data and were made "
+                      f"{default_height:g} m high (Building.height_source)", stacklevel=3)
 
 
 def _covered_by_parts(ring, shapes):
@@ -1136,9 +1245,11 @@ def from_geojson(src, origin=None, default_height: float = 10.0, level_height: f
         if bbox is not None and not (bbox[0] <= c[0] <= bbox[2] and bbox[1] <= c[1] <= bbox[3]):
             continue
         h = _parse_length(props.get("height"))
+        source = "height"
         if h is None:
             lv = _parse_length(props.get("num_floors") or props.get("building:levels"))
             h = lv * level_height if lv is not None else default_height
+            source = "levels" if lv is not None else "assumed"
         base = _parse_length(props.get("min_height"))
         if base is None:
             mf = _parse_length(props.get("min_floor"))
@@ -1154,9 +1265,10 @@ def from_geojson(src, origin=None, default_height: float = 10.0, level_height: f
         try:
             g = float(np.min(terrain.height(fp[:, 0], fp[:, 1]))) if terrain is not None else 0.0
             scene.add_building(fp, height=h - base, base=base + g, material=mat, name=str(name),
-                               osm_id=str(fid), tags=dict(props))
+                               osm_id=str(fid), tags=dict(props), height_source=source)
         except ValueError:
             continue
+    _tell_assumed(scene, default_height)
     return scene
 
 
@@ -1298,9 +1410,10 @@ def fetch_overture(south: float, west: float, north: float, east: float, release
 
 
 def read_obj(path):
-    """Vertices and triangle faces of a Wavefront OBJ (polygons are fan-split)."""
+    """Vertices and triangle faces of a Wavefront OBJ (polygons are cut into triangles)."""
     v, f = [], []
-    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+    text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
+    for line in re.sub(r"\\[ \t]*\r?\n", " ", text).splitlines():
         s = line.split()
         if not s:
             continue
@@ -1309,8 +1422,9 @@ def read_obj(path):
         elif s[0] == "f":
             ids = [int(t.split("/")[0]) for t in s[1:]]
             ids = [i - 1 if i > 0 else len(v) + i for i in ids]
-            f += [[ids[0], ids[k], ids[k + 1]] for k in range(1, len(ids) - 1)]
-    return np.array(v, float), np.array(f, int).reshape(-1, 3)
+            f.append(ids)
+    v = np.array(v, float)
+    return v, np.array([t for ids in f for t in polygon_faces(v, ids)], int).reshape(-1, 3)
 
 
 def read_ply(path):
@@ -1332,33 +1446,46 @@ def read_ply(path):
              "ushort": "H", "uint16": "H", "int": "i", "int32": "i", "uint": "I", "uint32": "I",
              "float": "f", "float32": "f", "double": "d", "float64": "d"}
     verts, faces = None, []
+
+    def corners(props):
+        """Which property lists the corners of a face (others hold texture coordinates)."""
+        lists = [k for k, p in enumerate(props) if p[0] == "list"]
+        named = [k for k in lists if props[k][-1] in ("vertex_indices", "vertex_index")]
+        return (named or lists or [None])[0]
+
     if fmt == "ascii":
-        rows = raw[end:].decode("ascii").split("\n")
+        rows = raw[end:].decode("ascii", errors="replace").split("\n")
         k = 0
         for name, n, props in elems:
             if name == "vertex":
-                verts = np.array([[float(x) for x in rows[k + i].split()[:3]] for i in range(n)])
+                at = [[p[-1] for p in props].index(c) for c in "xyz"]
+                verts = np.array([[float(s[c]) for c in at] for s in (r.split() for r in rows[k:k + n])]).reshape(-1, 3)
             elif name == "face":
-                for i in range(n):
-                    s = [int(x) for x in rows[k + i].split()]
-                    ids = s[1:1 + s[0]]
-                    faces += [[ids[0], ids[j], ids[j + 1]] for j in range(1, len(ids) - 1)]
+                which = corners(props)
+                for row in rows[k:k + n]:
+                    s, pos = row.split(), 0
+                    for j, p in enumerate(props):
+                        size = int(s[pos]) if p[0] == "list" else 0
+                        if j == which:
+                            faces.append([int(x) for x in s[pos + 1:pos + 1 + size]])
+                            break
+                        pos += 1 + size
             k += n
     else:
         bo = "<" if "little" in fmt else ">"
         off = end
         for name, n, props in elems:
-            if name == "face" or any(p[0] == "list" for p in props):
+            if any(p[0] == "list" for p in props):
+                which = corners(props) if name == "face" else None
                 for _ in range(n):
-                    for p in props:
+                    for j, p in enumerate(props):
                         if p[0] == "list":
                             cnt_t, it = types[p[1]], types[p[2]]
                             (cnt,) = struct.unpack_from(bo + cnt_t, raw, off)
                             off += struct.calcsize(cnt_t)
-                            ids = struct.unpack_from(bo + it * cnt, raw, off)
+                            if j == which:
+                                faces.append(struct.unpack_from(bo + it * cnt, raw, off))
                             off += struct.calcsize(it) * cnt
-                            if name == "face":
-                                faces += [[ids[0], ids[j], ids[j + 1]] for j in range(1, len(ids) - 1)]
                         else:
                             off += struct.calcsize(types[p[0]])
             else:
@@ -1367,7 +1494,7 @@ def read_ply(path):
                 off += dt.itemsize * n
                 if name == "vertex":
                     verts = np.c_[arr["x"], arr["y"], arr["z"]].astype(float)
-    return verts, np.array(faces, int).reshape(-1, 3)
+    return verts, np.array([t for ids in faces for t in polygon_faces(verts, ids)], int).reshape(-1, 3)
 
 
 def from_mesh(path, material="concrete", scale: float = 1.0, offset=(0.0, 0.0, 0.0),

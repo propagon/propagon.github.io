@@ -33,6 +33,8 @@ import zlib
 
 import numpy as np
 
+from .random_fields import key_text
+
 ACF_TYPES = ("exp", "gauss", "comb")
 
 
@@ -404,7 +406,7 @@ class DualSoS:
 
 # ---------------------------------------------------------------------------
 def _seeded(seed, key) -> np.random.Generator:
-    entropy = [zlib.crc32(repr(k).encode()) for k in key]
+    entropy = [zlib.crc32(key_text(k).encode()) for k in key]
     return np.random.default_rng(np.random.SeedSequence([0 if seed is None else seed] + entropy))
 
 

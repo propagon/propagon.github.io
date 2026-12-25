@@ -3,7 +3,9 @@
 A pattern gives how the power that a surface element scatters diffusely is
 spread over the half-space in front of it. Propagon follows the effective
 roughness (ER) model of Degli-Esposti et al. (2007): the scattered power is
-``S^2`` times the power incident on the element, with the direction profile
+``S^2`` times the power that the element would reflect if it were smooth (``S^2
+|R|^2`` times the incident power, with the reflection coefficient ``R`` of its
+material at the angle of incidence), with the direction profile
 ``f(k_s)`` of the pattern, normalised so that it integrates to 1 over the
 hemisphere. Three patterns are provided:
 

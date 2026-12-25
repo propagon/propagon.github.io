@@ -120,7 +120,7 @@ def export_network(lb, folder, sim_time_s: float = 0.4, warmup_s: float = 0.1, r
     if dump_pathloss:
         lines.insert(lines.index(f"attach {attach}") + 1, f"pathloss_file {(folder / 'pathloss.txt').resolve()}")
     f = folder / filename
-    f.write_text("\n".join(lines) + "\n")
+    f.write_text("\n".join(lines) + "\n", encoding="utf-8")
     np.save(folder / "propagon_users.npy", np.flatnonzero(sel))
     return f
 
@@ -130,7 +130,7 @@ def write_program(folder, name: str = "propagon-network.cc") -> Path:
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     f = folder / name
-    f.write_text(NS3_PROGRAM)
+    f.write_text(NS3_PROGRAM, encoding="utf-8")
     return f
 
 

@@ -213,12 +213,13 @@ class _PhonePort(_ProxyPort):
             return
         except OSError:
             data = b""
-        said = self.talks[sock] + data
+        before = self.talks[sock]
+        said = before + data
         if not data or len(said) > 1 << 17:
             return self._hang_up(sock)
         self.talks[sock] = said
         try:
-            ask = self._socks(sock, said) if said[0] == 5 else self._http(said)
+            ask = self._socks(sock, said, len(before)) if said[0] == 5 else self._http(said)
         except (ValueError, IndexError):
             return self._hang_up(sock, b"" if said[0] == 5 else b"HTTP/1.1 400 Bad Request\r\n\r\n")
         if ask is not None:
@@ -228,16 +229,16 @@ class _PhonePort(_ProxyPort):
             self._look_up(name, lambda a: self._connect(sock, a, number, good, bad, rest))
         return None
 
-    def _socks(self, sock, said: bytes) -> tuple | None:
-        """SOCKS5 (RFC 1928) without a password."""
+    def _socks(self, sock, said: bytes, before: int) -> tuple | None:
+        """SOCKS5 (RFC 1928) without a password. ``before``: how much of
+        ``said`` was there the last time; a program may not wait for the first answer."""
         if len(said) < 2 or len(said) < 2 + said[1]:
             return None
         n = 2 + said[1]
         if 0 not in said[2:n]:
             raise ValueError("no method in common")
-        if len(said) == n:
+        if before < n:
             sock.send(b"\5\0")
-            return None
         if len(said) < n + 5:
             return None
         _, command, _, kind = said[n:n + 4]

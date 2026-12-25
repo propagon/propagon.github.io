@@ -235,11 +235,12 @@ def _sbr_numpy(tx, tables, geo, tracer, samples, max_refl, max_trans, use_ground
                 t = np.where(g, tg, t)
                 face = np.where(g, -2, face)
             # crossings of the map surface on this segment
+            counts = np.full(len(d), True) if tracer.use_los else nr > 0           # los=False: only after a reflection
             if plane:
                 dn = d @ geo["n"]
                 with np.errstate(divide="ignore", invalid="ignore"):
                     tp = ((geo["c"] - o) @ geo["n"]) / dn
-                ok = (np.abs(dn) > 1e-12) & (tp > 1e-6) & (tp < t)
+                ok = counts & (np.abs(dn) > 1e-12) & (tp > 1e-6) & (tp < t)
                 if ok.any():
                     p = o[ok] + tp[ok, None] * d[ok]
                     iu = np.floor(((p - geo["c"]) @ geo["ex"] - geo["u0"]) / geo["du"]).astype(int)
@@ -256,8 +257,8 @@ def _sbr_numpy(tx, tables, geo, tracer, samples, max_refl, max_trans, use_ground
                     for b in range(B):
                         acc[b] += np.bincount(cell, weights=pw[:, b] * w, minlength=M)
             else:
-                oo, dd, tt = o.copy(), d.copy(), t.copy()
-                live = np.arange(len(d))
+                live = np.nonzero(counts)[0]
+                oo, dd, tt = o[live], d[live], t[live]
                 for _ in range(4):                                           # up to 4 crossings per segment
                     th, mtri = mbvh.closest_hit(oo, dd, t_max=tt, min_distance=1e-6)
                     hit = mtri >= 0
@@ -356,7 +357,7 @@ if HAVE_NUMBA:
     @njit(parallel=True, cache=True)
     def _sbr_kernel(tx, samples, n_chunks, txtab, rxtab, use_rx, rte, rtm, tte, ttm, absorb,
                     tri_face, f_norm, f_mat, lo, hi, c0, c1, leaf, lt, v0, e1, e2,
-                    use_ground, ground_z, max_refl, max_trans,
+                    use_ground, ground_z, max_refl, max_trans, use_los,
                     mode, pc, pex, pey, pn, du, dv, nx, ny, u0, v0p,
                     mlo, mhi, mc0, mc1, mleaf, mlt, mv0, me1, me2, mnorm, marea, M):
         B = txtab.shape[0]
@@ -408,7 +409,9 @@ if HAVE_NUMBA:
                             t = tg
                             face = -2
                     # map crossings on this segment
-                    if mode == 0:
+                    if not use_los and nrf == 0:
+                        pass
+                    elif mode == 0:
                         dn = dx * pn[0] + dy * pn[1] + dz * pn[2]
                         if abs(dn) > 1e-12:
                             tp = ((pc[0] - ox) * pn[0] + (pc[1] - oy) * pn[1] + (pc[2] - oz) * pn[2]) / dn
@@ -576,5 +579,5 @@ def sbr_gains(tracer, site, surface, fc, precoders=None, rx_antenna=None, sample
                           rxtab is not None, rte, rtm, tte, ttm, absorb,
                           np.ascontiguousarray(fx.tri_face), np.ascontiguousarray(fx.normal),
                           np.ascontiguousarray(fx.material.astype(np.int64)), *A,
-                          use_ground, gz, max_refl, max_trans, mode, *pl, *MB, mnorm, marea, M)
+                          use_ground, gz, max_refl, max_trans, bool(tracer.use_los), mode, *pl, *MB, mnorm, marea, M)
     return acc * lam ** 2 / (4 * np.pi) / samples

@@ -32,7 +32,7 @@ def _nakagami_rice():
     """Tables 4 and 5: K values, time percentages and Y_pi(p)."""
     import json
     from pathlib import Path
-    t = json.loads((Path(__file__).resolve().parents[1] / "data" / "p528_nakagami_rice.json").read_text())
+    t = json.loads((Path(__file__).resolve().parents[1] / "data" / "p528_nakagami_rice.json").read_text(encoding="utf-8"))
     return np.array(t["K"]), np.array(t["p"]), np.array(t["Y"])
 
 

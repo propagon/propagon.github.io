@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">duplex_sim</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -195,9 +195,11 @@
 <a href="../../api/propagon.ai.hub/">hub</a>
 <a href="../../api/propagon.ai.radiomap/">radiomap</a>
 </details>
-<details class="dgroup dfold"><summary><span><code>propagon.atlas</code></span><i>7</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon.atlas</code></span><i>9</i></summary>
 <a href="../../api/propagon.atlas/">propagon.atlas</a>
 <a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.cli/">cli</a>
+<a href="../../api/propagon.atlas.community/">community</a>
 <a href="../../api/propagon.atlas.dataset/">dataset</a>
 <a href="../../api/propagon.atlas.format/">format</a>
 <a href="../../api/propagon.atlas.generator/">generator</a>
@@ -509,7 +511,7 @@
     subbands: tuple | None = None,
     name: str = ''
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L166">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L167">source</a></p>
 <p>Slot formats of one TDD period. <code>pattern</code>: one letter per slot, D (downlink), S (special: <code>special</code> = DL, guard, UL symbols; uplink symbols are not used), U (uplink), X (SBFD: DL in the DL subbands, UL in the UL subband) or F (flexible: the cell picks D or U every slot from its queues, dynamic TDD). <code>subbands</code>: &lt;ND, NU, NG&gt; PRBs of the {DUD} SBFD subband configuration (needed for X slots); <code>name</code> for reports.</p>
 <div class="api-meth">
 <h3 class="api-m" id="FrameConfig.tdd"><span class="k">classmethod</span>tdd</h3>
@@ -551,7 +553,7 @@
     co_site: bool = True,
     ue_ue_max_d2d: float = 200.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L268">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L269">source</a></p>
 <p>Cross-link interference and receiver model (TR 38.858 V18.2.0).</p>
 <p><code>si_db</code>: ratio of self-interference alpha_SI (dB, formula (A-1)); None: the value at which a fully used downlink raises the uplink noise floor by <code>si_desense_db</code> (Annex A.2.1, 1 dB in Table E.2.3-1). <code>co_site_spatial_db</code> / <code>co_site_digital_db</code>: isolation between the sectors of a site (the Annex B workbook options: 75, 93 or 100 dB spatial, 0 or 10 dB digital; 100 + 10 recommended); alpha_co-site of (A-4) adds 10 log10(1 / (1/ACLR + 1/ACS)). <code>aclr_bs_db</code> / <code>acs_bs_db</code>: 45 and 50 dBc (Table E.2.3-1 baselines). <code>ics_ue_db</code>: UE in-channel selectivity, 33 dB (Table 10.2-1). <code>nf_model</code>: <code>"fixed"</code> (the cells' noise figure) or <code>"piecewise"</code> (formula (A-14) with <code>nf_piecewise</code> = (A, B, C, D): FR1 wide area without sub-band filter -43 dBm, -25 dBm, 5 dB, 14 dB) on the total received power at the receiver input (wanted and interfering uplink, the downlink of other sites and sectors before ACLR / ACS, and the own downlink after <code>si_lna_isolation_db</code> of antenna isolation; 95 dB puts a 53 dBm transmitter at the -42 dBm that companies report at the LNA input in TR 38.858 Clause 9). Above B the receiver is blocked. <code>gnb_gnb</code>, <code>ue_ue</code>, <code>self_interference</code>, <code>co_site</code>: switch the terms on or off. <code>ue_ue_max_d2d</code>: UE pairs further apart add no CLI.</p>
 <div class="api-meth">
@@ -576,7 +578,7 @@
     config: dict = dict(),
     activity: dict | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L417">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L418">source</a></p>
 <p>Both directions of a <a href="#DuplexSimulation"><code>DuplexSimulation</code></a> run: <code>dl</code> and <code>ul</code> (<a href="../../api/propagon.system.simulation/#SimulationResult"><code>SimulationResult</code></a>), the slot <code>kinds</code> (n_slots, C) actually used (F resolved), Type-1 / Type-2 resource utilization per direction and cell (<code>ru</code>), uplink noise figure / blocking statistics and the CLI levels (<code>cli</code>: mean interference per PRB in dBm by type), <code>config</code>; <code>activity</code>: PRBs used per slot and cell, <code>dl_prb</code> and <code>ul_prb</code> (n_slots, C), and <code>active</code> (n_slots, C), the cells that could schedule (all, unless <code>cell_active</code> switched cells off), for the energy model of <a href="../../api/propagon.system.energy/"><code>propagon.system.energy</code></a>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="DuplexResult.duration"><span class="k">property</span>duration</h3>
@@ -642,7 +644,7 @@
     dl_power_offset_db: float = 0.0,
     buffers: object = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L505">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L506">source</a></p>
 <p>Slot-level simulation of downlink and uplink together with cross-link interference (see the module docstring).</p>
 <p><code>lb</code>: link budget of the network and its users (serving cells by the large-scale coupling, i.e. port-0 RSRP attachment); <code>frame</code>: a <a href="#FrameConfig"><code>FrameConfig</code></a> for every cell, or a list of one per cell; <code>traffic</code>: <a href="../../api/propagon.system.traffic/#Packets"><code>Packets</code></a> with both directions (for example from <a href="#ftp3_traffic"><code>ftp3_traffic</code></a>) or None (no traffic); <code>cli</code>: <a href="#CLIConfig"><code>CLIConfig</code></a>; <code>gnb_links</code> / <code>ue_links</code>: precomputed <a href="../../api/propagon.system.duplex/#GnbLinks"><code>GnbLinks</code></a> / <a href="../../api/propagon.system.duplex/#UeLinks"><code>UeLinks</code></a> (default: drawn here with the TR 38.858 models for the network's scenario); <code>n_prb</code> (default 273 for 100 MHz at 30 kHz, otherwise 90 % of the bandwidth); <code>k1</code>, <code>k2</code>, <code>k3</code>: HARQ-ACK, grant-to-PUSCH and ACK-to-retransmission delays (slots); <code>flex_group</code>: who decides the direction of a flexible (dynamic TDD) slot: every <code>"cell"</code> alone, the cells of a <code>"site"</code> together (no co-site CLI) or the whole <code>"network"</code> (no gNB-gNB CLI): the simplest time-domain coordination between gNBs (TR 38.858 clause 8.3.2); <code>dl_max_rank</code> / <code>ul_max_rank</code>: SU-MIMO layers per user (rank adaptation with eigen-beamforming in both directions), <code>ue_tx_ports</code>: UE ports that transmit (the first ones of <code>ue_antenna</code>; TR 38.858 Table C.2-1: 2 Tx, 4 Rx, the default <code>ue_antenna</code> (1, 2, 2) with 0 / 90 degree polarization); <code>ul_interference_window</code>: slots of the running average of the uplink interference, kept separately for every kind of uplink slot (U, X, F); network energy saving (System 2.1, <a href="../../api/propagon.system.energy/"><code>propagon.system.energy</code></a>): <code>cell_active</code>: (C, P) bool, the slots of a period of P slots (or (C, n_slots)) in which every cell may schedule (cell DTX / DRX: no data in the others; retransmissions wait); <code>tx_ports</code>: the BS ports (TxRUs) kept, a sequence of port indices (spatial adaptation: the others are switched off in every cell, also for reception); <code>port_power</code>: <code>"per-txru"</code> (default: the power per TxRU stays, so the total power falls with the share of ports kept) or <code>"total"</code> (the kept ports share the full power); <code>dl_power_offset_db</code>: downlink power change of every cell (power adaptation); <code>buffers</code>: an object that fills the transport blocks instead of <code>traffic</code> (the protocol stacks of <a href="../../api/propagon.stack.driver/#StackDriver"><code>propagon.stack.StackDriver</code></a>; its <code>attach(simulation)</code> returns the two transmit buffers); the other parameters as in <a href="../../api/propagon.system.simulation/#SystemSimulation"><code>SystemSimulation</code></a>.</p>
 <div class="api-meth">
@@ -661,7 +663,7 @@
     qm: int = 2,
     scs: float = 30000.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L134">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L135">source</a></p>
 <p>In-band emission of an uplink allocation into one non-allocated RB (dBm), TR 38.858 formula (A-8) for FR1 with TS 38.101-1 Table 6.4.2.3-1: max(P_rb - 30 dB, General) with General = P_rb + max(-25 - 10 log10(N_RB / L_CRB), 20 log10(EVM) - 3 - 5 (|Delta_RB| - 1) / L_CRB, -57 dBm + 10 log10(SCS / 15 kHz) - P_rb); the IQ-image term is left out (DUD pattern). <code>p_rb_dbm</code>: power per allocated RB; <code>delta_rb</code>: offset from the allocation (1 = the first RB outside it); <code>l_crb</code>: allocated RBs; <code>n_rb</code>: transmission bandwidth configuration; <code>qm</code>: modulation.</p>
 </div>
 <div class="api-obj">
@@ -676,13 +678,13 @@
     seed: int | None = 0,
     rng=None
 ) -&gt; Packets</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L331">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L332">source</a></p>
 <p>FTP model 3 in both directions for every user (TR 38.858 Table A.6-1, traffic option 2 with the asymmetric packet sizes 0.5 / 0.125 Mbytes): Poisson arrivals of <code>rate_dl</code> / <code>rate_ul</code> packets per user and second.</p>
 </div>
 <div class="api-obj">
 <h2 id="upt_metrics" class="api-h"><span class="k">def</span>upt_metrics</h2>
 <div class="api-sig"><b>upt_metrics</b>(packets: dict, t_end: float) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L382">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L383">source</a></p>
 <p>UPT metrics of TR 38.858 Annex A.4.1 from a result's <code>packets</code>: per packet size / delay; unfinished packets their served bits over the served time (end - arrival); dropped packets 0. Per user the Average-UPT (mean), Median-UPT and Tail-UPT (5 % worst) of its packets; returned with the users (<code>ue</code>) and per-packet values (<code>upt</code>).</p>
 </div>
 <div class="api-obj">
@@ -693,7 +695,7 @@
     seed: int | None = 1,
     n_sites: int = 3
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L1377">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L1393">source</a></p>
 <p>Users, link budget and fast-fading channels of the TR 38.858 deployment <code>case</code> (<code>"UMa-FR1"</code> or <code>"InH-FR1"</code>: Annex A.1 layout and UE distribution, Table C.2-1 antennas, UEs with 4 receive and 2 transmit ports at 0 / 90 degree polarization): a dict with <code>lb</code>, <code>channel</code>, <code>ue_antenna</code> and the case's uplink power control <code>p0_dbm</code> and <code>alpha</code>, the keyword arguments of <a href="#DuplexSimulation"><code>DuplexSimulation</code></a> (pass them with <code>**</code>) apart from <code>case</code>.</p>
 </div>
 <div class="api-obj">
@@ -706,7 +708,7 @@
     load: str = 'low',
     packet: int = 2
 ) -&gt; list</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L1399">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py#L1415">source</a></p>
 <p>Propagon's SBFD-over-legacy-TDD gains next to the spread of the companies' results of TR 38.858 Annex B.2 for the same <code>case</code>, alternative, load and packet option: one row per metric (Average-UPT gain of each direction at the mean, 5 %, 50 % and 95 % point, mean packet latency change, mean legacy-TDD UPT) with <code>value</code> (fractions for gains, Mbit/s for UPT), the companies' <code>min</code>, <code>median</code>, <code>max</code>, <code>n</code> and <code>within</code> (min &lt;= value &lt;= max).</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -715,7 +717,7 @@
 <tr id="SBFD_ALTS"><td><code>SBFD_ALTS</code></td><td><code>{1: ('DXXXU', 'SXXXU', 'DDDSU', (104, 55, 5)), 2: ('XXXXU', 'XXXXU', 'DDDSU', (104, 55,...</code></td></tr>
 <tr id="SBFD_LOADS"><td><code>SBFD_LOADS</code></td><td><code>{'UMa-FR1': {'low': (0.5, 0.07), 'medium': (1.6, 0.2), 'high': (3.4, 0.55)}}</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (6ce0ccb) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/system/duplex_sim.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.system.duplex/"><span>Previous</span>duplex</a><a class="next" href="../../api/propagon.system.carriers/"><span>Next</span>carriers</a></nav>

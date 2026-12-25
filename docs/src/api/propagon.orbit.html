@@ -1,7 +1,7 @@
 <p class="crumb-mod"><code>from propagon import orbit</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py">propagon/orbit.py</a></p>
 <p>Satellite orbits and constellations.</p>
 <p>Keplerian orbits around a spherical, rotating Earth, for NTN simulations with real satellite motion:</p>
-<ul><li><a href="#Constellation"><code>Constellation</code></a> holds the orbital elements of one or more satellites (semi-major axis, eccentricity, inclination, right ascension of the ascending node, argument of perigee and true anomaly at an epoch) and propagates them with Kepler's equation plus the secular drift of the node, perigee and mean anomaly caused by the Earth's oblateness (J2), the first-order model used for non-GSO systems in ITU-R S.1503 and in Vallado, *Fundamentals of Astrodynamics and Applications*, Sec. 9.6. <code>station_keeping=True</code> switches the drift off (satellites stay in their nominal orbital planes).</li><li>Constructors: <a href="#Constellation.custom"><code>Constellation.custom</code></a>, <a href="#Constellation.gso"><code>Constellation.gso</code></a> (equally spaced geostationary satellites), <a href="#Constellation.walker_delta"><code>Constellation.walker_delta</code></a> (Walker delta pattern i: T/P/F) and <a href="#Constellation.from_tle"><code>Constellation.from_tle</code></a> (two-line element sets; the mean elements are propagated with the same J2 model, not SGP4, so expect a drift of some km per day against SGP4).</li><li>Earth-fixed coordinates use the Greenwich mean sidereal time (IAU 1982 expression, Vallado eq. 3-47), so epochs and times can be given as UTC <code>datetime</code> objects or ISO strings.</li><li><a href="#Constellation.ue_perspective"><code>Constellation.ue_perspective</code></a> gives positions, elevation, azimuth, range and visibility seen from a user at a latitude/longitude; <a href="#Constellation.tracks"><code>Constellation.tracks</code></a> turns them into Propagon <a href="{{docs}}api/propagon.layout/#Track"><code>Track</code></a> objects in the user's local east-north-up frame, ready for <code>Transmitter(track=...)</code>.</li><li><a href="#satellite_from_ue"><code>satellite_from_ue</code></a> places a satellite at a given elevation, azimuth and altitude above a user on the globe.</li></ul>
+<ul><li><a href="#Constellation"><code>Constellation</code></a> holds the orbital elements of one or more satellites (semi-major axis, eccentricity, inclination, right ascension of the ascending node, argument of perigee and true anomaly at an epoch) and propagates them with Kepler's equation plus the secular drift of the node, perigee and mean anomaly caused by the Earth's oblateness (J2), the first-order model used for non-GSO systems in ITU-R S.1503 and in Vallado, *Fundamentals of Astrodynamics and Applications*, Sec. 9.6. <code>station_keeping=True</code> switches the drift off (satellites stay in their nominal orbital planes).</li><li>Constructors: <a href="#Constellation.custom"><code>Constellation.custom</code></a>, <a href="#Constellation.gso"><code>Constellation.gso</code></a> (equally spaced geostationary satellites), <a href="#Constellation.walker_delta"><code>Constellation.walker_delta</code></a> (Walker delta pattern i: T/P/F) and <a href="#Constellation.from_tle"><code>Constellation.from_tle</code></a> (two-line element sets; the mean elements are propagated with the same J2 model, not SGP4: for a low orbit expect some km difference at the epoch and tens of km after a day).</li><li>Earth-fixed coordinates use the Greenwich mean sidereal time (IAU 1982 expression, Vallado eq. 3-47), so epochs and times can be given as UTC <code>datetime</code> objects or ISO strings.</li><li><a href="#Constellation.ue_perspective"><code>Constellation.ue_perspective</code></a> gives positions, elevation, azimuth, range and visibility seen from a user at a latitude/longitude; <a href="#Constellation.tracks"><code>Constellation.tracks</code></a> turns them into Propagon <a href="{{docs}}api/propagon.layout/#Track"><code>Track</code></a> objects in the user's local east-north-up frame, ready for <code>Transmitter(track=...)</code>.</li><li><a href="#satellite_from_ue"><code>satellite_from_ue</code></a> places a satellite at a given elevation, azimuth and altitude above a user on the globe.</li></ul>
 <p>The Earth is a sphere of radius 6371 km (the TR 38.811 value); the J2 coefficient and equatorial radius are those of WGS84/EGM96.</p>
 <p><code>body="moon"</code> or <code>"mars"</code> (8.0) puts the satellites around another <a href="{{docs}}api/propagon.planets/#World"><code>World</code></a>: longitudes then count from its prime meridian at the epoch, and <a href="#lunar_relays"><code>lunar_relays</code></a> gives four planned relay orbits. The pull of the Earth, which changes high lunar orbits over weeks, is left out.</p>
 <h2 id="contents">Contents</h2>
@@ -32,7 +32,7 @@
     station_keeping: bool = False,
     body: object = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L187">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L188">source</a></p>
 <p>Orbital elements of a set of satellites (angles in degrees, a in m).</p>
 <p>All arrays have one entry per satellite. <code>epoch</code> is the UTC time at which the true anomalies (and the other elements) are given.</p>
 <div class="api-meth">
@@ -130,49 +130,49 @@
 <div class="api-obj">
 <h2 id="julian_date" class="api-h"><span class="k">def</span>julian_date</h2>
 <div class="api-sig"><b>julian_date</b>(t) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L70">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L71">source</a></p>
 <p>Julian date of a UTC time.</p>
 </div>
 <div class="api-obj">
 <h2 id="gmst" class="api-h"><span class="k">def</span>gmst</h2>
 <div class="api-sig"><b>gmst</b>(t) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L75">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L76">source</a></p>
 <p>Greenwich mean sidereal time in radians (IAU 1982, Vallado eq. 3-47).</p>
 </div>
 <div class="api-obj">
 <h2 id="geodetic_to_ecef" class="api-h"><span class="k">def</span>geodetic_to_ecef</h2>
 <div class="api-sig"><b>geodetic_to_ecef</b>(lat_deg, lon_deg, height_m=0.0, radius=EARTH_RADIUS)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L98">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L99">source</a></p>
 <p>Earth-fixed coordinates (m) of points on/above the spherical Earth.</p>
 </div>
 <div class="api-obj">
 <h2 id="ecef_to_geodetic" class="api-h"><span class="k">def</span>ecef_to_geodetic</h2>
 <div class="api-sig"><b>ecef_to_geodetic</b>(xyz, radius=EARTH_RADIUS)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L106">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L107">source</a></p>
 <p>(lat, lon, height) of Earth-fixed points on the spherical Earth.</p>
 </div>
 <div class="api-obj">
 <h2 id="enu_basis" class="api-h"><span class="k">def</span>enu_basis</h2>
 <div class="api-sig"><b>enu_basis</b>(lat_deg, lon_deg)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L115">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L116">source</a></p>
 <p>Rows: east, north, up unit vectors (ECEF) at a location.</p>
 </div>
 <div class="api-obj">
 <h2 id="ecef_to_enu" class="api-h"><span class="k">def</span>ecef_to_enu</h2>
 <div class="api-sig"><b>ecef_to_enu</b>(xyz, lat_deg, lon_deg, height_m=0.0, radius=EARTH_RADIUS)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L124">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L125">source</a></p>
 <p>Local east-north-up coordinates of ECEF points seen from a location.</p>
 </div>
 <div class="api-obj">
 <h2 id="solve_kepler" class="api-h"><span class="k">def</span>solve_kepler</h2>
 <div class="api-sig"><b>solve_kepler</b>(mean_anomaly, e, tol=1e-12, max_iter=50)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L130">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L131">source</a></p>
 <p>Eccentric anomaly E from M = E - e sin E (Newton iteration, radians).</p>
 </div>
 <div class="api-obj">
 <h2 id="orbit_period" class="api-h"><span class="k">def</span>orbit_period</h2>
 <div class="api-sig"><b>orbit_period</b>(semi_major_axis_m=None, altitude_m=None, body=None) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L175">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L176">source</a></p>
 <p>Orbital period in seconds, 2 pi sqrt(a^3 / GM).</p>
 </div>
 <div class="api-obj">
@@ -186,13 +186,13 @@
     epoch=J2000,
     inclination: float | None = None
 ) -&gt; Constellation</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L478">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L480">source</a></p>
 <p>A satellite on a circular orbit that is at <code>elevation_deg</code> and <code>azimuth_deg</code> (counter-clockwise from east) above the user at the epoch. The orbit plane goes through the satellite's sub-point with the given <code>inclination</code> (default: the smallest inclination that reaches the sub-point's latitude, ascending pass).</p>
 </div>
 <div class="api-obj">
 <h2 id="lunar_relays" class="api-h"><span class="k">def</span>lunar_relays</h2>
 <div class="api-sig"><b>lunar_relays</b>(names=('LCRNS', 'LCNS', 'LNSS', 'polar')) -&gt; Constellation</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L507">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/orbit.py#L509">source</a></p>
 <p>Planned relay satellites of the Moon, one per name, on 1 January 2027: <code>"LCRNS"</code> (NASA, 30 hours), <code>"LCNS"</code> (ESA Moonlight, 24 hours) and <code>"LNSS"</code> (JAXA, 13 hours) stay longest over the south pole, <code>"polar"</code> flies low over both poles in 6 hours.</p>
 <p>The elements are those of Iiyama and Gao, arXiv:2510.25161, Table II, in the axes of the Moon at the start (that of LCRNS belongs to 1 March 2027).</p>
 </div>
@@ -206,4 +206,4 @@
 <tr id="J2000"><td><code>J2000</code></td><td><code>datetime(2000, 1, 1, 12, 0, 0, tzinfo=timezone.utc)</code></td></tr>
 <tr id="GSO_RADIUS"><td><code>GSO_RADIUS</code></td><td><code>(GM_EARTH / OMEGA_EARTH ** 2) ** (1 / 3)</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (6ce0ccb) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>

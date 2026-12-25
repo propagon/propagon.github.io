@@ -677,7 +677,7 @@ def mover(shape: Shape, position=(0, 0, 0), velocity=(0, 0, 0), heading: float =
 # --------------------------------------------------------------------------- #
 @functools.lru_cache(maxsize=1)
 def _people():
-    with open(os.path.join(os.path.dirname(__file__), "data", "people.json")) as f:
+    with open(os.path.join(os.path.dirname(__file__), "data", "people.json"), encoding="utf-8") as f:
         return json.load(f)
 
 

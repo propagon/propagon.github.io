@@ -268,7 +268,9 @@ def csi_dataset(n_ue: int = 200, purpose: str = "compression", fc: float = 2e9, 
 
     Arrays: ``H`` (U, T, PRB, rx, ports) downlink channel at the centre of
     each PRB with path loss, ``W`` (U, T, subbands, rank, ports) eigenvectors
-    of the subband channel covariance (the usual compression target),
+    of the subband channel covariance (the usual compression target; row r is
+    the conjugated precoder of layer r: the layers of one PRB arrive as
+    ``H @ W.conj().T``),
     ``eigval`` (U, T, subbands, rank), ``snr_db`` (U, T) wideband SNR per
     receive antenna, ``position`` (U, T, 3), ``los``, ``indoor``,
     ``speed_kmh``, ``sector`` (U,).
@@ -406,7 +408,7 @@ def beam_dataset(n_ue: int = 200, mode: str = "spatial", fc: float = 30e9, n_tx_
     Wt = np.zeros((bs_arr.n_elements, 2, n_tx_beams), complex)
     for p in range(2):
         m = pol_tx == p
-        Wt[m, p] = dft_beams(ep[m], lam, az, zen)
+        Wt[m, p] = dft_beams(ep[m], lam, az, zen).conj()         # sent with the conjugate of the steering vector
     ue = _ue_two_panels(fc)
     upos, pat = ue.positions, ue.element_pattern
     rx_az = _sin_grid(n_rx_beams, 60.0)

@@ -30,7 +30,7 @@ _KINDS = {"initiatingMessage": "InitiatingMessage", "successfulOutcome": "Succes
 
 
 def _load(name: str) -> Asn1:
-    return Asn1(json.loads((resources.files("propagon.oran") / "data" / name).read_text()))
+    return Asn1(json.loads((resources.files("propagon.oran") / "data" / name).read_text(encoding="utf-8")))
 
 
 @lru_cache(maxsize=1)

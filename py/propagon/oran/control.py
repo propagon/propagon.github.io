@@ -29,7 +29,7 @@ __all__ = ["CellInfo", "ControlModel", "PhoneInfo", "Preference", "control_asn1"
 @lru_cache(maxsize=1)
 def control_asn1() -> Asn1:
     """The codec of the control model."""
-    text = (resources.files("propagon.oran") / "data" / "propagon_control.asn").read_text()
+    text = (resources.files("propagon.oran") / "data" / "propagon_control.asn").read_text(encoding="utf-8")
     return Asn1(compile_asn1(text, "Propagon control model, version 1", True, e2sm_asn1()))
 
 

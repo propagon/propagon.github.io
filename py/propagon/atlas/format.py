@@ -85,10 +85,17 @@ def _tracer_kwargs(settings: dict) -> dict:
 
 def material_record(m) -> dict:
     """The JSON record of a :class:`~propagon.materials.Material` as stored in a scenario file."""
-    return dict(name=m.name, a=m.a, b=m.b, c=m.c, d=m.d, f_range_ghz=list(m.f_range_ghz),
+    from ..materials import Material
+    r = dict(name=m.name, a=m.a, b=m.b, c=m.c, d=m.d, f_range_ghz=list(m.f_range_ghz),
                 thickness=m.thickness, permeability=m.permeability,
                 bands=[list(b) for b in m.bands],
                 layers=[[getattr(x, "name", x), float(t)] for x, t in m.layers], source=m.source)
+    if m.absorber:
+        r["absorber"] = True
+    own = [material_record(x) if isinstance(x, Material) else None for x, _ in m.layers]
+    if any(own):                             # the values of layers given as materials, not by name
+        r["layer_materials"] = own
+    return r
 
 
 def material_from_record(r):
@@ -97,7 +104,9 @@ def material_from_record(r):
     from ..materials import MATERIALS, Material, register_material
     m = Material(r["name"], r["a"], r["b"], r["c"], r["d"], tuple(r["f_range_ghz"]), r.get("thickness", 0.2),
                  r.get("permeability", 1.0), tuple(tuple(b) for b in r.get("bands", ())),
-                 tuple((x, t) for x, t in r.get("layers", ())), r.get("source", ""))
+                 tuple((x if o is None else material_from_record(o), t) for (x, t), o in
+                       zip(r.get("layers", ()), r.get("layer_materials") or [None] * len(r.get("layers", ())))),
+                 r.get("source", ""), bool(r.get("absorber", False)))
     known = MATERIALS.get(m.name)
     if known is not None and material_record(known) == material_record(m):
         return known
@@ -184,15 +193,24 @@ def scene_arrays(scene) -> tuple[dict, dict]:
     """Arrays and manifest entries that store ``scene`` exactly."""
     from ..scene import Scene  # noqa: F401  (type only)
     mats = list(scene.materials)
-    names = {m.name: i for i, m in enumerate(mats)}
+    names = {n: list(v) for n, v in scene._mat_index.items()}
+    lost = [n for n, have in (("trees and weather", scene.volumes), ("round pillars", scene.pillars), ("people", scene.bodies),
+                              ("the inside of patterned walls", any(m.surface is not None for m in mats))) if have]
+    if lost:
+        import warnings
+        warnings.warn(f"scenario files do not hold {', '.join(lost)}: the stored paths keep their effect, but the "
+                      "scene read from the file is without them", stacklevel=2)
 
     def mi(m):
         from ..materials import get_material
         m = get_material(m)
-        if m.name not in names:
-            names[m.name] = len(mats)
-            mats.append(m)
-        return names[m.name]
+        known = names.setdefault(m.name, [])
+        for given, i in known:
+            if given is m or given == m:
+                return i
+        known.append((m, len(mats)))
+        mats.append(m)
+        return known[-1][1]
 
     gi = mi(scene.ground_material)
     arr = {}
@@ -270,6 +288,7 @@ def scene_arrays(scene) -> tuple[dict, dict]:
                origin=list(scene.origin) if scene.origin is not None else None,
                n_buildings=len(B), n_triangles=int(len(tris)), objects=objs,
                building_names=[b.name for b in B] if any(b.name for b in B) else None,
+               building_height_source=[b.height_source for b in B] if any(b.height_source for b in B) else None,
                building_ids=[b.osm_id for b in B] if any(b.osm_id for b in B) else None,
                terrain=None if terrain is None else dict(
                    material=mi(terrain.material), origin=list(terrain.origin) if terrain.origin else None,
@@ -291,10 +310,12 @@ def scene_from_arrays(get, man):
         base, h = get("scene/building_base"), get("scene/building_height")
         wm, rm = get("scene/building_wall_material"), get("scene/building_roof_material")
         names = man.get("building_names") or [""] * len(base)
+        src = man.get("building_height_source") or [""] * len(base)
         ids = man.get("building_ids") or [""] * len(base)
         for i in range(len(base)):
             sc.add_building(Building(xy[st[i]:st[i + 1]], float(h[i]), float(base[i]), mats[wm[i]],
-                                     mats[rm[i]] if rm[i] != wm[i] else None, name=names[i] or "", osm_id=ids[i] or ""))
+                                     mats[rm[i]] if rm[i] != wm[i] else None, name=names[i] or "", osm_id=ids[i] or "",
+                                     height_source=src[i] or ""))
     t = man.get("terrain")
     if t is not None:
         ter = Terrain(get("scene/terrain_x"), get("scene/terrain_y"), get("scene/terrain_z").astype(float),
@@ -845,11 +866,14 @@ class Scenario:
 
 
 def load(path, verify: bool = True) -> Scenario:
-    """Open a scenario file (arrays are read when first used), or a library
+    """Open a scenario file (arrays are read when first used), a library
     scenario by name (2.14: downloaded once into the cache, see
-    :func:`propagon.atlas.search`)."""
-    from . import library
-    if library.is_library_name(path):
+    :func:`propagon.atlas.search`), or a community place, ``community/<name>``
+    (from its uploader's Zenodo record, see :mod:`propagon.atlas.community`)."""
+    from . import community, library
+    if community.is_community_name(path):
+        path = community.download(str(path))
+    elif library.is_library_name(path):
         path = library.download(str(path))
     return Scenario.open(path, verify=verify)
 

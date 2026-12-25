@@ -292,13 +292,13 @@ def export_c(model, folder, name: str = "propagon_rx") -> list[Path]:
         raise ValueError("the name must be a C identifier")
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    engine = [native.source("nn.c").read_text()]
+    engine = [native.source("nn.c").read_text(encoding="utf-8")]
     key = {"name": name, "NAME": name.upper(), "guard": name.upper() + "_H"}
     if isinstance(model, NeuralReceiver):
         title = (f"Trained receiver for {model.scheme}, one layer, {model.n_rx} antennas, "
                  f"{model.n_params} weights.")
         header = _RX_HEADER.format(R=model.n_rx, Qm=model.qm, scheme=model.scheme, pad=" " * (len(name) + 10), **key)
-        around = native.source("receiver.c").read_text()
+        around = native.source("receiver.c").read_text(encoding="utf-8")
         engine.append(around if model.stages == 2 else around[:around.index("/* Second stage")])
         code = _receiver_source(model, name)
         y, H, n0, sg = _example(model)
@@ -330,7 +330,7 @@ def export_c(model, folder, name: str = "propagon_rx") -> list[Path]:
              f"{name}.c": about + f'#include "{name}.h"\n' + "\n".join(engine) + "\n" + code,
              f"{name}_check.c": _CHECK.format(arrays=arrays, K=K, T=T, call=call, size=out.size, used=used, **key)}
     for k, v in files.items():
-        (folder / k).write_text(v)
+        (folder / k).write_text(v, encoding="utf-8")
     return [folder / k for k in files]
 
 

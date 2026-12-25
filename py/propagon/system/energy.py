@@ -70,7 +70,7 @@ STATES = ("active_dl", "active_ul", "micro_sleep", "light_sleep", "deep_sleep")
 def _load():
     global _REF
     if _REF is None:
-        with open(DATA) as f:
+        with open(DATA, encoding="utf-8") as f:
             _REF = json.load(f)
     return _REF
 

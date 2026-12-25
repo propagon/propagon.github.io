@@ -161,19 +161,22 @@
     var leg = document.createElement("div");
     leg.style.cssText = "position:absolute;right:8px;bottom:8px;font:11px/1.4 system-ui,sans-serif;color:#dde;" +
       "background:rgba(10,14,20,.72);padding:6px 9px;border-radius:6px;max-width:60%";
+    function text(s) {                                  // names come from files: never as HTML
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
     var html = "";
     if (d.paths && d.paths.legend) {
       html += d.paths.legend.map(function (e) {
         return '<span style="display:inline-block;width:10px;height:3px;margin:0 4px 2px 0;background:rgb(' +
-          e[1].map(function (v) { return Math.round(255 * v); }).join(",") + ')"></span>' + e[0];
+          e[1].map(function (v) { return Math.round(255 * v); }).join(",") + ')"></span>' + text(e[0]);
       }).join(" &nbsp; ");
     }
     if (d.map && d.map.legend) {
       var L = d.map.legend;
-      html += (html ? "<br>" : "") + L.label + ' <span style="display:inline-block;vertical-align:middle;width:110px;height:8px;' +
-        'background:linear-gradient(90deg,' + L.stops.join(",") + ')"></span> ' + L.min + " to " + L.max;
+      html += (html ? "<br>" : "") + text(L.label) + ' <span style="display:inline-block;vertical-align:middle;width:110px;height:8px;' +
+        'background:linear-gradient(90deg,' + L.stops.join(",") + ')"></span> ' + text(L.min) + " to " + text(L.max);
     }
-    if (d.title) html = "<b>" + d.title + "</b>" + (html ? "<br>" : "") + html;
+    if (d.title) html = "<b>" + text(d.title) + "</b>" + (html ? "<br>" : "") + html;
     if (html) { leg.innerHTML = html; this.el.appendChild(leg); }
   };
 

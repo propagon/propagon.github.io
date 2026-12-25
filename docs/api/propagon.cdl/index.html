@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">cdl</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -195,9 +195,11 @@
 <a href="../../api/propagon.ai.hub/">hub</a>
 <a href="../../api/propagon.ai.radiomap/">radiomap</a>
 </details>
-<details class="dgroup dfold"><summary><span><code>propagon.atlas</code></span><i>7</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon.atlas</code></span><i>9</i></summary>
 <a href="../../api/propagon.atlas/">propagon.atlas</a>
 <a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.cli/">cli</a>
+<a href="../../api/propagon.atlas.community/">community</a>
 <a href="../../api/propagon.atlas.dataset/">dataset</a>
 <a href="../../api/propagon.atlas.format/">format</a>
 <a href="../../api/propagon.atlas.generator/">generator</a>
@@ -529,12 +531,12 @@
 <h3 class="api-m" id="CDL.from_3gpp"><span class="k">classmethod</span>from_3gpp</h3>
 <div class="api-sig"><b>from_3gpp</b>(
     model: str = 'A',
-    delay_spread=1e-07,
+    delay_spread=None,
     k_factor_db: float | None = None,
     **angle_scaling
 ) -&gt; CDL</div>
 <p>CDL-A..E of Tables 7.7.1-1..5, or a TR 37.885 V2X CDL (<code>V2X_MODELS</code>).</p>
-<p>The V2X models have absolute delays; they keep their own delay spread unless <code>delay_spread</code> is given. <code>delay_spread</code> in seconds (or a Table 7.7.3-1 name), <code>k_factor_db</code> for CDL-D/E, and any keyword of <code>scale_angles</code> (<code>asd</code>, <code>mean_aod</code>, <code>keep_los</code> ...).</p>
+<p>The V2X models have absolute delays; they keep their own delay spread unless <code>delay_spread</code> is given. <code>delay_spread</code> in seconds (default 100 ns) or a Table 7.7.3-1 name, <code>k_factor_db</code> for CDL-D/E, and any keyword of <code>scale_angles</code> (<code>asd</code>, <code>mean_aod</code>, <code>keep_los</code> ...).</p>
 <h3 class="api-m" id="CDL.n_clusters"><span class="k">property</span>n_clusters</h3>
 
 <h3 class="api-m" id="CDL.angle_spread">angle_spread</h3>
@@ -612,9 +614,9 @@
 <p><code>los</code> marks the specular part of the Ricean first tap of TDL-D/E; the Rayleigh row at the same delay is its diffuse part (the two form one tap).</p>
 <div class="api-meth">
 <h3 class="api-m" id="TDL.from_3gpp"><span class="k">classmethod</span>from_3gpp</h3>
-<div class="api-sig"><b>from_3gpp</b>(model: str = 'A', delay_spread=1e-07, k_factor_db: float | None = None) -&gt; TDL</div>
-<p>TDL-A..E of Tables 7.7.2-1..5 (delay spread in s or a Table 7.7.3-1 name).</p>
-<p><code>"EPA"</code>, <code>"EVA"</code> and <code>"ETU"</code> give the TS 36.104 Annex B.2 profiles with their absolute delays (<code>delay_spread</code> is then ignored unless changed from its default); use them with <code>max_doppler</code> 5, 70 or 300 Hz.</p>
+<div class="api-sig"><b>from_3gpp</b>(model: str = 'A', delay_spread=None, k_factor_db: float | None = None) -&gt; TDL</div>
+<p>TDL-A..E of Tables 7.7.2-1..5 (delay spread in s, default 100 ns, or a Table 7.7.3-1 name).</p>
+<p><code>"EPA"</code>, <code>"EVA"</code> and <code>"ETU"</code> give the TS 36.104 Annex B.2 profiles with their absolute delays unless <code>delay_spread</code> is given; use them with <code>max_doppler</code> 5, 70 or 300 Hz.</p>
 <h3 class="api-m" id="TDL.taps">taps</h3>
 <div class="api-sig"><b>taps</b>()</div>
 <p>Merged taps: <code>(delays_s, powers, ricean_k_lin)</code> with LOS and diffuse rows at the same delay combined (K = 0 for Rayleigh taps).</p>
@@ -681,34 +683,34 @@
 <div class="api-obj">
 <h2 id="exponential_correlation" class="api-h"><span class="k">def</span>exponential_correlation</h2>
 <div class="api-sig"><b>exponential_correlation</b>(n: int, rho: float) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L652">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L651">source</a></p>
 <p>Exponential correlation matrix R_ij = rho^|i-j| for a uniform linear array.</p>
 <p>A common simple model (e.g. S. Loyka, IEEE Commun. Lett. 5(9), 2001) for the Kronecker option of Sec. 7.7.5.2; <code>rho</code> may be complex.</p>
 </div>
 <div class="api-obj">
 <h2 id="correlation_36104" class="api-h"><span class="k">def</span>correlation_36104</h2>
 <div class="api-sig"><b>correlation_36104</b>(n: int, a: complex) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L664">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L663">source</a></p>
 <p>Antenna correlation matrix of TS 36.104 Annex B.5.1 (Tables B.5.1-1/2).</p>
 <p><code>R_ij = a^((j - i)^2 / (n - 1)^2)</code> above the diagonal and its conjugate below, i.e. <code>[[1, a], [a*, 1]]</code> for two and <code>[1, a^(1/9), a^(4/9), a]</code> in the first row for four antennas.</p>
 </div>
 <div class="api-obj">
 <h2 id="lte_correlation" class="api-h"><span class="k">def</span>lte_correlation</h2>
 <div class="api-sig"><b>lte_correlation</b>(level: str, n_enb: int, n_ue: int, adjust: float = 0.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L681">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L680">source</a></p>
 <p><code>(R_eNB, R_UE)</code> for the low / medium / high correlation levels of TS 36.104 Table B.5.2-1 (alpha at the eNodeB, beta at the UE).</p>
 <p>Pass them to <a href="#TDL.channel"><code>TDL.channel</code></a> as <code>tx_corr</code>/<code>rx_corr</code> (downlink) or the other way round (uplink); the spatial correlation matrix is their Kronecker product. <code>adjust</code> applies the Annex B.5.2 positive semi-definite fix <code>(R + a I) / (1 + a)</code> to both.</p>
 </div>
 <div class="api-obj">
 <h2 id="cdl" class="api-h"><span class="k">def</span>cdl</h2>
 <div class="api-sig"><b>cdl</b>(model: str = 'A', **kw) -&gt; CDL</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L703">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L702">source</a></p>
 <p>Shortcut for <a href="#CDL.from_3gpp"><code>CDL.from_3gpp</code></a>.</p>
 </div>
 <div class="api-obj">
 <h2 id="tdl" class="api-h"><span class="k">def</span>tdl</h2>
 <div class="api-sig"><b>tdl</b>(model: str = 'A', **kw) -&gt; TDL</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L708">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py#L707">source</a></p>
 <p>Shortcut for <a href="#TDL.from_3gpp"><code>TDL.from_3gpp</code></a>.</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -718,7 +720,7 @@
 <tr id="V2X_MODELS"><td><code>V2X_MODELS</code></td><td><code>('Urban-LOS', 'Urban-NLOS', 'Urban-NLOSv', 'Highway-LOS', 'Highway-NLOSv')</code></td></tr>
 <tr id="LTE_MODELS"><td><code>LTE_MODELS</code></td><td><code>('EPA', 'EVA', 'ETU')</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (6ce0ccb) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/cdl.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.sos/"><span>Previous</span>sos</a><a class="next" href="../../api/propagon.antenna/"><span>Next</span>antenna</a></nav>

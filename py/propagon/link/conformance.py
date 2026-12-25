@@ -38,7 +38,7 @@ RV_SEQUENCE = (0, 2, 3, 1)
 @lru_cache(maxsize=1)
 def tables() -> dict:
     """The extracted TS 38.104 tables (requirements, FRCs, delay profiles, channels)."""
-    with open(_DATA) as f:
+    with open(_DATA, encoding="utf-8") as f:
         return json.load(f)
 
 

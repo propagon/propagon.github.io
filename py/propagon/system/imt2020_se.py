@@ -112,7 +112,7 @@ SE_CASES = {
 def _load():
     global _REF
     if _REF is None:
-        with open(DATA) as f:
+        with open(DATA, encoding="utf-8") as f:
             _REF = json.load(f)
     return _REF
 

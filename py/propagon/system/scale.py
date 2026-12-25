@@ -433,7 +433,7 @@ class Campaign:
         d.mkdir(parents=True, exist_ok=True)
         if self.cache is None:
             self.cache = str(d / "results")
-        (d / "campaign.json").write_text(json.dumps(self.to_json(), indent=1, default=str))
+        (d / "campaign.json").write_text(json.dumps(self.to_json(), indent=1, default=str), encoding="utf-8")
         n = len(self) - 1
         arr = f"0-{n}" + (f"%{int(max_parallel)}" if max_parallel else "")
         lines = ["#!/bin/bash", f"#SBATCH --job-name=propagon-{Path(directory).name}", f"#SBATCH --array={arr}",
@@ -446,14 +446,14 @@ class Campaign:
         lines += ["", f"mkdir -p {d.resolve()}/logs", f"export OPENBLAS_NUM_THREADS={int(cpus)}",
                   f"{python} -m propagon.system.run_job run {d.resolve()}/campaign.json $SLURM_ARRAY_TASK_ID", ""]
         p = d / "campaign.sbatch"
-        p.write_text("\n".join(lines))
+        p.write_text("\n".join(lines), encoding="utf-8")
         return p
 
 
 def run_job_file(manifest: str, index: int, force: bool = False):
     """Run job ``index`` of the campaign in ``manifest`` (campaign.json) and
     write its result file (what one SLURM array task does)."""
-    c = Campaign.from_json(json.loads(Path(manifest).read_text()))
+    c = Campaign.from_json(json.loads(Path(manifest).read_text(encoding="utf-8")))
     i = int(index)
     p = c.path(i)
     if p is not None and p.exists() and not force:
@@ -468,7 +468,7 @@ def _main(argv):
         run_job_file(argv[1], int(argv[2]), force="--force" in argv)
         return 0
     if len(argv) >= 2 and argv[0] == "status":
-        c = Campaign.from_json(json.loads(Path(argv[1]).read_text()))
+        c = Campaign.from_json(json.loads(Path(argv[1]).read_text(encoding="utf-8")))
         print(f"{len(c.done())} of {len(c)} jobs done")
         return 0
     print(__doc__)

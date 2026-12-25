@@ -1,10 +1,11 @@
 """Benchmark tasks: data files, metrics and scoring.
 
 A task names its inputs, the arrays a method must predict and one *primary* metric that ranks
-the leaderboard. The data is a set of frozen ``.npz`` files (edition v1, built by
-``tools/build_benchmarks.py``); :func:`load` downloads a file once and checks its SHA-256
-checksum, so everyone scores on the same bytes. :func:`score` is the only scoring code: it
-checks the shape of the predictions, computes every metric and gives a 95 % bootstrap interval
+the leaderboard. The data is a set of frozen ``.npz`` files (edition v2, built by
+``tools/build_benchmarks.py``: edition v1 with new beam-spatial and beam-temporal data, because the
+transmit beams of v1 pointed the wrong way; the other six tasks keep their v1 files);
+:func:`load` downloads a file once and checks its SHA-256 checksum, so everyone scores on the same
+bytes. :func:`score` is the only scoring code: it checks the shape of the predictions, computes every metric and gives a 95 % bootstrap interval
 of the primary one, resampling whole groups (a city, a street scene, a transmitter position)
 where samples of one group are related.
 
@@ -23,11 +24,11 @@ from pathlib import Path
 
 import numpy as np
 
-EDITION = "v1"
+EDITION = "v2"
 SPLITS = ("train", "val", "test", "shift")
 SCORED = ("test", "shift")
 PAYLOADS = (64, 128, 256)              # CSI feedback budgets, bits per report
-ENV_DIR = "PROPAGON_BENCH_DIR"         # folder of the data files (default ~/.cache/propagon/benchmarks/v1)
+ENV_DIR = "PROPAGON_BENCH_DIR"         # folder of the data files (default ~/.cache/propagon/benchmarks)
 ENV_URL = "PROPAGON_BENCH_URL"         # another download location
 _NONE = -32768                         # 'no value' in int16 dB arrays
 
@@ -66,9 +67,10 @@ class Split:
         return "\n".join(out)
 
 
-def data_dir() -> Path:
-    """Folder of the data files: ``$PROPAGON_BENCH_DIR`` or ``~/.cache/propagon/benchmarks/v1``."""
-    return Path(os.environ.get(ENV_DIR) or Path.home() / ".cache" / "propagon" / "benchmarks" / EDITION)
+def data_dir(edition: str = EDITION) -> Path:
+    """Folder of the data files first published in ``edition``: ``$PROPAGON_BENCH_DIR`` (one folder for all)
+    or ``~/.cache/propagon/benchmarks/<edition>``."""
+    return Path(os.environ.get(ENV_DIR) or Path.home() / ".cache" / "propagon" / "benchmarks" / edition)
 
 
 def index() -> dict:
@@ -88,14 +90,14 @@ def download(name: str, split: str) -> Path:
         raise ValueError(f"split must be one of {', '.join(SPLITS)}")
     idx = index()
     fn = f"{name}_{split}.npz"
-    want = idx["files"][fn]["sha256"]
-    path = data_dir() / fn
+    want, edition = idx["files"][fn]["sha256"], idx["files"][fn].get("edition", EDITION)
+    path = data_dir(edition) / fn
     if path.exists():
         if _sha(path) == want:
             return path
         raise OSError(f"{path} does not match the published checksum of edition {EDITION}; delete it to download again")
     path.parent.mkdir(parents=True, exist_ok=True)
-    url = (os.environ.get(ENV_URL) or idx["base_url"]).rstrip("/") + "/" + fn
+    url = (os.environ.get(ENV_URL) or f"{idx['base_url']}/{edition}").rstrip("/") + "/" + fn
     part = path.with_suffix(f".{os.getpid()}.part")
     req = urllib.request.Request(url, headers={"User-Agent": "propagon-benchmarks"})
     with urllib.request.urlopen(req, timeout=120) as r:

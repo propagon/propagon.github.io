@@ -636,7 +636,7 @@ def _element_name(name, rows) -> bool:
 def rrc_asn1() -> Asn1:
     """The codec for TS 38.331 V19.5.0 (loaded once)."""
     f = resources.files("propagon.stack") / "data" / "rrc_asn1.json"
-    return Asn1(json.loads(f.read_text()))
+    return Asn1(json.loads(f.read_text(encoding="utf-8")))
 
 
 def rrc_encode(name: str, value) -> bytes:

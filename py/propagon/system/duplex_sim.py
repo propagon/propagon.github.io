@@ -76,6 +76,7 @@ from .abstraction import LinkAbstraction, MIESMAbstraction, rbg_size
 from .budget import LinkBudget, link_budget, thermal_noise_dbm
 from .duplex import CAL_CASES, drop_38858, gnb_gnb_links, network_38858, sbfd_range, ue_ue_links
 from .fading import NetworkChannel
+from .network import require_one_carrier
 from .scheduler import OuterLoop, make_scheduler
 from .simulation import SimulationResult, _Buffers, _ChannelPack, _TB
 from .traffic import FTPModel3, Packets
@@ -598,6 +599,7 @@ class DuplexSimulation:
         self.rng = np.random.default_rng(self.seed)
         U, C = len(lb.ues), net.n_cells
         self.U, self.C = U, C
+        require_one_carrier(net, "DuplexSimulation")
         fc = float(net.cells[0].fc)
         bw = float(net.cells[0].bandwidth)
         self.scs_ = float(self.scs or (30e3 if fc < 10e9 else 120e3))
@@ -770,15 +772,15 @@ class DuplexSimulation:
         """Estimated bits per RBG (K,) from the layer SINRs per RBG (K, r)."""
         return self._se(rb_db).sum(-1) * self.re_per_prb * self.rbg_prb
 
-    def _ul_rate_caps(self, users, rb_list, free):
-        """Per uplink user the number of RBGs that maximizes its estimated
+    def _ul_rate_caps(self, users, rb_list, free, rep):
+        """Per uplink user the number of RBGs (with its ``rep`` repeated ones) that maximizes its estimated
         rate when its power per PRB falls with the allocation (maximum power
         spread over more PRBs): ``rb_list`` the (K, r) layer SINR estimates
         of every user at the power of one RBG."""
         P = float(self.rbg_prb.max())
-        m = np.arange(1, int(free.sum()) + 1)
         caps = np.ones(len(users), int)
         for i, u in enumerate(users):
+            m = np.arange(1, int(free.sum()) + int(rep[i]) + 1)
             sinr1 = 10 * np.log10(np.mean(10 ** (rb_list[i][free] / 10), axis=0))   # (r,)
             dp = self._p_ue_prb_dbm(m * P, int(u)) - self._p_ue_prb_dbm(P, int(u))
             se = self._se(sinr1[None, :] + dp[:, None]).sum(1)
@@ -929,6 +931,9 @@ class DuplexSimulation:
                     tb.rbgs = np.sort(ks[np.argsort(-rb_db[ks], kind="stable")][:len(tb.rbgs)])
                     owner[d][tb.c, tb.rbgs] = tb.u
                     new[d].append(tb)
+                rep = np.zeros(U, int)                      # RBGs of the repeated blocks per user
+                for tb in new[d]:
+                    rep[tb.u] += len(tb.rbgs)
                 self.sched.begin(d)
                 for c in range(C):
                     free = ok[c] & (owner[d][c] < 0)
@@ -943,8 +948,14 @@ class DuplexSimulation:
                                for (db_u, _), u in zip(reps, cand)]                  # (K, r) each
                     rate = np.array([self._rate_est(rb) for rb in rb_list])
                     cap = None
-                    if d == "UL":
-                        cap = (self._ul_rate_caps(cand, rb_list, free) if phr == "rate" else ul_cap[cand])
+                    if d == "UL":           # no new block without power left next to the user's repeated blocks
+                        cap = (self._ul_rate_caps(cand, rb_list, free, rep[cand]) if phr == "rate" else ul_cap[cand])
+                        cap = cap - rep[cand]
+                        if not (cap > 0).any():
+                            continue
+                        keep = np.flatnonzero(cap > 0)
+                        cand, cap, rate = cand[keep], cap[keep], rate[keep]
+                        reps = [reps[i] for i in keep]
                     alloc = self.sched.allocate(cand, rate, s["avg"][cand], s["last"][cand], need[cand], free, cap)
                     for i in np.unique(alloc[alloc >= 0]):
                         u = int(cand[i])
@@ -954,7 +965,9 @@ class DuplexSimulation:
                         ab = self.ab if (d == "UL" or kinds[c] != "S") else self.ab_s[self.frames[c].special[0]]
                         if d == "UL":
                             # rank for this allocation: the maximum power spreads over its PRBs and layers
-                            ratio = 10 ** ((self._p_ue_prb_dbm(float(n_prb), u)
+                            # next to its repeated blocks
+                            m_rep = sum(self.rbg_prb[tb.rbgs].sum() for tb in new["UL"] if tb.u == u)
+                            ratio = 10 ** ((self._p_ue_prb_dbm(float(n_prb + m_rep), u)
                                             - self._p_ue_prb_dbm(float(self.rbg_prb.max()), u)) / 10)
                             best = None
                             for r in range(1, self.Rul + 1):
@@ -992,8 +1005,11 @@ class DuplexSimulation:
                     g[n] = owner[d][c]
             # uplink transmit powers of the scheduled users (per PRB, mW) and their qm
             p_ul = {}
+            m_ul = np.zeros(U)                # all blocks of a user (new and repeated) share its maximum power
             for tb in new["UL"]:
-                p_ul[tb.u] = 10 ** (self._p_ue_prb_dbm(float(tb.n_prb), tb.u) / 10)
+                m_ul[tb.u] += self.rbg_prb[tb.rbgs].sum()
+            for tb in new["UL"]:
+                p_ul[tb.u] = 10 ** (self._p_ue_prb_dbm(m_ul[tb.u], tb.u) / 10)
                 if csi_ul[tb.u] is None:
                     csi_ul[tb.u] = self._srs(H[tb.u][0])
                 samples = (tb.rbgs[:, None] * spr + np.arange(spr)).ravel()

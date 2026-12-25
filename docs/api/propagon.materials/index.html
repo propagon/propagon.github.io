@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">materials</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -195,9 +195,11 @@
 <a href="../../api/propagon.ai.hub/">hub</a>
 <a href="../../api/propagon.ai.radiomap/">radiomap</a>
 </details>
-<details class="dgroup dfold"><summary><span><code>propagon.atlas</code></span><i>7</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon.atlas</code></span><i>9</i></summary>
 <a href="../../api/propagon.atlas/">propagon.atlas</a>
 <a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.cli/">cli</a>
+<a href="../../api/propagon.atlas.community/">community</a>
 <a href="../../api/propagon.atlas.dataset/">dataset</a>
 <a href="../../api/propagon.atlas.format/">format</a>
 <a href="../../api/propagon.atlas.generator/">generator</a>
@@ -497,6 +499,8 @@
 <tr><td><a href="#layered_material"><code>layered_material</code></a></td><td>A wall made of layers, e.g. double glazing layered_material("double-glazing", [("itu-glass", 0.006), ("vacuum", 0.012), ("itu-glass", 0.006)]). Half-space uses (diffraction, ground) take the first layer's properties.</td></tr>
 <tr><td><a href="#get_material"><code>get_material</code></a></td><td>Look up a material by name (case-insensitive, spaces or underscores allowed) or pass a Material through.</td></tr>
 <tr><td><a href="#register_material"><code>register_material</code></a></td><td>Add a user-defined material class (e.g. from measurements).</td></tr>
+<tr><td><a href="#material_to_dict"><code>material_to_dict</code></a></td><td>All values of a material for a JSON file (material_from_dict reads them back), with those of its layers that are not built in. A wall with an inner structure (surface) cannot be stored: a warning says so.</td></tr>
+<tr><td><a href="#material_from_dict"><code>material_from_dict</code></a></td><td>The material that material_to_dict described. Unknown keys are ignored.</td></tr>
 </tbody></table>
 <div class="api-obj">
 <h2 id="Material" class="api-h"><span class="k">class</span>Material</h2>
@@ -539,33 +543,45 @@
 <div class="api-obj">
 <h2 id="itu_materials" class="api-h"><span class="k">def</span>itu_materials</h2>
 <div class="api-sig"><b>itu_materials</b>() -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L162">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L163">source</a></p>
 <p>The ITU-R P.2040-4 Table 3 classes (name -&gt; <a href="#Material"><code>Material</code></a>).</p>
 </div>
 <div class="api-obj">
 <h2 id="slab_coefficients" class="api-h"><span class="k">def</span>slab_coefficients</h2>
 <div class="api-sig"><b>slab_coefficients</b>(layers, fc: float, cos_i)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L174">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L175">source</a></p>
 <p>Reflection and transmission of a stack of homogeneous layers in free space.</p>
 <p><code>layers</code> is a <a href="#Material"><code>Material</code></a> (one slab of <code>Material.thickness</code>, or its <code>layers</code>) or a list of <code>(material or complex permittivity, thickness m)</code>. <code>cos_i</code> is the cosine of the incidence angle (array). Returns <code>(R_TE, R_TM, T_TE, T_TM)</code> with the Fresnel sign convention of ITU-R P.2040 eq. (31)-(32) (half-space limits equal <a href="../../api/propagon.ai.diff/#fresnel"><code>fresnel</code></a> there), computed with the characteristic (ABCD) matrices of the layers (P.2040 Sec. 2.2.2 and Attachment 1; transmission referenced to the two faces of the stack).</p>
 </div>
 <div class="api-obj">
 <h2 id="layered_material" class="api-h"><span class="k">def</span>layered_material</h2>
 <div class="api-sig"><b>layered_material</b>(name: str, layers, register: bool = True) -&gt; Material</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L215">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L216">source</a></p>
 <p>A wall made of layers, e.g. double glazing <code>layered_material("double-glazing", [("itu-glass", 0.006), ("vacuum", 0.012), ("itu-glass", 0.006)])</code>. Half-space uses (diffraction, ground) take the first layer's properties.</p>
 </div>
 <div class="api-obj">
 <h2 id="get_material" class="api-h"><span class="k">def</span>get_material</h2>
 <div class="api-sig"><b>get_material</b>(m) -&gt; Material</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L229">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L230">source</a></p>
 <p>Look up a material by name (case-insensitive, spaces or underscores allowed) or pass a <a href="#Material"><code>Material</code></a> through.</p>
 </div>
 <div class="api-obj">
 <h2 id="register_material" class="api-h"><span class="k">def</span>register_material</h2>
 <div class="api-sig"><b>register_material</b>(material: Material)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L245">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L246">source</a></p>
 <p>Add a user-defined material class (e.g. from measurements).</p>
+</div>
+<div class="api-obj">
+<h2 id="material_to_dict" class="api-h"><span class="k">def</span>material_to_dict</h2>
+<div class="api-sig"><b>material_to_dict</b>(m: Material) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L252">source</a></p>
+<p>All values of a material for a JSON file (<a href="#material_from_dict"><code>material_from_dict</code></a> reads them back), with those of its layers that are not built in. A wall with an inner structure (<code>surface</code>) cannot be stored: a warning says so.</p>
+</div>
+<div class="api-obj">
+<h2 id="material_from_dict" class="api-h"><span class="k">def</span>material_from_dict</h2>
+<div class="api-sig"><b>material_from_dict</b>(d: dict) -&gt; Material</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/materials.py#L278">source</a></p>
+<p>The material that <a href="#material_to_dict"><code>material_to_dict</code></a> described. Unknown keys are ignored.</p>
 </div>
 <h2 id="constants">Constants</h2>
 <table class="api-list"><tbody>
@@ -573,13 +589,14 @@
 <tr id="MATERIALS"><td><code>MATERIALS</code></td><td><code>{m.name: m for m in (Material('vacuum', 1.0, 0.0, 0.0, 0.0, (0.001, 1000.0)), Material(...</code></td></tr>
 <tr id="ITU_THICKNESS"><td><code>ITU_THICKNESS</code></td><td><code>{'itu-glass': 0.01, 'itu-clear-acrylic': 0.01, 'itu-plasterboard': 0.0125, 'itu-ceiling...</code></td></tr>
 <tr id="ITU_MATERIALS"><td><code>ITU_MATERIALS</code></td><td><code>_load_itu()</code></td></tr>
+<tr id="BUILT_IN"><td><code>BUILT_IN</code></td><td><code>frozenset(MATERIALS)</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (6ce0ccb) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/materials.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.scattering/"><span>Previous</span>scattering</a><a class="next" href="../../api/propagon.hybrid/"><span>Next</span>hybrid</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#Material">Material</a><a href="#itu_materials">itu_materials</a><a href="#slab_coefficients">slab_coefficients</a><a href="#layered_material">layered_material</a><a href="#get_material">get_material</a><a href="#register_material">register_material</a><a href="#constants">Constants</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#Material">Material</a><a href="#itu_materials">itu_materials</a><a href="#slab_coefficients">slab_coefficients</a><a href="#layered_material">layered_material</a><a href="#get_material">get_material</a><a href="#register_material">register_material</a><a href="#material_to_dict">material_to_dict</a><a href="#material_from_dict">material_from_dict</a><a href="#constants">Constants</a></nav>
 </div>
 </main>
 <footer class="site">

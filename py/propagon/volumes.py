@@ -55,6 +55,7 @@ class Medium:
     def __init__(self, name: str, *parts, sway: float = 0.0, falling=None):
         self.name, self.parts, self.sway, self.falling = name, list(parts), float(sway), falling
         self._cache = {}
+        self._mixed = [self]                 # the media this one was added from: each moves in its own way
 
     def optics(self, fc: float, band=None) -> Optics:
         """Loss, phase and scattering of a cubic metre at ``fc`` (Hz).
@@ -83,8 +84,10 @@ class Medium:
     def __add__(self, other):
         if not isinstance(other, Medium):
             return NotImplemented
-        return Medium(f"{self.name} + {other.name}", *self.parts, *other.parts, sway=max(self.sway, other.sway),
+        both = Medium(f"{self.name} + {other.name}", *self.parts, *other.parts, sway=max(self.sway, other.sway),
                       falling=self.falling or other.falling)
+        both._mixed = self._mixed + other._mixed
+        return both
 
     def __repr__(self):
         return f"Medium({self.name!r})"
@@ -235,7 +238,7 @@ def conifer(needle_area: float = 0.3, needle_length: float = 0.05, needle_width:
 
 @functools.lru_cache(maxsize=1)
 def _p833():
-    return json.loads(resources.files("propagon").joinpath("data", "p833_ret.json").read_text())["species"]
+    return json.loads(resources.files("propagon").joinpath("data", "p833_ret.json").read_text(encoding="utf-8"))["species"]
 
 
 def vegetation_species() -> dict:
@@ -848,27 +851,38 @@ def _spread(s):
     return np.where(s > 0.3, 1 / np.maximum(s, 1e-9) ** 2, 3 / 0.3 ** 2)
 
 
-def _motion(pack, medium, noise):
+def _motion(pack, medium, noise, fc):
     """Displacement (m) and speed (m/s) ``(R, 3)`` of the particles at the time of their volumes."""
     move, speed = np.zeros((len(medium), 3)), np.zeros((len(medium), 3))
     for i in np.unique(medium):
         v = pack.volumes[i]
-        on = np.nonzero(medium == i)[0]
-        z = noise[on]
+        every = np.nonzero(medium == i)[0]
+        kinds = v.medium._mixed
+        u = noise[every, 0]
+        share = np.cumsum([m.optics(fc).scatter for m in kinds]) if len(kinds) > 1 else np.ones(1)
+        share = np.r_[0.0, share / share[-1]] if share[-1] > 0 else np.linspace(0, 1, len(kinds) + 1)
+        which = np.minimum(np.searchsorted(share, u, side="right") - 1, len(kinds) - 1)
         wind = v.wind if v.wind.ndim else np.array([float(v.wind), 0.0, 0.0])
-        if v.medium.falling is not None:
-            s = np.repeat(np.asarray(wind, float)[None], len(on), 0)
-            s[:, 2] -= v.medium.falling(z[:, 0])
-            move[on], speed[on] = s * v.time + v.shift, s + v.velocity
-            continue
-        size = v.medium.sway * float(np.linalg.norm(wind))
-        move[on], speed[on] = v.shift, v.velocity
-        if size > 0:
-            f = 2 * np.pi * 0.5 * 10 ** z[:, 0]                              # 0.5 to 5 Hz
-            way = size * np.sqrt(2) * np.sqrt(-2 * np.log(1 - z[:, 1:4])) * np.cos(2 * np.pi * z[:, 4:7])
-            turn = f * v.time + 2 * np.pi * z[:, 1]
-            move[on] += way * np.sin(turn)[:, None]
-            speed[on] += way * (f * np.cos(turn))[:, None]
+        for j, m in enumerate(kinds):                                       # rain between leaves falls, the leaves do not
+            of = which == j
+            on = every[of]
+            if not len(on):
+                continue
+            z = noise[on].copy()
+            z[:, 0] = (u[of] - share[j]) / max(share[j + 1] - share[j], 1e-300)
+            if m.falling is not None:
+                s = np.repeat(np.asarray(wind, float)[None], len(on), 0)
+                s[:, 2] -= m.falling(z[:, 0])
+                move[on], speed[on] = s * v.time + v.shift, s + v.velocity
+                continue
+            size = m.sway * float(np.linalg.norm(wind))
+            move[on], speed[on] = v.shift, v.velocity
+            if size > 0:
+                f = 2 * np.pi * 0.5 * 10 ** z[:, 0]                              # 0.5 to 5 Hz
+                way = size * np.sqrt(2) * np.sqrt(-2 * np.log(1 - z[:, 1:4])) * np.cos(2 * np.pi * z[:, 4:7])
+                turn = f * v.time + 2 * np.pi * z[:, 1]
+                move[on] += way * np.sin(turn)[:, None]
+                speed[on] += way * (f * np.cos(turn))[:, None]
     return move, speed
 
 
@@ -1023,7 +1037,7 @@ def scattered_paths(rt, pack, tx, rx, fc):
     longer, faster = np.zeros(n), np.zeros(n)
     if any(v.moving for v in pack.volumes):
         used = np.nonzero(np.arange(T.shape[1])[None] < R["order"][:, None])
-        move, speed = _motion(pack, R["K"][used], R["Z"][used])
+        move, speed = _motion(pack, R["K"][used], R["Z"][used], fc)
         np.add.at(longer, used[0], np.sum(T[used] * move, 1))
         np.add.at(faster, used[0], np.sum(T[used] * speed, 1))
     length = s0 + R["L"] + s1 + longer

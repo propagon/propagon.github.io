@@ -210,7 +210,7 @@ def mean_rate(density_per_km2: float = 5.0, alpha: float = 4.0, snr_1m_db: float
     """E[log2(1 + SINR)] (bit/s/Hz) of the typical user: int_0^inf p_c(2^t - 1) dt."""
     t = np.linspace(0.0, 20.0, 401)
     pc = ppp_coverage(10 * np.log10(np.maximum(2 ** t - 1, 1e-12)), density_per_km2, alpha, snr_1m_db)
-    return float(np.trapezoid(pc, t))
+    return float(np.trapezoid(pc, t) if hasattr(np, "trapezoid") else np.trapz(pc, t))
 
 
 def misr_ppp(alpha: float = 4.0) -> float:

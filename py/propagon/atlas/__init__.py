@@ -12,6 +12,10 @@
   vehicle routes, moving traffic and satellites.
 * 2.13 :mod:`propagon.atlas.city`: any place on Earth to a finished scenario
   (:func:`city_scenario`, :func:`build_cities`).
+* 9.1 :mod:`propagon.atlas.community`: places that Propagon users publish on
+  Zenodo, checked and listed (:func:`check_upload`, :func:`community_entry`,
+  ``load("community/<name>")``; commands ``propagon atlas check`` and
+  ``propagon atlas submit``).
 """
 from .format import (FACE_KINDS, FORMAT_VERSION, SUFFIX, DeviceSet, Scenario, fc_key, load,  # noqa: F401
                      trace_scenario, tracer_settings)
@@ -23,3 +27,4 @@ from .dataset import Dataset, load_dataset, merge  # noqa: F401,E402
 from .library import download, library_index, make_library_index, search  # noqa: F401,E402
 from .special import (aerial_grids, add_traffic, factory_scene, free_route, indoor_scenario,  # noqa: F401,E402
                       office_scene, satellites)
+from .community import check_upload, community_entry, community_index  # noqa: F401,E402

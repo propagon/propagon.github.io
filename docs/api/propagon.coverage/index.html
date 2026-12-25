@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">coverage</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -195,9 +195,11 @@
 <a href="../../api/propagon.ai.hub/">hub</a>
 <a href="../../api/propagon.ai.radiomap/">radiomap</a>
 </details>
-<details class="dgroup dfold"><summary><span><code>propagon.atlas</code></span><i>7</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon.atlas</code></span><i>9</i></summary>
 <a href="../../api/propagon.atlas/">propagon.atlas</a>
 <a href="../../api/propagon.atlas.city/">city</a>
+<a href="../../api/propagon.atlas.cli/">cli</a>
+<a href="../../api/propagon.atlas.community/">community</a>
 <a href="../../api/propagon.atlas.dataset/">dataset</a>
 <a href="../../api/propagon.atlas.format/">format</a>
 <a href="../../api/propagon.atlas.generator/">generator</a>
@@ -590,7 +592,7 @@
     coverage: CoverageMap,
     candidates: CoverageMap
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L374">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L377">source</a></p>
 <p>Result of <a href="#plan_sites"><code>plan_sites</code></a>: chosen candidate indices in order, the objective after each pick, and the coverage map of the chosen sites.</p>
 <div class="api-meth">
 <h3 class="api-m" id="SitePlan.sites"><span class="k">property</span>sites</h3>
@@ -640,7 +642,7 @@
     hybrid=None,
     **tracer_kw
 ) -&gt; CoverageMap</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L262">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L264">source</a></p>
 <p>Coverage maps for <code>sites</code> (a <a href="#Site"><code>Site</code></a>, a list of them, or an <code>(S, 3)</code> array of positions with isotropic 46 dBm transmitters).</p>
 <p><code>method</code>:</p>
 <ul><li><code>"raytrace"</code> - <a href="../../api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> on <code>scene</code> (or <code>tracer</code>; extra keywords go to the ray tracer). Sites at the same position share one trace; each path is weighted with the sector antenna gain towards its departure direction.</li><li><code>"hybrid"</code> - the ray tracer plus the stochastic clusters of TR 38.901 Clause 8 (<a href="../../api/propagon.hybrid/#HybridModel"><code>HybridModel</code></a>; pass one as <code>hybrid=</code> or a dict of its arguments, default scenario <code>scenario</code>).</li><li><code>"3gpp"</code> - the path-loss formulas of <code>scenario</code> (TR 38.901 by default, UMa) for the median loss. LOS comes from the map (ray cast) when <code>scene</code> is given, otherwise from a random draw with the scenario's LOS probability. Delay and angular spreads are not computed (NaN).</li></ul>
@@ -664,7 +666,7 @@
     candidate_map: CoverageMap | None = None,
     **kw
 ) -&gt; SitePlan</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L399">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py#L402">source</a></p>
 <p>Greedy base-station placement.</p>
 <p><code>candidates</code>: <a href="#Site"><code>Site</code></a> objects or <code>(K, 3)</code> positions (isotropic, 46 dBm). At each step the candidate that raises <code>objective</code> most is added: <code>"coverage"</code> (share of points with best-server power &gt;= <code>rx_dbm</code>), <code>"sinr"</code> (share with SINR &gt;= <code>sinr_db</code>, interference from every chosen site) or <code>"rate"</code> (mean spectral efficiency). <code>existing</code> sites are always on. For coverage the greedy choice is within <code>1 - 1/e</code> of the best set (the objective is submodular). The candidate maps are computed once (or pass <code>candidate_map</code>); other keywords go to <a href="#coverage_map"><code>coverage_map</code></a>.</p>
 </div>
@@ -672,7 +674,7 @@
 <table class="api-list"><tbody>
 <tr id="C0"><td><code>C0</code></td><td><code>299792458.0</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.0.0 (6ce0ccb) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/coverage.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.sbr/"><span>Previous</span>sbr</a><a class="next" href="../../api/propagon.ris/"><span>Next</span>ris</a></nav>

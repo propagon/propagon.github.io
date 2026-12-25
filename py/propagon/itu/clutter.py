@@ -23,7 +23,7 @@ _HEIGHT_GAIN = {"water": (10.0, "b"), "open": (10.0, "b"), "suburban": (10.0, "a
 
 @lru_cache(maxsize=1)
 def _tables():
-    return json.loads((Path(__file__).resolve().parents[1] / "data" / "itu_statistical.json").read_text())
+    return json.loads((Path(__file__).resolve().parents[1] / "data" / "itu_statistical.json").read_text(encoding="utf-8"))
 
 
 def _norm_ppf(p):

@@ -252,12 +252,12 @@ class CDL(_Profile):
         self.los = np.asarray(self.los, dtype=bool)
 
     @classmethod
-    def from_3gpp(cls, model: str = "A", delay_spread=100e-9, k_factor_db: float | None = None,
+    def from_3gpp(cls, model: str = "A", delay_spread=None, k_factor_db: float | None = None,
                   **angle_scaling) -> CDL:
         """CDL-A..E of Tables 7.7.1-1..5, or a TR 37.885 V2X CDL (:data:`V2X_MODELS`).
 
         The V2X models have absolute delays; they keep their own delay spread
-        unless ``delay_spread`` is given. ``delay_spread`` in seconds (or a Table 7.7.3-1 name), ``k_factor_db``
+        unless ``delay_spread`` is given. ``delay_spread`` in seconds (default 100 ns) or a Table 7.7.3-1 name, ``k_factor_db``
         for CDL-D/E, and any keyword of :meth:`scale_angles` (``asd``,
         ``mean_aod``, ``keep_los`` ...).
         """
@@ -276,9 +276,9 @@ class CDL(_Profile):
             ds = _rms_delay(d, 10 ** (cdl.powers_db / 10))
             cdl.delays = d / ds
             cdl.delay_spread = ds * 1e-9
-            if delay_spread == 100e-9:
+            if delay_spread is None:
                 delay_spread = cdl.delay_spread
-        cdl = cdl.scale_delays(delay_spread)
+        cdl = cdl.scale_delays(100e-9 if delay_spread is None else delay_spread)
         if k_factor_db is not None:
             cdl = cdl.set_k_factor(k_factor_db)
         if angle_scaling:
@@ -552,13 +552,12 @@ class TDL(_Profile):
         self.los = np.asarray(self.los, bool)
 
     @classmethod
-    def from_3gpp(cls, model: str = "A", delay_spread=100e-9,
+    def from_3gpp(cls, model: str = "A", delay_spread=None,
                   k_factor_db: float | None = None) -> TDL:
-        """TDL-A..E of Tables 7.7.2-1..5 (delay spread in s or a Table 7.7.3-1 name).
+        """TDL-A..E of Tables 7.7.2-1..5 (delay spread in s, default 100 ns, or a Table 7.7.3-1 name).
 
         ``"EPA"``, ``"EVA"`` and ``"ETU"`` give the TS 36.104 Annex B.2 profiles
-        with their absolute delays (``delay_spread`` is then ignored unless
-        changed from its default); use them with ``max_doppler`` 5, 70 or 300 Hz.
+        with their absolute delays unless ``delay_spread`` is given; use them with ``max_doppler`` 5, 70 or 300 Hz.
         """
         m = _model(model, LTE_MODELS)
         if m in LTE_MODELS:
@@ -566,7 +565,7 @@ class TDL(_Profile):
             ds = _rms_delay(dd[:, 0], 10 ** (dd[:, 1] / 10))
             tdl = cls(delays=dd[:, 0] / ds, powers_db=dd[:, 1], los=np.zeros(len(dd), bool),
                       delay_spread=ds * 1e-9, name=m)
-            if delay_spread != 100e-9:
+            if delay_spread is not None:
                 tdl = tdl.scale_delays(delay_spread)
             return tdl
         t = tables()["tdl"][m]
@@ -574,7 +573,7 @@ class TDL(_Profile):
         tdl = cls(delays=[r["delay"] for r in rows], powers_db=[r["power_db"] for r in rows],
                   los=[r["los"] for r in rows], name=f"TDL-{m}")
         tdl._extra["k1_db"] = t["k1_db"]
-        tdl = tdl.scale_delays(delay_spread)
+        tdl = tdl.scale_delays(100e-9 if delay_spread is None else delay_spread)
         if k_factor_db is not None:
             tdl = tdl.set_k_factor(k_factor_db)
         return tdl

@@ -269,7 +269,7 @@ _EXTRA: dict[str, tuple[ModelCard, Callable]] = {}
 def _builtin_cards() -> dict:
     if not CARDS_FILE.exists():
         return {}
-    d = json.loads(CARDS_FILE.read_text())
+    d = json.loads(CARDS_FILE.read_text(encoding="utf-8"))
     return {c["id"]: ModelCard.from_dict(c) for c in d["models"]}
 
 
@@ -360,7 +360,7 @@ def save_model(path, model_card: ModelCard | dict, payload: dict) -> ModelCard:
     c.size_bytes = len(body)
     c.source = "file"
     Path(path).write_text(json.dumps({"format": "propagon-model", "version": 1, "card": c.to_dict(),
-                                      "payload": payload}))
+                                      "payload": payload}), encoding="utf-8")
     return c
 
 
@@ -381,7 +381,7 @@ def _from_payload(payload: dict):
 
 def load_file(path, check_hash: bool = True):
     """Read a file written by :func:`save_model`: returns ``(model, card)``."""
-    d = json.loads(Path(path).read_text())
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
     if d.get("format") != "propagon-model":
         raise ValueError(f"{path} is not a Propagon model file")
     c = ModelCard.from_dict(d["card"])
@@ -398,7 +398,7 @@ def register(folder) -> list:
     added = []
     for p in sorted(Path(folder).glob("*.json")):
         try:
-            d = json.loads(p.read_text())
+            d = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if d.get("format") != "propagon-model":

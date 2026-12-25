@@ -20,6 +20,7 @@ the BS ports.
 from __future__ import annotations
 
 import math
+import warnings
 from collections import deque
 from dataclasses import dataclass, field
 
@@ -29,6 +30,7 @@ from ..antenna import AntennaArray
 from .abstraction import LinkAbstraction, MIESMAbstraction, rbg_size
 from .budget import LinkBudget, thermal_noise_dbm
 from .fading import NetworkChannel
+from .network import require_one_carrier
 from .scheduler import OuterLoop, make_scheduler
 from .traffic import FullBuffer, FTPModel1, Packets
 
@@ -369,7 +371,7 @@ class SystemSimulation:
     ``rbg_config`` (TS 38.214 Table 5.1.2.2.1-1); ``samples_per_rbg``;
     ``n_sites`` / ``n_links``: sites and cells with explicit fast fading per
     user; ``ue_antenna`` (default two cross-polarized isotropic elements);
-    ``csi_delay`` (slots); ``csi_interference``: ``"measured"`` (the
+    ``csi_delay`` (slots, at least 1); ``csi_interference``: ``"measured"`` (the
     interference of the slot the CSI was measured in) or ``"full"`` (every
     cell transmitting); ``target_bler``, ``olla_step_db``; ``harq_max_tx``,
     ``harq_rtt`` (slots); ``drop_expired``: drop packets past their delay
@@ -419,6 +421,9 @@ class SystemSimulation:
         lb, net = self.lb, self.lb.network
         self.rng = np.random.default_rng(self.seed)
         U, C = len(lb.ues), net.n_cells
+        require_one_carrier(net, "SystemSimulation")
+        if int(self.csi_delay) < 1:
+            warnings.warn("csi_delay=0 is not modelled: the newest channel report is one slot old", stacklevel=3)
         fc = float(net.cells[0].fc)
         self.scs_ = float(self.scs or (30e3 if fc < 10e9 else 120e3))
         self.mu = int(round(math.log2(self.scs_ / 15e3)))
@@ -683,6 +688,9 @@ class SystemSimulation:
                 tb.rbgs = ks
                 owner[tb.c, ks] = tb.u
                 new_tbs.append(tb)
+            repeated = np.zeros(U)                          # PRBs that a user's repeated blocks take in this slot
+            for tb in new_tbs:
+                repeated[tb.u] += self.rbg_prb[tb.rbgs].sum()
             for c in range(C):
                 cand = users_of[c]
                 if not cand.size:
@@ -693,10 +701,16 @@ class SystemSimulation:
                 free = owner[c] < 0
                 if not free.any():
                     continue
+                cap = None
+                if ul:                      # no new block without power left next to the user's repeated blocks
+                    cap = ul_cap[cand] - np.ceil(repeated[cand] / self.rbg_prb[0]).astype(int)
+                    cand, cap = cand[cap > 0], cap[cap > 0]
+                    if not cand.size:
+                        continue
                 rb_db = csi_db[cand].reshape(len(cand), K, self.spr).mean(2) + olla[cand][:, None]
                 rate = self._rate_est(rb_db)
                 alloc = self.sched.allocate(cand, rate, avg[cand], last[cand], need[cand], free,
-                                            ul_cap[cand] if ul else None)
+                                            cap)
                 for i in np.unique(alloc[alloc >= 0]):
                     u = int(cand[i])
                     ks = np.flatnonzero(alloc == i)
@@ -704,7 +718,7 @@ class SystemSimulation:
                     samples = (ks[:, None] * self.spr + np.arange(self.spr)).ravel()
                     est = 10 ** (csi_db[u, samples] / 10)
                     if ul:                      # CSI is for one RBG at the nominal power; power per PRB of this allocation
-                        est = est * 10 ** ((self.p_ue_prb_dbm(float(n_prb))[u]
+                        est = est * 10 ** ((self.p_ue_prb_dbm(n_prb + repeated[u])[u]
                                             - self.p_ue_prb_dbm(float(self.rbg_prb[0]))[u]) / 10)
                     mcs, tbs, _ = self.ab.select_mcs(est, n_prb, self.target_bler, olla[u],
                                                      max_bits=None if self.full else need[u])
@@ -725,10 +739,10 @@ class SystemSimulation:
             for c, g in grid.items():
                 g[n] = owner[c]
             if ul:
-                m_rb = np.ones(U)
+                m_rb = np.zeros(U)           # all blocks of a user (new and repeated) share its maximum power
                 for tb in new_tbs:
-                    m_rb[tb.u] = tb.n_prb
-                p_prb = 10 ** (self.p_ue_prb_dbm(m_rb) / 10)
+                    m_rb[tb.u] += self.rbg_prb[tb.rbgs].sum()
+                p_prb = 10 ** (self.p_ue_prb_dbm(np.maximum(m_rb, 1.0)) / 10)
                 R, I = self._ul_phy(H, owner, p_prb)
                 Hu = H[:, 0, :, 0, :]
                 for tb in new_tbs:

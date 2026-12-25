@@ -1178,7 +1178,7 @@ async function bnLoad(task, split) {
   const need = [`${task}_${split}.npz`];
   if (task !== 'csi-prediction') need.push(`${task}_train.npz`);
   await Promise.all(need.map(f => bnFiles[f] = bnFiles[f] || (async () => {
-    const r = await fetch(new URL('../data/benchmarks/v1/' + f, document.baseURI));
+    const r = await fetch(new URL('../data/benchmarks/' + (f.startsWith('beam') ? 'v2/' : 'v1/') + f, document.baseURI));
     if (!r.ok) { delete bnFiles[f]; throw new Error('could not download ' + f); }
     const b = new Uint8Array(await r.arrayBuffer());
     py.FS.mkdirTree('/home/pyodide/bench');

@@ -299,12 +299,13 @@ def read_sumo_fcd(src, kinds: dict | None = None, dims: dict | None = None, offs
                         continue
                     t = v.get("type", "")
                     kind = (kinds or {}).get(t) or _kind_of(t, v.tag == "person")
-                    n = who.setdefault(v.get("id"), (len(who), kind, t))[0]
+                    n = who.setdefault((v.tag, v.get("id")), (len(who), kind, t))[0]
                     rows.append((i, n, float(v.get("x")), float(v.get("y")), float(v.get("z", 0) or 0),
                                  float(v.get("angle", 90)), float(v.get("speed", 0))))
             el.clear()
     size = {**DIMENSIONS, **(dims or {})}
-    names, meta = list(who), list(who.values())
+    # SUMO numbers vehicles and persons apart: a person with the id of a vehicle gets another name
+    names, meta = [i if tag == "vehicle" or ("vehicle", i) not in who else f"person {i}" for tag, i in who], list(who.values())
     D = np.array([size.get(t, size[k]) for _, k, t in meta], float).reshape(-1, 3)
     P = np.full((len(times), len(names), 3), np.nan)
     H, S = np.full(P.shape[:2], np.nan), np.full(P.shape[:2], np.nan)

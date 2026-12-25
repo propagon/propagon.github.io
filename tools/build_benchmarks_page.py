@@ -2,9 +2,9 @@
 
     python3 tools/build_benchmarks_page.py --src ../propagon
 
-Reads propagon/benchmarks/data/leaderboard_v1.json and index_v1.json and the task list (needs NumPy),
+Reads propagon/benchmarks/data/leaderboard_v2.json and index_v2.json and the task list (needs NumPy),
 writes benchmarks/index.html, data/benchmarks/leaderboard.json and the table in docs/src/benchmarks.html, and
-checks that the data files in data/benchmarks/v1/ are the ones of the index. Then run tools/build_docs.py.
+checks that the data files in data/benchmarks/ are the ones of the index. Then run tools/build_docs.py.
 """
 import argparse
 import hashlib
@@ -24,10 +24,10 @@ from propagon.benchmarks import core                                           #
 
 idx = core.index()
 for name, f in idx["files"].items():
-    p = ROOT / "data" / "benchmarks" / idx["edition"] / name
+    p = ROOT / "data" / "benchmarks" / f["edition"] / name
     if not p.exists() or hashlib.sha256(p.read_bytes()).hexdigest() != f["sha256"]:
         sys.exit(f"{p} is missing or is not the published file")
-board = Path(a.src) / "propagon/benchmarks/data/leaderboard_v1.json"
+board = Path(a.src) / "propagon/benchmarks/data/leaderboard_v2.json"
 (ROOT / "data/benchmarks/leaderboard.json").write_text(board.read_text())
 
 DATA = {"radio-map": "Library 1 of the scenario library: 100 cities ray-traced at 3.5 GHz, three base stations each.",
@@ -71,7 +71,7 @@ def table(t):
 def section(t):
     n = {sp: idx["files"][f"{t.name}_{sp}.npz"]["n"] for sp in core.SPLITS}
     size = sum(idx["files"][f"{t.name}_{sp}.npz"]["bytes"] for sp in core.SPLITS) / 1e6
-    files = ", ".join(f'<a href="../data/benchmarks/v1/{t.name}_{sp}.npz" download>{sp}</a> ({n[sp]:,})' for sp in core.SPLITS)
+    files = ", ".join(f'<a href="../data/benchmarks/{idx["files"][f"{t.name}_{sp}.npz"]["edition"]}/{t.name}_{sp}.npz" download>{sp}</a> ({n[sp]:,})' for sp in core.SPLITS)
     return f"""<section class="bt" id="{t.name}">
   <div class="bh"><h2>{esc(t.title)}</h2>
     <p>{esc(t.question)}</p>
@@ -87,7 +87,8 @@ def section(t):
 
 src = (ROOT / "atlas/index.html").read_text()
 head, rest = src.split('<main class="page atlas">')
-foot = rest[rest.index("</main>"):].replace('<script src="atlas.js"></script>\n', "")
+foot = rest[rest.index("</main>"):]
+foot = re.sub(r'<script src="atlas[^"]*"></script>\n', "", foot)
 foot = re.sub(r"<script>\n.*?a-film.*?</script>\n", "", foot, flags=re.S)       # the film of the atlas page is not on this one
 head = re.sub(r"<title>.*?</title>", "<title>AI benchmarks · Propagon</title>", head)
 head = re.sub(r'(<meta name="description" content=").*?(">)', r"\1Leaderboards for AI channel models: eight tasks with frozen data, fixed splits "
@@ -95,7 +96,8 @@ head = re.sub(r'(<meta name="description" content=").*?(">)', r"\1Leaderboards f
 head = head.replace('data-page="atlas"', 'data-page="demos"').replace(' aria-current="page"', "")
 head = head.replace('data-nav="demos">', 'data-nav="demos" aria-current="page">')
 head = head.replace('<span class="here-l">Scenario library</span>', '<span class="here-l">AI benchmarks</span>')
-head = head.replace('<link rel="stylesheet" href="atlas.css">', '<link rel="stylesheet" href="../atlas/atlas.css">\n<link rel="stylesheet" href="benchmarks.css">')
+head = re.sub(r'<link rel="stylesheet" href="atlas\.css[^"]*">',
+              '<link rel="stylesheet" href="../atlas/atlas.css">\n<link rel="stylesheet" href="benchmarks.css">', head)
 total = sum(f["bytes"] for f in idx["files"].values()) / 1e6
 entries = json.loads(board.read_text())["entries"]
 body = f"""<main class="page atlas">
@@ -120,7 +122,7 @@ bench.score("beam-spatial", pred)                # the scoring rule of this page
     <p>Train on <b>train</b>, choose on <b>val</b>, then predict <b>test</b> and <b>shift</b> once. The labels are public, so the list rests on open, repeatable entries.</p></div>
     <div><ol class="bo"><li>Save both predictions with <code>bench.save_predictions</code>.</li>
     <li>Write the entry: <code>propagon benchmark entry TASK NAME <span class="nw">--test a.npz</span> <span class="nw">--shift b.npz</span> <span class="nw">--by "You"</span> <span class="nw">--code URL</span></code></li>
-    <li>Open a pull request on <a href="https://github.com/propagon/propagon">GitHub</a> that adds the entry to <code>propagon/benchmarks/data/leaderboard_v1.json</code>, with links to the code and both prediction files.</li>
+    <li>Open a pull request on <a href="https://github.com/propagon/propagon">GitHub</a> that adds the entry to <code>propagon/benchmarks/data/leaderboard_v2.json</code>, with links to the code and both prediction files.</li>
     <li>We recompute the scores with <code>propagon benchmark verify</code> and merge the entry if they match.</li></ol>
     <p class="anote">Rules, metrics and file formats: <a href="../docs/benchmarks/">benchmark guide</a>. Try five tasks in your browser: <a href="../demos/#benchmark">live demo</a>. City data: ODbL 1.0, with the sources of the <a href="../atlas/">scenario library</a> (Overture Maps Foundation, OpenStreetMap contributors, Copernicus DEM). Measurements: POWDER outdoor RSS dataset, Mitchell, Baset, Kasera and Bhaskara, University of Utah, <a href="https://doi.org/10.5281/zenodo.10962857">doi:10.5281/zenodo.10962857</a>, CC BY 4.0; surface model: State of Utah LiDAR.</p></div>
   </section>

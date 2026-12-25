@@ -200,6 +200,14 @@ class DropRule:
 # Network
 # --------------------------------------------------------------------------- #
 
+def require_one_carrier(net: Network, who: str) -> None:
+    """Error when the cells differ in carrier or bandwidth: the slot-level
+    simulators and their channels put every cell on the same PRBs."""
+    if len({(float(c.fc), float(c.bandwidth)) for c in net.cells}) > 1:
+        raise ValueError(f"{who} needs the same carrier and bandwidth in every cell; make one Network per carrier and "
+                         "simulate each on its own (link_budget and sinr_map take several carriers)")
+
+
 @dataclass
 class Network:
     """Cells, the user area and the wrap-around of a system-level layout.
