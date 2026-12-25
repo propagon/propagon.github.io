@@ -458,7 +458,7 @@ def _scatterers(scene, target, fc, material, shadowing, near_field, max_facets):
                 return rcs(v[f], fc, material=material, shadowing=shadowing, two_sided=sheet, reference=c, source=src, observer=obs)
             return rcs(tris, fc, ki, ks, material=material, shadowing=shadowing, two_sided=sheet, reference=c)
         D = float(np.ptp(tris.reshape(-1, 3), axis=0).max())
-        return target.name, [dict(position=c, velocity=np.asarray(target.velocity, float), smat=smat,
+        return target.name, [dict(position=c, velocity=target.point_velocity(c)[0], smat=smat,
                                   size=D, remove=target.name in scene.objects and scene.objects[target.name] is target,
                                   obj=target)], dict(triangles=len(tris), material=None if material is None else material.name)
     if isinstance(target, isac.SensingTarget):
@@ -539,6 +539,7 @@ def radar_echoes(rt, tx, rx, target, fc: float, tx_velocity=None, rx_velocity=No
     rows = [[] for _ in range(N)]
     near_used = False
     removed = [c["obj"] for c in centres if c.get("remove")]
+    order = list(scene.objects)
     for o in removed:
         scene.remove(o.name)
     traced = []
@@ -556,6 +557,9 @@ def radar_echoes(rt, tx, rx, target, fc: float, tx_velocity=None, rx_velocity=No
     finally:
         for o in removed:
             scene.add_object(o)
+        if removed:
+            scene.objects = {n: scene.objects[n] for n in order}
+            scene._touch(static=False)
     for ci, (cen, (pa, pb)) in enumerate(zip(centres, traced)):
         c = cen["position"]
         A_in = np.nonzero(pa.valid[0])[0]

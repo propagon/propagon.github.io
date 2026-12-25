@@ -7,12 +7,15 @@ places in 136 countries, with urban cores, suburbs and rural towns.
 >>> atlas.search(continent="Africa", environment="urban")
 >>> atlas.search(library="atlas-2", environment="rural")
 >>> sc = atlas.load("nairobi-cbd")          # downloads once, then opens from the cache
+>>> atlas.search(library="community")       # places that Propagon users published (9.1)
 
 The index of every library scenario (place, carriers, sizes, SHA-256 checksums,
 summary statistics) ships with Propagon as ``atlas/data/library_*.json``; a
 newer index can be fetched with ``refresh=True``. Downloads go to
 ``~/.cache/propagon/atlas`` (or ``PROPAGON_ATLAS_CACHE``), resume where they
-stopped, and are checked against the checksum before use.
+stopped, and are checked against the checksum before use. Community places
+(``community/<name>``, see :mod:`propagon.atlas.community`) come from their
+uploaders' Zenodo records and are checked the same way.
 """
 from __future__ import annotations
 
@@ -89,15 +92,19 @@ def _dist_km(lat1, lon1, lat2, lon2):
 
 def search(text: str | None = None, city=None, country=None, continent=None, environment=None, carrier=None,
            near=None, bbox=None, min_los=None, max_los=None, min_buildings=None, min_users=None,
-           min_transmitters=None, bs_to_bs=None, max_bytes=None, library=None, sort: str = "name") -> list[dict]:
+           min_transmitters=None, bs_to_bs=None, max_bytes=None, library=None, community: bool = False,
+           sort: str = "name") -> list[dict]:
     """Library scenarios matching every given filter.
 
     ``text``: words found in the name, city or country; ``carrier``: Hz (or GHz
     when below 1000) that the scenario holds; ``near=(lat, lon, km)``;
     ``bbox=(south, west, north, east)``; ``min_los`` / ``max_los``: share of
     users in line of sight at ``carrier`` (or at any carrier);
-    ``bs_to_bs=True``: with paths between base stations; ``max_bytes``: file size; ``sort``:
-    ``"name"``, ``"distance"`` (with ``near``), ``"size"`` or ``"los"``."""
+    ``bs_to_bs=True``: with paths between base stations; ``max_bytes``: file size;
+    ``library``: ``"atlas-1"``, ``"atlas-2"`` or ``"community"`` (places that
+    Propagon users published, named ``community/<name>``; ``community=True``
+    adds them to the libraries); ``sort``: ``"name"``, ``"distance"`` (with
+    ``near``), ``"size"`` or ``"los"``."""
     def low(v):
         return None if v is None else str(v).lower()
 
@@ -109,8 +116,13 @@ def search(text: str | None = None, city=None, country=None, continent=None, env
         return low(field) == low(want)
 
     fc = None if carrier is None else (float(carrier) * 1e9 if float(carrier) < 1e3 else float(carrier))
+    entries = dict(library_index()["scenarios"])
+    libs = {low(x) for x in library} if isinstance(library, (list, tuple, set)) else {low(library)}
+    if community or "community" in libs:
+        from .community import community_entries
+        entries.update(community_entries())
     out = []
-    for name, e in library_index()["scenarios"].items():
+    for name, e in entries.items():
         if text and not all(w in f"{name} {e.get('city', '')} {e.get('country', '')}".lower()
                             for w in text.lower().split()):
             continue
@@ -140,7 +152,7 @@ def search(text: str | None = None, city=None, country=None, continent=None, env
             continue
         if min_buildings is not None and e.get("n_buildings", 0) < min_buildings:
             continue
-        if min_users is not None and e.get("rx_sets", {}).get("grid", 0) < min_users:
+        if min_users is not None and e.get("users", e.get("rx_sets", {}).get("grid", 0)) < min_users:
             continue
         if min_transmitters is not None and sum(e.get("tx_sets", {}).values()) < min_transmitters:
             continue
@@ -167,23 +179,17 @@ def scenario_url(name: str) -> str:
     return base.rstrip("/") + "/" + e.get("file", name + ".pgs")
 
 
-def download(name: str, force: bool = False, progress=None, chunk: int = 1 << 20) -> str:
-    """Download a library scenario into the cache (resuming a partial file) and
-    check its SHA-256 checksum. Returns the local path."""
-    idx = library_index()["scenarios"]
-    if name not in idx:
-        near = [n for n in idx if name.lower() in n]
-        hint = f"; did you mean {', '.join(near[:5])}?" if near else ""
-        raise KeyError(f"no library scenario {name!r}{hint}")
-    e = idx[name]
-    path = cache_dir() / e.get("file", name + ".pgs")
+def fetch_file(url: str, path, sha256: str | None, total: int | None = None, force: bool = False, progress=None,
+               chunk: int = 1 << 20) -> str:
+    """Download ``url`` to ``path`` (resuming a partial file) and check its
+    SHA-256 checksum; a file already there with that checksum is kept. Returns
+    the path as a string."""
+    path = Path(path)
     if path.exists() and not force:
-        if not e.get("sha256") or sha256_file(path) == e["sha256"]:
+        if not sha256 or sha256_file(path) == sha256:
             return str(path)
         path.unlink()
     part = path.with_suffix(path.suffix + ".part")
-    url = scenario_url(name)
-    total = e.get("bytes")
     for _attempt in range(2):
         have = part.stat().st_size if part.exists() else 0
         req = urllib.request.Request(url, headers={"User-Agent": "propagon-atlas"})
@@ -201,11 +207,31 @@ def download(name: str, force: bool = False, progress=None, chunk: int = 1 << 20
                     done += len(b)
                     if progress:
                         progress(done, total)
-        if not e.get("sha256") or sha256_file(part) == e["sha256"]:
+        if not sha256 or sha256_file(part) == sha256:
             os.replace(part, path)
             return str(path)
         part.unlink()                               # damaged: start over once
-    raise IOError(f"{name}: checksum does not match after download")
+    raise IOError(f"{path.name}: checksum does not match after download")
+
+
+def download(name: str, force: bool = False, progress=None, chunk: int = 1 << 20) -> str:
+    """Download a library scenario (or a community place, ``community/<name>``)
+    into the cache, resuming a partial file, and check its SHA-256 checksum.
+    Returns the local path."""
+    if str(name).startswith("community/"):
+        from . import community
+        return community.download(name, force=force, progress=progress)
+    idx = library_index()["scenarios"]
+    if name not in idx:
+        near = [n for n in idx if name.lower() in n]
+        hint = f"; did you mean {', '.join(near[:5])}?" if near else ""
+        raise KeyError(f"no library scenario {name!r}{hint}")
+    e = idx[name]
+    try:
+        return fetch_file(scenario_url(name), cache_dir() / e.get("file", name + ".pgs"), e.get("sha256"),
+                          e.get("bytes"), force=force, progress=progress, chunk=chunk)
+    except IOError as exc:
+        raise IOError(f"{name}: checksum does not match after download") from exc
 
 
 def is_library_name(name) -> bool:

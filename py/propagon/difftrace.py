@@ -506,6 +506,10 @@ class DiffTracer:
             import warnings
             warnings.warn("the differentiable tracer leaves out trees, weather, round pillars and people", stacklevel=2)
         mats = list(sc.materials) + [sc.ground_material]
+        if any(m.surface is not None for m in mats):
+            import warnings
+            warnings.warn("the differentiable tracer treats walls with an inner structure (Material.surface) as plain "
+                          "walls: reflections and side beams come out wrong", stacklevel=2)
         self.material_names = [m.name for m in mats]
         self._mats = mats
         T = lambda a: torch.as_tensor(np.asarray(a, float), dtype=self.dtype, device=device).clone()  # noqa: E731
@@ -683,6 +687,13 @@ class DiffTracer:
                          cat("doppler"), pts, kind, order, inter, jj, p)
 
     # ------------------------------------------------------------------ #
+    def _reflection(self, mi, eps, k0, cos_i):
+        """TE and TM reflection coefficients of material ``mi`` (the last one is
+        the ground) with the wall model of the tracer."""
+        if self.rt.wall_model == "slab" and mi != len(self._mats) - 1:
+            return _slab(self._slab_layers(mi, eps), k0, cos_i)[:2]
+        return _fresnel(eps[mi], cos_i)
+
     def _slab_layers(self, mi, eps):
         """Layers of material ``mi`` as ``[(eps, t)]`` tensors."""
         m = self._mats[mi]
@@ -841,10 +852,7 @@ class DiffTracer:
                 tm = torch.zeros(S, dtype=cdt, device=dev)
                 for mu in np.unique(mats):
                     w = torch.as_tensor(mats == mu, device=dev)
-                    if self.rt.wall_model == "slab" and mu != len(self._mats) - 1:
-                        a_, b_, _, _ = _slab(self._slab_layers(mu, eps), k0, cos_i)
-                    else:
-                        a_, b_ = _fresnel(eps[mu], cos_i)
+                    a_, b_ = self._reflection(mu, eps, k0, cos_i)
                     te, tm = torch.where(w, a_, te), torch.where(w, b_, tm)
                 mt = torch.as_tensor(mats, device=dev)
                 rough = torch.exp(-2 * (k0 * self.roughness[mt] * cos_i) ** 2) * \
@@ -887,9 +895,14 @@ class DiffTracer:
                 mats = geo["tile_mat"][ti]
                 cos_i = _dot(ki, n_side).abs()
                 fpat = torch.zeros(S, dtype=dt, device=dev)
+                te = torch.zeros(S, dtype=dt, device=dev)
+                tm = torch.zeros(S, dtype=dt, device=dev)
                 for mu in np.unique(mats):
                     w = torch.as_tensor(mats == mu, device=dev)
                     fpat = torch.where(w, self._pattern(int(mu), ki, ko, n_side), fpat)
+                    a_, b_ = self._reflection(mu, eps, k0, cos_i)
+                    te, tm = torch.where(w, a_.abs(), te), torch.where(w, b_.abs(), tm)
+                M = _reflect_field(M, ki, ki, n_side, te.to(cdt), tm.to(cdt))   # S^2 of the reflected power
                 mt = torch.as_tensor(mats, device=dev)
                 amp = lam / (4 * np.pi * sp * so) * self.scattering_coefficient[mt] * \
                     (geo["tile_area"][tt] * cos_i * fpat).clamp_min(0.0).sqrt()

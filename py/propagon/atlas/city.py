@@ -53,6 +53,13 @@ def bbox_around(lat: float, lon: float, radius_m: float):
     return (lat - dlat, lon - dlon, lat + dlat, lon + dlon)
 
 
+def height_sources(scene) -> dict:
+    """Share of the buildings by where their height comes from (``Building.height_source``):
+    ``"height"`` or ``"levels"`` of the map, ``"assumed"``, or ``"unknown"``."""
+    src = [b.height_source or "unknown" for b in scene.buildings]
+    return {k: round(src.count(k) / len(src), 4) for k in sorted(set(src))}
+
+
 def assign_materials(scene, glass_height: float = 40.0, wall="itu-concrete", roof="itu-concrete",
                      glass="itu-glass"):
     """Concrete walls and roofs; glass facades on buildings at least
@@ -392,6 +399,7 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
         pairs.append(("sat", "grid"))
     s, w, n, e = bbox_around(lat, lon, radius_m)
     m = dict(meta or {})
+    m.setdefault("height_sources", height_sources(scene))
     m.update(origin=[lat, lon], bbox=[s, w, n, e], radius_m=radius_m, attribution=attrib + m.get("attribution", []),
              setup=dict(lat=lat, lon=lon, radius_m=radius_m, carriers=list(np.atleast_1d(carriers).astype(float)),
                         n_bs=n_bs, bs_method=bs_method, mast=mast, grid_spacing=grid_spacing, rx_height=rx_height,

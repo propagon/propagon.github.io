@@ -99,6 +99,12 @@ class SceneObject:
         t = self.local_triangles() * self.scale
         return t @ self.rotation.T + self.position
 
+    def underside(self) -> np.ndarray:
+        """Triangles of the bottom of an extruded shape in scene coordinates. The scene
+        adds them while the object hangs in the air."""
+        from .scene import Building
+        return (Building(self.footprint, self.height, self.base).underside() * self.scale) @ self.rotation.T + self.position
+
     def point_velocity(self, points) -> np.ndarray:
         """Velocity ``(N, 3)`` of the object's material points at ``points``:
         ``velocity + angular_velocity x (point - position)``."""

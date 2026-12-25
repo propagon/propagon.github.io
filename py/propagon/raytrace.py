@@ -23,7 +23,8 @@ Paths
   1984): the reflection terms are weighted by the Fresnel coefficients of the
   two wedge faces. Single diffraction, TX - edge - RX.
 * **Diffuse scattering** (optional): walls are cut into tiles that re-radiate
-  a fraction ``S^2`` of the incident power with a Lambertian pattern (the
+  a fraction ``S^2`` of the power that a smooth wall would reflect
+  (``S^2 |R|^2`` of the incident power) with a Lambertian pattern (the
   effective-roughness model of Degli-Esposti et al., IEEE Trans. AP 2007);
   specular reflections are reduced by ``sqrt(1 - S^2)`` to conserve energy.
   Scattered rays get random phases. This fills street canyons that no
@@ -261,6 +262,8 @@ def _build_edges(scene: Scene, terrain: bool = True) -> _Edges:
     """Diffracting edges of the buildings: convex vertical corners and the
     roof edges (wall-roof wedges, 90 degree interior angle)."""
     rows = []
+    raised = np.r_[scene._raised_buildings(), scene._raised_objects()[[o.is_prism for o in scene.objects.values()]]]
+    under = []                               # (row, a point just below and outside or inside) of the edges of undersides
     for bi, (fp, base, height, mat_w, mat_r, _) in enumerate(scene.prisms()):
         fp = np.asarray(fp, float)
         if len(fp) > 1 and np.allclose(fp[0], fp[-1]):
@@ -286,6 +289,12 @@ def _build_edges(scene: Scene, terrain: bool = True) -> _Edges:
             n0 = np.array([0.0, 0.0, 1.0])
             outv = np.r_[nout, 1.0] / np.sqrt(2)
             rows.append((np.r_[a, top], np.r_[u, 0.0], L, 1.5, t0, n0, outv, mr, mw, bi))
+            if raised[bi]:                   # the same edge of the underside
+                eu = np.cross(n0, t0)        # n0 x t0 points backwards for the turned normal -n0
+                pu = a if eu[:2] @ u > 0 else c
+                if bi < len(scene.buildings):
+                    under += [(len(rows), np.r_[0.5 * (a + c) + s * nout, base - 0.02]) for s in (0.02, -0.02)]
+                rows.append((np.r_[pu, base], eu, L, 1.5, t0, -n0, np.r_[nout, -1.0] / np.sqrt(2), mr, mw, bi))
             # vertical corner at vertex c (between this wall and the next)
             e2 = fp[(i + 2) % m] - c
             L2 = float(np.hypot(*e2))
@@ -304,6 +313,10 @@ def _build_edges(scene: Scene, terrain: bool = True) -> _Edges:
             bis = bis / max(np.linalg.norm(bis), 1e-12)
             rows.append((np.r_[c, base], np.array([0.0, 0.0, 1.0]), top - base, n_w,
                          np.r_[v_prev, 0.0], np.r_[nout, 0.0], np.r_[bis, 0.0], mw, mw, bi))
+    if under:                                # no edge where the building stands on another one or on the ground
+        k, q = np.array([i for i, _ in under]), np.array([p for _, p in under])
+        gone = set(k[~scene._above_ground(q[:, :2], q[:, 2] + 0.02)].tolist())
+        rows = [r for i, r in enumerate(rows) if i not in gone]
     rows += _mesh_edges(scene, terrain)
     if not rows:
         z = np.zeros((0, 3))
@@ -320,12 +333,14 @@ def _mesh_edges(scene: Scene, terrain: bool = True, tol: float = 1e-4) -> list:
     two triangles that meet at a convex angle, and free edges (screens, n = 2).
     Face normals follow the triangles' winding (outward for closed meshes, as
     in Sionna RT); edges on the ground plane are left out, and with
-    ``terrain=False`` those of the terrain (8.0)."""
+    ``terrain=False`` those of the terrain (8.0). The rim of the terrain is where
+    the map ends, not an edge of the ground: it does not diffract."""
     blocks = [b for b in scene._blocks if b["building"] < 0 and (terrain or not b.get("terrain"))]
     if not blocks:
         return []
     tris = np.concatenate([b["tris"] for b in blocks])
     mats = np.concatenate([b["mats"] for b in blocks])
+    of_terrain = np.concatenate([np.full(len(b["tris"]), bool(b.get("terrain"))) for b in blocks])
     q = np.round(tris.reshape(-1, 3) / tol).astype(np.int64)
     _, vid = np.unique(q, axis=0, return_inverse=True)
     vid = vid.reshape(-1, 3)
@@ -333,6 +348,8 @@ def _mesh_edges(scene: Scene, terrain: bool = True, tol: float = 1e-4) -> list:
     nrm = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
     ln = np.linalg.norm(nrm, axis=1)
     good = ln > 1e-12
+    _, once = np.unique(np.sort(vid, axis=1), axis=0, return_index=True)
+    good &= np.isin(np.arange(len(tris)), once)                       # a triangle that is there twice counts once
     nrm = nrm / np.maximum(ln, 1e-300)[:, None]
     # directed edges (a -> b) of every triangle
     T = np.repeat(np.arange(len(tris)), 3)
@@ -394,6 +411,8 @@ def _mesh_edges(scene: Scene, terrain: bool = True, tol: float = 1e-4) -> list:
         ta = inward(t0_, k0)
         na = nrm[t0_]
         if cnt[g] == 1:
+            if of_terrain[t0_]:
+                continue
             out = -ta
             rows.append((p0, e, L, 2.0, ta, na, out, int(mats[t0_]), int(mats[t0_]), -1))
             continue
@@ -918,7 +937,8 @@ class RayTracer:
         is always a half-space.
     tile_size : tile edge length for scattering (m).
     max_tiles : tiles kept per transmitter, the ones with the strongest
-        incident power density.
+        incident power density. 400 leave users deep in shadow with too little
+        scattered power; use several thousand when they matter (docs/model.md).
     engine : ``"bvh"`` (default, 2.4: bounding volume hierarchy on the compute
         backend) or ``"brute"`` (2.3: every segment against every building box).
         Both give the same paths; ``"bvh"`` is faster, the more so the larger the
@@ -982,6 +1002,11 @@ class RayTracer:
         if wall_model not in ("half-space", "slab"):
             raise ValueError("wall_model is 'half-space' or 'slab'")
         self.wall_model = wall_model
+        magnetic = [m.name for m in (*scene.materials, scene.ground_material) if m.permeability != 1.0]
+        if magnetic:
+            import warnings
+            warnings.warn(f"rays treat {', '.join(magnetic)} as not magnetic: permeability counts only in "
+                          "Material.transmission_loss_db", stacklevel=2)
         if engine not in ("bvh", "brute"):
             raise ValueError("engine is 'bvh' or 'brute'")
         self.engine = engine
@@ -1010,6 +1035,7 @@ class RayTracer:
         self.body_rays = int(body_rays)
         # 7.6 bands: the band of trace_band and the answers kept between its frequencies
         self._memo = self._band = None
+        self._edge_id_of = None                                # ids of edges that lie on top of each other
 
     # ------------------------------------------------------------------ #
     def _geometry(self):
@@ -1597,12 +1623,9 @@ class RayTracer:
     # ------------------------------------------------------------------ #
     # 2.5: reflections combined with one diffraction or one scattering
     # ------------------------------------------------------------------ #
-    def _reflect_at(self, M, ki, kr, faces, fc):
-        """Field vectors after a specular reflection on ``faces (S,)`` (GROUND
-        allowed), with the wall model, roughness and scattering loss of the
-        image-method tracer."""
-        nn, _, mat = self._face_geom(faces)
-        cos_i = np.abs(np.sum(ki * nn, 1))
+    def _reflection_coefficients(self, mat, cos_i, fc):
+        """TE and TM reflection coefficients of the materials ``mat (S,)`` (-1: the
+        ground) at the cosines ``cos_i``, with the wall model of the tracer."""
         u_m, inv = np.unique(mat, return_inverse=True)
         te, tm = fresnel_coefficients(self._eps(u_m, fc)[inv], cos_i)
         te, tm = np.asarray(te, complex).copy(), np.asarray(tm, complex).copy()
@@ -1612,6 +1635,16 @@ class RayTracer:
                 w = inv == ui
                 if mu >= 0 and w.any():
                     te[w], tm[w], _, _ = slab_coefficients(self.scene.materials[mu], fc, cos_i[w])
+        return te, tm
+
+    def _reflect_at(self, M, ki, kr, faces, fc):
+        """Field vectors after a specular reflection on ``faces (S,)`` (GROUND
+        allowed), with the wall model, roughness and scattering loss of the
+        image-method tracer."""
+        nn, _, mat = self._face_geom(faces)
+        cos_i = np.abs(np.sum(ki * nn, 1))
+        u_m, inv = np.unique(mat, return_inverse=True)
+        te, tm = self._reflection_coefficients(mat, cos_i, fc)
         k0_ = 2 * np.pi * fc / SPEED_OF_LIGHT
         rough = np.exp(-2 * (k0_ * self._sigma(u_m)[inv] * cos_i) ** 2) * np.sqrt(1 - self._scat(u_m)[inv] ** 2)
         return self._through_surfaces(M, ki, faces, fc, "reflected", rough, _reflect_field(M, ki, kr, nn, te * rough, tm * rough))
@@ -2028,6 +2061,23 @@ class RayTracer:
                 if cs else (np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3)), np.zeros(0, int))
         return self._tile_cache
 
+    def _tiles_covered(self, t, tol: float = 2e-3, max_pairs: int = 10_000_000):
+        """True for the tiles ``t`` whose centre also lies on a coplanar face with a
+        lower id, as where the walls of two buildings overlap: such a surface scatters once."""
+        c, _, nrm, _ = self._tiles()
+        own = self.faces.tri_face[self._tile_tri[t]]
+        out = np.zeros(len(t), bool)
+        F = len(self.faces.normal)
+        step = max(1, max_pairs // max(F, 1))
+        for i in range(0, len(t), step):
+            q = t[i:i + step]
+            near = np.abs(c[q] @ self.faces.normal.T - self.faces.offset) < tol
+            a, f = np.nonzero(near & (np.arange(F) < own[i:i + step, None]))
+            w = np.abs(np.sum(nrm[q[a]] * self.faces.normal[f], 1)) > 1 - 1e-6
+            a, f = a[w], f[w]
+            out[i + a[self._inside_face(f, c[q[a]])]] = True
+        return out
+
     def _scatter_tiles(self, tx):
         """Tiles lit by ``tx`` with the strongest incident power density (at
         most ``max_tiles``), as indices into :meth:`_tiles`."""
@@ -2045,6 +2095,7 @@ class RayTracer:
         density = area_ * cos_i / ri ** 2
         order = np.argsort(-density)
         cand = order[cos_i[order] > 1e-3][: self.max_tiles * 4]
+        cand = cand[~self._tiles_covered(keep[cand])]
         lit = ~self._blocked(np.repeat(tx[None], len(cand), 0), c_[cand] + 0.01 * n_tx[cand])
         sel = cand[lit][: self.max_tiles]
         return keep[sel] if len(sel) else None
@@ -2071,9 +2122,13 @@ class RayTracer:
         scattering by tiles (unit normals ``n_side`` towards the incoming wave,
         ``area``, material ``mat``) into ``ko``; ``ri``, ``rs`` are the (unfolded)
         distances before and after the tile. Effective roughness model with the
-        tracer's pattern and cross-polarization share ``scattering_xpd``."""
+        tracer's pattern and cross-polarization share ``scattering_xpd``: a tile
+        scatters ``S^2`` of the power that a smooth wall would reflect, so the TE and
+        TM parts of the incident field are first weighted by ``|R_TE|`` and ``|R_TM|``."""
         lam = wavelength(fc)
         cos_i = np.abs(np.sum(ki * n_side, 1))
+        te, tm = self._reflection_coefficients(mat, cos_i, fc)
+        M = _reflect_field(M, ki, ki, n_side, np.abs(te), np.abs(tm))    # the direction stays ki
         fpat = self._pattern_of(mat)(ki, ko, n_side)
         amp = lam / (4 * np.pi * ri * rs) * self._scat(mat) * np.sqrt(area * cos_i * fpat)
         rng = np.random.default_rng(self.seed if salt == 0 else (self.seed, salt))
@@ -2359,6 +2414,54 @@ class RayTracer:
             out.append(_select(r, ~bad) if bad.any() else r)
         return out
 
+    def _edge_ids(self):
+        """One id per place of a wedge: edges of overlapping buildings on the same line, with the same
+        opening and direction, share the lowest of their ids."""
+        if self._edge_id_of is None or self._edge_id_of[0] is not self.edges:
+            E = self.edges
+            e = _canon_normal(E.e)
+            foot = E.p0 - np.sum(E.p0 * e, 1)[:, None] * e
+            key = np.c_[np.round(e * 1e4), np.round(foot * 1e2), np.round(E.out * 1e3), np.round(E.n * 1e3)].astype(np.int64)
+            _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+            self._edge_id_of = (E, first[inv.ravel()])
+        return self._edge_id_of[1]
+
+    def _repeated(self, ridx, delay, kind, pts, fcs, its, tls):
+        """True for paths that another path repeats: the same receiver, kinds of
+        interaction and points (1 mm), found on two surfaces or edges that lie on top of
+        each other, as where the outlines of two buildings overlap. The path of the lowest face ids stays."""
+        out = np.zeros(len(ridx), bool)
+        # only paths whose every point lies on a known surface, edge or tile of the scene: waves around bodies and
+        # pillars can share a point and still be different waves
+        known = (its == INTER_NONE) | (fcs >= 0) | (fcs == GROUND) | (tls >= 0)
+        some = np.nonzero((its > INTER_NONE).any(1) & known.all(1) & np.isin(kind, (KIND_REFLECTION, KIND_DIFFRACTION, KIND_SCATTERING)))[0]
+        if len(some) < 2:
+            return out
+        # paths of equal length to the same receiver are few: only they are compared
+        order = some[np.lexsort((*fcs[some].T[::-1], delay[some], ridx[some]))]
+        near = (np.diff(ridx[order]) == 0) & (np.diff(delay[order]) * SPEED_OF_LIGHT < 1e-3)
+        group = np.r_[0, np.cumsum(~near)]
+        order = order[np.isin(group, np.nonzero(np.bincount(group) > 1)[0])]
+        if not len(order):
+            return out
+        edge = (its[order] == INTER_DIFFRACTION) & (fcs[order] >= 0)
+        ident = np.where(edge, -1, tls[order])                    # tiles stay apart, faces do not count
+        if edge.any():
+            ident[edge] = self._edge_ids()[fcs[order][edge]]
+        order_ids = np.lexsort(fcs[order].T[::-1])
+        order, ident = order[order_ids], ident[order_ids]
+        P = np.where(np.isnan(pts[order]), 0.0, pts[order]).reshape(len(order), -1)
+        key = np.c_[ridx[order], its[order], ident]
+        # two roundings half a step apart, so that no pair falls between two steps
+        for shift in (0.0, 0.5):
+            left = np.nonzero(~out[order])[0]
+            k = np.c_[key[left], np.floor(P[left] * 1e3 + shift).astype(np.int64)]
+            _, first = np.unique(k, axis=0, return_index=True)
+            drop = np.ones(len(left), bool)
+            drop[first] = False
+            out[order[left[drop]]] = True
+        return out
+
     def _assemble(self, tx, rx, fc, recs, info):
         recs = [r for r in self._drop_absorbed(recs) if r is not None and len(r["rx"])]
         N = len(rx)
@@ -2402,6 +2505,7 @@ class RayTracer:
                 crs[o:o + n, :c_.shape[1], :c_.shape[2]] = c_
             o += n
         order = np.lexsort((delay, ridx))
+        order = order[~self._repeated(ridx, delay, cat("kind"), pts, fcs, its, tls)[order]]
         ridx = ridx[order]
         counts = np.bincount(ridx, minlength=N)
         P = int(counts.max()) if len(counts) else 0
@@ -2416,7 +2520,7 @@ class RayTracer:
         return Paths(tx=tx, rx=rx, fc=fc, a=pad(cat("a"), 0), delay=pad(delay, 0.0),
                      dod=pad(cat("dod"), 0.0), doa=pad(cat("doa"), 0.0), kind=pad(cat("kind"), -1),
                      order=pad(cat("order"), 0), points=pad(pts, np.nan), faces=pad(fcs, -1),
-                     valid=pad(np.ones(len(order), bool), False), info=info,
+                     valid=pad(np.ones(len(delay), bool), False), info=info,
                      interactions=pad(its, 0), transmissions=pad(cat("ntrans"), 0),
                      tiles=pad(tls, -1), crossings=pad(crs, -1), scatter_phase=pad(cat("sphase"), 1.0 + 0j),
                      sway=pad(cat("sway"), 0.0) if self.scene.volumes else None)
@@ -2434,14 +2538,14 @@ class RayTracer:
 
     def coverage(self, tx, x, y, z: float = 1.5, fc: float = 28e9, tx_pol: str = "V",
                  coherent: bool = False) -> dict:
-        """Path-gain map over the grid ``x`` (nx,) by ``y`` (ny,) at height ``z``.
+        """Path-gain map over the grid ``x`` (nx,) by ``y`` (ny,) at height ``z`` above the ground.
 
         Returns ``gain_db (ny, nx)`` (NaN inside buildings), ``los`` mask,
         ``n_paths``, ``delay_spread`` and the :class:`Paths`."""
         X, Y = np.meshgrid(np.asarray(x, float), np.asarray(y, float))
         pts = np.c_[X.ravel(), Y.ravel(), np.full(X.size, float(z))]
-        if getattr(self.scene, "terrain", None) is not None:      # z above the terrain
-            pts[:, 2] += self.scene.terrain.height(pts[:, 0], pts[:, 1])
+        ter = getattr(self.scene, "terrain", None)                # z above the ground
+        pts[:, 2] += self.scene.ground_z if ter is None else ter.height(pts[:, 0], pts[:, 1])
         inside = self.scene.inside(pts) >= 0 if self.scene.n_buildings else np.zeros(len(pts), bool)
         out_idx = np.nonzero(~inside)[0]
         with self._map(x, y):

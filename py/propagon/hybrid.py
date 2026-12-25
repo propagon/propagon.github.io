@@ -113,15 +113,15 @@ class HybridModel:
         return lsp
 
     # ------------------------------------------------------------------ #
-    def link(self, paths: Paths, i: int, rng: np.random.Generator) -> dict:
+    def link(self, paths: Paths, i: int, rng: np.random.Generator, floor=lambda x, y: 0.0) -> dict:
         """Rays of receiver ``i``: dict of arrays ``a (R, 2, 2)``, ``delay``,
-        ``dod``, ``doa``, ``kind``, ``cluster``, ``deterministic`` and ``info``."""
+        ``dod``, ``doa``, ``kind``, ``cluster``, ``deterministic`` and ``info``. ``floor(x, y)``: height of the ground."""
         fc = paths.fc
         v = paths.valid[i]
         pw = paths.path_gain(self.tx_pol)[i, v]
         tx, rx = paths.tx, paths.rx[i]
         d2d = float(max(np.hypot(*(rx[:2] - tx[:2])), 1.0))
-        h_bs, h_ut = float(tx[2]), float(rx[2])
+        h_bs, h_ut = float(tx[2]) - floor(*tx[:2]), float(rx[2]) - floor(*rx[:2])
         if not v.any() or pw.max() <= 0:
             if self.no_path == "3gpp":
                 return self._fallback(paths, i, rng, d2d, h_ut, h_bs)
@@ -204,7 +204,8 @@ class HybridModel:
         M = int(p.n_rays)
         off = ray_offsets(M)
         c_zsd = (p.extra or {}).get("c_zsd") or 3.0 / 8.0 * 10 ** p.mu["ZSD"]
-        rays_a, rays_d, rays_dod, rays_doa, rays_kind, rays_cl, rays_det = [], [], [], [], [], [], []
+        rays_a, rays_d, rays_dod, rays_doa, rays_kind, rays_cl, rays_det, rays_of = [], [], [], [], [], [], [], []
+        at = np.flatnonzero(v)[keep][order]                      # the path of every deterministic cluster
         cid = 0
         tau0 = d_abs[0]
         for j in np.flatnonzero(k_rt):
@@ -228,6 +229,7 @@ class HybridModel:
                 rays_kind.append(np.full(M, kind_rt[j]))
             rays_cl.append(np.full(len(rays_d[-1]), cid))
             rays_det.append(np.ones(len(rays_d[-1]), bool))
+            rays_of.append(np.full(len(rays_d[-1]), at[j]))
             cid += 1
         for n in np.flatnonzero(k_rc):
             kap = 10 ** ((p.xpr_mu + p.xpr_sigma * rng.standard_normal(M)) / 10)
@@ -239,11 +241,12 @@ class HybridModel:
             rays_kind.append(np.full(M, KIND_RANDOM))
             rays_cl.append(np.full(M, cid))
             rays_det.append(np.zeros(M, bool))
+            rays_of.append(np.full(M, -1))
             cid += 1
         cat = np.concatenate
         return dict(empty=False, a=cat(rays_a), delay=cat(rays_d), dod=cat(rays_dod), doa=cat(rays_doa),
                     kind=cat(rays_kind).astype(int), cluster=cat(rays_cl), deterministic=cat(rays_det),
-                    info=dict(L_RT=int(k_rt.sum()), L_RC=int(k_rc.sum()), state=state, lsp=lsp,
+                    path=cat(rays_of), info=dict(L_RT=int(k_rt.sum()), L_RC=int(k_rc.sum()), state=state, lsp=lsp,
                               P_RT=float(P_rt.sum()), P_RC=float(P_rc[k_rc].sum())))
 
     @staticmethod
@@ -276,17 +279,21 @@ class HybridModel:
         return dict(empty=False, a=a, delay=d3 / SPEED_OF_LIGHT + cs.ray_delays.ravel(),
                     dod=_unit(cs.zod.ravel(), cs.aod.ravel()), doa=_unit(cs.zoa.ravel(), cs.aoa.ravel()),
                     kind=np.full(R, KIND_RANDOM), cluster=np.repeat(np.arange(cs.n_clusters), cs.n_rays),
-                    deterministic=np.zeros(R, bool),
+                    deterministic=np.zeros(R, bool), path=np.full(R, -1),
                     info=dict(L_RT=0, L_RC=int(cs.n_clusters), state="NLOS (Clause 7.5 fill)", lsp=lsp,
                               P_RT=0.0, P_RC=float(P.sum()), loss_db=loss))
 
     # ------------------------------------------------------------------ #
-    def apply(self, paths: Paths) -> Paths:
+    def apply(self, paths: Paths, scene=None) -> Paths:
         """Hybrid rays for every receiver of ``paths`` as a new :class:`Paths`
         (``kind`` 5 marks rays of random clusters; ``info['cluster']``,
-        ``info['deterministic']`` and ``info['links']`` describe them)."""
+        ``info['deterministic']`` and ``info['links']`` describe them).
+        ``scene``: antenna heights count from its ground or terrain (default: from
+        ``z = 0``). Velocities and the Doppler shifts of the paths carry over: a
+        ray around a path has the shift of the path, changed by its own angles."""
         rng = np.random.default_rng(self.seed)
-        links = [self.link(paths, i, rng) for i in range(paths.n_rx)]
+        floor = (lambda x, y: 0.0) if scene is None else scene.floor
+        links = [self.link(paths, i, rng, floor) for i in range(paths.n_rx)]
         R = max([len(L["delay"]) for L in links if not L["empty"]] + [1])
         N = paths.n_rx
         a = np.zeros((N, R, 2, 2), complex)
@@ -297,6 +304,10 @@ class HybridModel:
         valid = np.zeros((N, R), bool)
         cluster = np.full((N, R), -1)
         det = np.zeros((N, R), bool)
+        moving = paths.doppler is not None
+        doppler = np.zeros((N, R)) if moving else None
+        vt = np.zeros(3) if paths.tx_velocity is None else np.asarray(paths.tx_velocity, float)
+        vr = np.zeros((N, 3)) if paths.rx_velocity is None else np.asarray(paths.rx_velocity, float)
         for i, L in enumerate(links):
             if L["empty"]:
                 continue
@@ -306,12 +317,19 @@ class HybridModel:
             dod[i, :r], doa[i, :r], kind[i, :r] = L["dod"][o], L["doa"][o], L["kind"][o]
             cluster[i, :r], det[i, :r] = L["cluster"][o], L["deterministic"][o]
             valid[i, :r] = True
+            if moving:
+                k = L["path"][o]
+                f = (dod[i, :r] @ vt + doa[i, :r] @ vr[i]) * paths.fc / SPEED_OF_LIGHT
+                own = paths.doppler[i, k] - (paths.dod[i, k] @ vt + paths.doa[i, k] @ vr[i]) * paths.fc / SPEED_OF_LIGHT
+                doppler[i, :r] = f + np.where(k >= 0, own, 0.0)          # own: what moving things in the scene add to the path
         info = dict(paths.info)
         info.update(hybrid=True, scenario=getattr(self.scenario, "name", str(self.scenario)),
                     cluster=cluster, deterministic=det, links=[L["info"] for L in links])
         return Paths(tx=paths.tx.copy(), rx=paths.rx.copy(), fc=paths.fc, a=a, delay=delay, dod=dod, doa=doa,
                      kind=kind, order=np.where(valid, 0, -1), points=np.full((N, R, 1, 3), np.nan),
-                     faces=np.full((N, R, 1), -1), valid=valid, info=info)
+                     faces=np.full((N, R, 1), -1), valid=valid, info=info, doppler=doppler,
+                     tx_velocity=paths.tx_velocity, rx_velocity=paths.rx_velocity, tx_axes=paths.tx_axes,
+                     rx_axes=paths.rx_axes)
 
 
 def hybrid_paths(paths: Paths, scenario="UMi", **kw) -> Paths:

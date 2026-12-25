@@ -67,8 +67,8 @@ def _no_faces() -> _Faces:
 class _Shape:
     """Faces, edges, triangles and aiming points of one object in its own frame."""
 
-    def __init__(self, obj, rays: int):
-        one = Scene()
+    def __init__(self, obj, rays: int, raised: bool = False):
+        one = Scene(ground_z=-1e6 if raised else 0.0)            # in the air: with an underside
         flat = obj.copy(position=(0, 0, 0), orientation=(0, 0, 0) if obj.is_prism else (0, 1e-9, 0),
                         velocity=(0, 0, 0), angular_velocity=(0, 0, 0))
         one.add_object(flat)
@@ -104,11 +104,11 @@ class _Objects:
     def place(self, scene: Scene):
         objs = list(scene.objects.values())
         shapes, key = [], []
-        for o in objs:
-            k = (id(o.footprint), id(o.vertices), id(o.faces), o.height, o.base, tuple(o.scale), o.is_prism)
+        for o, up in zip(objs, scene._raised_objects()):
+            k = (id(o.footprint), id(o.vertices), id(o.faces), o.height, o.base, tuple(o.scale), o.is_prism, bool(up))
             got = self.shapes.get(k)
             if got is None:                                  # the arrays are kept, so their ids stay theirs
-                got = self.shapes[k] = (_Shape(o, self.rays), o.footprint, o.vertices, o.faces)
+                got = self.shapes[k] = (_Shape(o, self.rays, bool(up)), o.footprint, o.vertices, o.faces)
             shapes.append(got[0])
             key.append(k)
         if key != self.key:

@@ -244,6 +244,8 @@ def _grid_points(x, y, z, scene, heights):
     ter = getattr(scene, "terrain", None) if scene is not None else None
     if ter is not None:
         pts[:, 2] += ter.height(pts[:, 0], pts[:, 1])
+    elif scene is not None:
+        pts[:, 2] += scene.ground_z
     if scene is not None and scene.n_buildings:
         inside = scene.inside(pts) >= 0
     else:
@@ -254,8 +256,8 @@ def _grid_points(x, y, z, scene, heights):
 def _site_position(site, scene, heights):
     p = site.position.copy()
     ter = getattr(scene, "terrain", None) if scene is not None else None
-    if heights == "terrain" and ter is not None:
-        p[2] += float(ter.height(p[0], p[1]))
+    if heights == "terrain" and scene is not None:
+        p[2] += scene.ground_z if ter is None else float(ter.height(p[0], p[1]))
     return p
 
 
@@ -320,7 +322,7 @@ def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, met
         with tracer._map(x, y) if hasattr(tracer, "_map") else contextlib.nullcontext():
             traces = tracer.trace_many(np.array(list(uniq.values())), pts[out_idx], fc)
         for key, P in zip(uniq, traces):
-            cache[key] = hm.apply(P) if hm is not None else P
+            cache[key] = hm.apply(P, scene=tracer.scene) if hm is not None else P
         for s, site in enumerate(sites):
             P = cache[tuple(np.round(positions[s], 6))]
             pg_ = P.path_gain(tx_pol)                                      # (N, P)
@@ -348,11 +350,12 @@ def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, met
             d2 = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1.0)
             d3 = np.maximum(np.linalg.norm(d, axis=1), 1.0)
             h_ut = np.full(len(q), float(z))
+            h_bs = float(pos[2]) - (scene.floor(pos[0], pos[1]) if scene is not None else 0.0)    # above the ground
             if scene is not None:
                 L = np.asarray(scene.is_los(pos, q), bool).reshape(-1) if len(q) else np.zeros(0, bool)
             else:
-                L = u < np.asarray(sc.los_probability(d2, h_ut, h_bs=pos[2]), float)
-            pl, _ = sc.pathloss(d2, d3, pos[2], h_ut, fc / 1e9, L)
+                L = u < np.asarray(sc.los_probability(d2, h_ut, h_bs=h_bs), float)
+            pl, _ = sc.pathloss(d2, d3, h_bs, h_ut, fc / 1e9, L)
             g = -np.asarray(pl, float)
             if site.antenna is not None:
                 g = g + site.antenna_gain_db(d / d3[:, None], fc)

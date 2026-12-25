@@ -321,7 +321,8 @@ def write_outputs(res: dict, out_dir) -> list:
 def main(argv=None) -> int:
     """The ``propagon`` command line: run, example, check, version, dataset, benchmark, emulate, cosim, edit, twin.
 
-    ``propagon imt2030`` evaluates a radio technology. Returns the exit code."""
+    ``propagon imt2030`` evaluates a radio technology; ``propagon atlas`` searches the scenario library and checks
+    and submits community places. Returns the exit code."""
     from . import __version__
     ap = argparse.ArgumentParser(prog="propagon", description="Propagon channel simulator")
     sub = ap.add_subparsers(dest="cmd")
@@ -348,6 +349,8 @@ def main(argv=None) -> int:
     add_cosim(sub)
     from .twin.studio import add_parsers as add_studio, run_command as run_studio
     add_studio(sub)
+    from .atlas.cli import add_parser as add_atlas, run as run_atlas
+    add_atlas(sub)
     argv = list(sys.argv[1:] if argv is None else argv)
     cut = argv.index("--") if argv[:1] == ["cosim"] and "--" in argv else len(argv)
     a = ap.parse_args(argv[:cut])
@@ -361,6 +364,8 @@ def main(argv=None) -> int:
         return run_benchmark(a)
     if a.cmd == "imt2030":
         return run_imt2030(a)
+    if a.cmd == "atlas":
+        return run_atlas(a)
     if a.cmd == "version":
         print(__version__)
     elif a.cmd == "example":

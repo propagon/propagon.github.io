@@ -228,8 +228,7 @@ def add_traffic(scene, route: DeviceSet, n: int = 6, speed: float = 13.9, seed: 
         sgn = 1 if k % 2 == 0 else -1
         pos = p[i, :2] + sgn * 3.5 * nrm
         make = objects.bus if k % 4 == 3 else objects.car
-        z = p[i, 2] - route.positions[0, 2] + 0.0
-        o = make(name=f"vehicle {k}", position=(pos[0], pos[1], max(z, 0.0)),
+        o = make(name=f"vehicle {k}", position=(pos[0], pos[1], scene.floor(*pos)),
                  orientation=(head if sgn > 0 else head + 180.0, 0.0, 0.0),
                  velocity=(sgn * speed * d[0], sgn * speed * d[1], 0.0))
         if scene.n_buildings and np.any(scene.inside(np.r_[pos, 1.0][None]) >= 0):
