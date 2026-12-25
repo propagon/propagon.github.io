@@ -73,6 +73,11 @@ propagon --help</code></pre>
 </tbody></table>
 <p>Extras can be combined: <code>pip install "propagon[torch,yaml]"</code>.</p>
 
+<h3 id="itu-form">Filling in the official ITU form</h3>
+<p>The <a href="../imt2030/">IMT-2030 toolkit</a> can write its results into a copy of the official Word file of Report ITU-R M.2578 with <code>fill_template</code>. That one function needs the package lxml, which is not installed with Propagon:</p>
+<pre><code>python -m pip install lxml</code></pre>
+<p>Everything else in the toolkit, including the scorecard and the evaluation report, works without it. Reading the ITU-R P.1546 field-strength tables needs a different package, which comes with the <code>itu</code> extra: <code>pip install "propagon[itu]"</code>.</p>
+
 <h2 id="gpu">GPU support</h2>
 <p>Propagon runs the heavy frequency-domain step on a GPU when one is available (see <a href="../gpu/">GPU backends</a>). Install the GPU library first, then Propagon.</p>
 <div class="tabs" data-group="gpu">
@@ -133,6 +138,8 @@ python -m pytest -q</code></pre>
 <dd>Put the name in quotes: <code>pip install "propagon[torch]"</code>.</dd>
 <dt><code>YAML setups need PyYAML</code></dt>
 <dd>Install the extra with <code>pip install "propagon[yaml]"</code>, or write the setup file in TOML or JSON.</dd>
+<dt><code>fill_template needs lxml</code></dt>
+<dd>Install it with <code>python -m pip install lxml</code> (see <a href="#itu-form">Filling in the official ITU form</a>).</dd>
 <dt>The GPU is not used</dt>
 <dd>Run <code>pg.available_backends()</code>. If no <code>cuda</code> or <code>mps</code> device is listed, reinstall PyTorch with GPU support (see <a href="#gpu">GPU support</a>). The NumPy backend stays the default until you call <code>pg.set_backend</code>.</dd>
 <dt>Something else</dt>
