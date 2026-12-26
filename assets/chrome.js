@@ -151,6 +151,16 @@
     document.addEventListener('click', e => { if (!header.contains(e.target)) close(); });
   }
 
+  // Accounts and saved experiments (Propagon Cloud): a server of its own, next to this website
+  const CLOUD = 'https://propagon-cloud.onrender.com/';
+  const signIn = document.createElement('a');
+  signIn.className = 'signin';
+  signIn.href = CLOUD;
+  signIn.title = 'Your own page: run experiments and keep the results';
+  signIn.textContent = 'Sign in';
+  const start = header.querySelector('nav > .btn');
+  if (start) start.before(signIn); else bar.append(signIn);
+
   // Drop-down menus
   const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const to = h => h.startsWith('http') ? h : onHome && h.startsWith('#') ? h : base + h;
@@ -158,7 +168,7 @@
   const build = data => {
     if (menu) {
       const now = menuKey(cur);
-      menu.innerHTML = `<a class="mhome" href="${onHome ? '#top' : base}">Home</a>` + data.map(m => !m.columns.length ? `<a class="mhome" data-nav="${m.key}"${m.key === now ? ' data-cur' : ''} href="${esc(to(m.href))}">${esc(m.label)}</a>` :
+      menu.innerHTML = `<a class="mhome" href="${onHome ? '#top' : base}">Home</a><a class="mhome" href="${CLOUD}">Sign in</a>` + data.map(m => !m.columns.length ? `<a class="mhome" data-nav="${m.key}"${m.key === now ? ' data-cur' : ''} href="${esc(to(m.href))}">${esc(m.label)}</a>` :
         `<details name="site-menu" data-nav="${m.key}"${m.key === now ? ' data-cur' : ''}><summary>${esc(m.label)}</summary>${m.home ? `<a class="mall" href="${esc(to(m.href))}">${esc(m.home)}</a>` : ''}` +
         m.columns.map(c => `<p>${esc(c.title)}</p><div>${c.links.map(item).join('')}</div>`).join('') +
         (m.row ? `<p>More</p><div>${m.row.map(item).join('')}</div>` : '') + '</details>').join('');
