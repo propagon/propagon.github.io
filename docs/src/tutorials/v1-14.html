@@ -2,7 +2,7 @@
 <p>Synthetic "measurements" come from a twin whose glass and concrete differ from the library values and whose logged receiver positions carry GPS errors. The calibration first corrects the positions (PDP alignment), then fits the materials (path gain at all locations).</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 79 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 15 s on a 4-core CPU without a GPU, with Propagon 9.1.1; every output on this page is what it printed.</p>
 <p>The script reads a map in <code>tests/data</code> of the repository: run it from a clone, <code>git clone https://github.com/propagon/propagon</code>.</p>
 </div>
 <h2 id="release">What v1.14 added</h2>
@@ -37,19 +37,20 @@ meas = [pg.measurement_from_paths(P, i, noise_db=0.0, rx=gps[i], rng=rng) for i 
 <pre><code class="language-python">scene = twin()
 rt = pg.RayTracer(scene, max_depth=2, diffraction=True, n_rays=3000)
 for i, m in enumerate(meas):
-    # time-synchronised sounder: absolute delays are kept (align="none")
-    r = pg.calibrate_location(rt, m, "rx", d_max=6.0, coarse=1.5, loss_kw=dict(align="none"))
+    # time-synchronised sounder: absolute delays are kept (align="none"). The number of paths is not compared
+    # (w_unmatched=0): with the library's concrete, a weak path of the real walls can fall below the 25 dB threshold
+    r = pg.calibrate_location(rt, m, "rx", d_max=6.0, coarse=1.5, loss_kw=dict(align="none", w_unmatched=0.0))
     print(f"RX {i}: GPS error {np.linalg.norm(gps[i] - rx[i]):.1f} m -&gt; {np.linalg.norm(r.rx - rx[i]):.1f} m, "
           f"PDP loss {r.loss_before:.2f} -&gt; {r.loss_after:.2f} ({r.n_traces} traces)")
     m.rx = r.rx
 res = pg.calibrate_materials(rt, meas, ["concrete"], fit="eps")
 print("concrete permittivity scale:", round(res.scales["concrete"][0], 2), "(true 1.8)")
 print(f"path-gain RMSE {res.rmse_before:.2f} -&gt; {res.rmse_after:.2f} dB")</code></pre>
-<pre class="out">RX 0: GPS error 1.7 m -&gt; 0.2 m, PDP loss 0.27 -&gt; 0.00 (364 traces)
-RX 1: GPS error 4.5 m -&gt; 0.7 m, PDP loss 0.53 -&gt; 0.00 (258 traces)
-RX 2: GPS error 4.1 m -&gt; 0.0 m, PDP loss 0.69 -&gt; 0.01 (352 traces)
-concrete permittivity scale: 1.75 (true 1.8)
-path-gain RMSE 0.15 -&gt; 0.05 dB</pre>
+<pre class="out">RX 0: GPS error 1.7 m -&gt; 0.0 m, PDP loss 0.20 -&gt; 0.01 (364 traces)
+RX 1: GPS error 4.5 m -&gt; 0.7 m, PDP loss 0.44 -&gt; 0.00 (258 traces)
+RX 2: GPS error 4.1 m -&gt; 0.0 m, PDP loss 0.54 -&gt; 0.01 (352 traces)
+concrete permittivity scale: 1.74 (true 1.8)
+path-gain RMSE 0.16 -&gt; 0.06 dB</pre>
 <h2 id="next">Where to go next</h2>
 <ul>
 <li>The guide: <a href="{{docs}}measurement-calibration/">Measurement calibration</a></li>
