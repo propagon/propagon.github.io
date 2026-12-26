@@ -2,7 +2,7 @@
 <p>Ray-traced paths plus the stochastic random clusters of the scenario table: delay spread, cluster counts and a MIMO channel; then a hybrid coverage map with links that have no ray-traced path filled by the Clause 7.5 model.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 3 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 3 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 <p>The script reads a map in <code>tests/data</code> of the repository: run it from a clone, <code>git clone https://github.com/propagon/propagon</code>.</p>
 </div>
 <h2 id="release">What v1.13 added</h2>
@@ -28,7 +28,7 @@ for i, L in enumerate(hyb.info["links"]):
           f"DS {paths.delay_spread()[i] * 1e9:5.1f} -&gt; {hyb.delay_spread()[i] * 1e9:5.1f} ns, "
           f"gain {paths.gain_db()[i]:6.1f} -&gt; {hyb.gain_db()[i]:6.1f} dB")</code></pre>
 <pre class="out">RX 0: LOS   3 deterministic + 4 random clusters, DS  45.7 -&gt;  41.3 ns, gain  -99.3 -&gt;  -99.3 dB
-RX 1: LOS   4 deterministic + 4 random clusters, DS   3.1 -&gt;  17.6 ns, gain  -98.4 -&gt;  -98.2 dB
+RX 1: LOS   4 deterministic + 4 random clusters, DS   3.0 -&gt;  17.6 ns, gain  -98.4 -&gt;  -98.2 dB
 RX 2: LOS   4 deterministic + 4 random clusters, DS  20.0 -&gt;  36.6 ns, gain  -94.7 -&gt;  -94.5 dB
 RX 3: NLOS  1 deterministic + 13 random clusters, DS   0.0 -&gt; 188.4 ns, gain -176.9 -&gt; -167.3 dB</pre>
 <h2 id="step-3">3. The hybrid channel for a 4 x 8 panel</h2>
@@ -42,7 +42,7 @@ print("channel", H.shape)</code></pre>
 cov = pg.coverage_map(pg.Site(tx), x, x, fc=28e9, scene=scene, method="hybrid", scenario="UMi",
                       hybrid=dict(no_path="3gpp"))
 print("hybrid coverage:", {k: round(v, 3) if isinstance(v, float) else v for k, v in cov.summary(rx_dbm=-60).items()})</code></pre>
-<pre class="out">hybrid coverage: {'method': 'hybrid', 'sites': 1, 'points': 666, 'coverage_rx': 0.614, 'coverage_sinr': 0.911, 'median_rx_dbm': -56.729, 'median_sinr_db': 37.261, 'sinr_5pct_db': -17.94, 'median_delay_spread_ns': 42.011, 'los_share': 0.598, 'noise_dbm': -93.99}</pre>
+<pre class="out">hybrid coverage: {'method': 'hybrid', 'sites': 1, 'points': 666, 'coverage_rx': 0.611, 'coverage_sinr': 0.905, 'median_rx_dbm': -56.743, 'median_sinr_db': 37.246, 'sinr_5pct_db': -24.723, 'median_delay_spread_ns': 43.158, 'los_share': 0.598, 'noise_dbm': -93.99}</pre>
 <h2 id="next">Where to go next</h2>
 <ul>
 <li>The guide: <a href="{{docs}}hybrid/">Hybrid channels</a></li>

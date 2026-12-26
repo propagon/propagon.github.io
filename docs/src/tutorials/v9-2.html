@@ -1,0 +1,59 @@
+<p class="lead-s">Farm land: waves over hills with woods, hedges and houses.</p>
+<p>Height maps show the ground, but no trees and houses. Over farm land the loss then comes out about 9 dB too low. fullwave.LandWave takes them along.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 18 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v9.2 added</h2>
+<p>The parts of the simulator that the search for errors before 9.1.1 did not reach are now compared with formulas, standards, other tools or a second calculation of our own. Waves over farm land meet its woods, hedges and houses. From this version on, a release goes out only after all stored comparisons gave the same results again.</p>
+<ul><li>New: <code>fullwave.LandWave</code> computes the wave over hills with trees, hedges and houses on them (<code>fullwave.Cover</code>), from the antenna over the crowns, through them and down behind them. Over bare ground it agrees with <code>TerrainWave</code> within 0.04 dB (95 % of the places) and with the exact field over flat metal within 0.07 dB. <code>terrain.fetch_tree_heights</code> reads the heights of trees anywhere on Earth from the open map of Meta and the World Resources Institute, and <code>fullwave.cover_from_heights</code> turns them into land cover. Compared with two measured drives, without any fitting: on 10 km of road in Denmark (970 MHz) the loss was 9.4 dB too low over bare ground and is 1.5 dB too low with trees, 2.5 dB too high with trees and houses. On a farm in North Carolina (915 MHz) it was 8.2 dB too low and is 2.4 and 1.4 dB too low, if the receivers stood 10 m high (their height is not published). Single places still differ by 6 to 8 dB. A third drive, in the Bekaa valley in Lebanon, could not decide: about 20 dB are missing at every distance, with and without trees, probably in the receiver. Example: <code>examples/88_farm_land.py</code>.</li><li>Fixed: in large scenes the ray tracer missed a path around a corner now and then, because it looked at an edge in five points only. An edge that seems dark is now looked at in 64 points. Of 111,000 links in Chicago and Oakland, 1 in 3,000 had missed a path that matters (more than 0.1 dB); now none does. Tracing takes no longer.</li><li>Fixed: <code>system.mec.uplink_rates</code> gave users the power for 10 resource blocks but the rate of the whole carrier. The power is now spread over the blocks a user gets, users who send tasks at the same time share the blocks, and <code>n_prb</code> sets a fixed number. Rates and offloading plans change.</li><li>Fixed: <code>mobility</code>, <code>duplex</code>, <code>rtnet</code> and the ns-3 export took the carrier of the first cell for all cells of a network with several carriers. They now refuse such a network. The ns-3 export also refuses cells that differ in what its file can't say (antenna, tilt, bandwidth, noise figure), and <code>ns3.compare</code> uses only the cells that were exported.</li><li>The bundled neural radio map learned from maps of 9.1.1 instead of 2.18. Against today's ray tracer the error out of sight falls from 11.2 to 11.0 dB on ten generated cities, and on the Manhattan grid from 9.5 to 8.7 dB. On the benchmark with real cities it is mixed: 13.7 dB (13.8 before) on the test cities, 9.5 dB (8.9 before) on the cities in Africa and Oceania.</li><li><code>tools/train_radiomap.py</code> works with several workers (it stopped at once before).</li><li>Checks before a release: <code>tools/release_checks.py</code> repeats 40 comparisons and compares the results with the stored ones in <code>docs/</code>. The release workflow runs them, and the comparison with Sionna, NeoRadium and the MATLAB 5G Toolbox, before it uploads to PyPI, and stops if one changed. The same checks run on pull requests that set a new version.</li><li>Checked, without a finding: the ITU recommendations P.452, P.528 and P.1812 against the validation files of the ITU, P.676, P.838, Hata, COST 231 and Walfisch-Ikegami; the CDL, TDL and large-scale tables of TR 38.901; convolutional, turbo, LDPC and polar decoding and the iterative receivers against Sionna; SCMA detection by trying every combination; cell-free networks against closed formulas; scene files in Mitsuba, glTF and scenario format (the same paths after a round trip); the ten bundled models.</li><li>Not checked: CuPy, real radios, and the workflow with real ns-3 and OMNeT++ installations.</li><li>Tutorial 24 (<code>examples/24_measurement_calibration.py</code>) finds the wall material again (scale 1.74, true 1.8). Since 8.0.0 it gave 0.81: the ray tracer finds one more real path, and the comparison of the number of paths moved one receiver 2.5 m away. The example no longer compares that number (<code>w_unmatched=0</code>).</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import fullwave as fw
+from propagon.terrain import fetch_tree_heights</code></pre>
+<h2 id="step-2">2. One line over hills, with an antenna 10 m above the ground</h2>
+<pre><code class="language-python">x = np.arange(-100.0, 5001.0, 50.0)
+z = 12 * np.sin(x / 500) + 5 * np.sin(x / 210 + 1)
+places = np.array([1000.0, 2000.0, 3000.0, 4000.0])
+bare = fw.LandWave(x, z, 868e6, height=10, radius=8.5e6)
+print("bare ground: ", bare.loss_db(places, 1.5).round(1), "dB beyond free space")</code></pre>
+<pre class="out">bare ground:  [ 9.2 43.6 18.4  9.6] dB beyond free space</pre>
+<h2 id="step-3">3. A wood, two hedges and a farmhouse stand on it</h2>
+<pre><code class="language-python">land = [fw.Cover(1400, 1700, 15.0), fw.Cover(2300, 2304, 5.0), fw.Cover(3150, 3154, 5.0),
+        fw.Cover(3500, 3515, 7.0, "house")]
+farm = fw.LandWave(x, z, 868e6, height=10, radius=8.5e6, cover=land)
+print("with cover:  ", farm.loss_db(places, 1.5).round(1), "dB beyond free space")
+print(f"a crown takes {land[0].loss_db_per_m(868e6):.1f} dB per m at 868 MHz")</code></pre>
+<pre class="out">with cover:   [ 9.2 41.1 19.2 13.3] dB beyond free space
+a crown takes 0.4 dB per m at 868 MHz</pre>
+<h2 id="step-4">4. A real place</h2>
+<p>Ground from the Copernicus height map, trees from an open map of tree heights.</p>
+<pre><code class="language-python">lat, lon, azimuth = 57.3416, 9.9803, np.radians(60.0)            # farm land in the north of Denmark
+s = np.arange(0.0, 5001.0)
+east, north = s * np.sin(azimuth), s * np.cos(azimuth)
+la, lo = lat + north / 111320, lon + east / (111320 * np.cos(np.radians(lat)))
+ground = pg.fetch_dem(la.min() - 0.005, lo.min() - 0.01, la.max() + 0.005, lo.max() + 0.01, origin=(lat, lon), remove_objects_m=150)
+heights = np.asarray(ground.height(east, north))
+trees = fetch_tree_heights(la, lo)
+print(f"trees stand on {np.mean(trees &gt;= 2):.0%} of the line and are up to {trees.max():.0f} m high")</code></pre>
+<pre class="out">trees stand on 7% of the line and are up to 14 m high</pre>
+<h2 id="step-5">5. The loss along this line without and with its trees</h2>
+<pre><code class="language-python">cover = [c for c in fw.cover_from_heights(s, trees) if c.start &gt; 30]             # the antenna stands free
+d = np.arange(500.0, 4950.0, 10.0)
+kw = dict(height=10, radius=8.5e6)
+without = fw.LandWave(s[::30], heights[::30], 868e6, **kw).loss_db(d, 1.5)
+with_trees = fw.LandWave(s[::30], heights[::30], 868e6, cover=cover, **kw).loss_db(d, 1.5)
+print(f"{len(cover)} pieces of wood and hedge: median loss {np.median(without):.1f} dB without them, {np.median(with_trees):.1f} dB with them")</code></pre>
+<pre class="out">139 pieces of wood and hedge: median loss 3.7 dB without them, 9.5 dB with them</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}full-wave-planets/">The Moon and Mars</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/88_farm_land.py"><code>examples/88_farm_land.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/v9-2.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.fullwave/"><code>fw</code></a> <a href="{{docs}}api/propagon.terrain/#fetch_dem"><code>pg.fetch_dem</code></a> <a href="{{docs}}api/propagon.terrain/#fetch_tree_heights"><code>fetch_tree_heights</code></a></p>

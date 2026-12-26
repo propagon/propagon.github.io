@@ -2,7 +2,7 @@
 <p>Downloads Overture Maps buildings and the Copernicus GLO-30 terrain for the area (cached in ~/.cache/propagon), places base stations on roofs, traces a street-level grid and writes the scenario. A 200 m x 200 m area at two carriers takes about a minute on a laptop CPU.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 37 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 37 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v2.13 added</h2>
 <ul><li>New <code>propagon.atlas.city</code>: <code>city_scenario(name, lat, lon, ...)</code> builds a ready scenario for any place on Earth: Overture buildings with ITU-R P.2040 materials (glass above 40 m), Copernicus GLO-30 terrain cleaned of buildings and trees (<code>ground_from_dsm</code>; the DEM is a surface model), three rooftop base stations on the roof corner nearest the centre (<code>place_base_stations</code>), a user grid at 1.5 m (<code>user_grid</code>), base station to user and base station to base station links at 3.5, 7, 15, 28, 60 and 140 GHz, and optional drone, vehicle route, moving traffic and satellite device sets.</li><li><code>build_cities(cities, out)</code> traces a whole list with resume, logs and an <code>index.json</code> with SHA-256 hashes; <code>tools/build_atlas.py</code> runs it from the command line (<code>--library 1|2</code>, <code>--backend torch</code>). City lists: <code>atlas/data/cities_v1.json</code> (100 cities, 6 continents) and <code>cities_v2.json</code> (508 places in 136 countries, incl. suburbs and towns).</li><li><code>propagon.atlas.special</code>: TR 38.901 office and factory scenes with ceiling access points, drone grids, vehicle routes, moving traffic and satellites.</li><li><code>propagon.atlas.library</code>: <code>search(...)</code>, <code>download(name)</code> (resumable, hash-checked, cached) and <code>atlas.load("city-name")</code>; <code>make_library_index</code> for published libraries.</li><li>Backend: torch on Apple MPS now converts float64 inputs to float32, and the BVH miss value fits float32.</li><li>Releases whose tag does not start with <code>v</code> (data releases) no longer publish to PyPI.</li></ul>
@@ -25,8 +25,8 @@ print(f"{s['name']}: {s.get('n_buildings')} buildings, carriers {s['carriers_ghz
       f"transmitters {s['tx_sets']}, receivers {s['rx_sets']}, {s['n_paths']} paths")
 print("traced in", sc.meta["trace_seconds"], "s; file", round(os.path.getsize(out) / 1e6, 1), "MB")
 print("data:", "; ".join(a.split(",")[0] for a in sc.meta["attribution"]))</code></pre>
-<pre class="out">chicago-loop: 30 buildings, carriers [3.5, 28.0] GHz, transmitters {'bs': 2}, receivers {'grid': 705, 'bs': 2}, 51510 paths
-traced in 35.8 s; file 2.5 MB
+<pre class="out">chicago-loop: 30 buildings, carriers [3.5, 28.0] GHz, transmitters {'bs': 2}, receivers {'grid': 705, 'bs': 2}, 51508 paths
+traced in 15.4 s; file 2.9 MB
 data: Terrain: Copernicus DEM GLO-30; Buildings: Overture Maps Foundation (ODbL 1.0</pre>
 <h2 id="step-3">3. Where the base stations went, and what the grid receives from them</h2>
 <pre><code class="language-python">print("base stations (x, y, z in m):\n", np.round(sc.tx_sets["bs"].positions, 1))
@@ -37,8 +37,8 @@ for fc in sc.carriers:
 <pre class="out">base stations (x, y, z in m):
  [[-14.6 -12.4  50.7]
  [  5.8  57.1  17.7]]
- 3.5 GHz: 91% of the grid reached, median best-server gain -82.1 dB
-28.0 GHz: 91% of the grid reached, median best-server gain -101.6 dB</pre>
+ 3.5 GHz: 91% of the grid reached, median best-server gain -82.2 dB
+28.0 GHz: 91% of the grid reached, median best-server gain -101.7 dB</pre>
 <h2 id="step-4">4. A channel dataset from the new file, exactly as for any other scenario</h2>
 <pre><code class="language-python">ds = atlas.generate(atlas.load(out), {"scenario": {"tx_set": "bs", "rx_set": "grid", "carrier": 28e9},
                                       "tx_array": {"rows": 4, "cols": 4}, "ofdm": {"subcarriers": 32, "spacing": 120e3}})

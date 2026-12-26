@@ -649,6 +649,90 @@ def fetch_dem(south: float, west: float, north: float, east: float, source: str 
                                source=f"Copernicus DEM {source.upper()}")
 
 
+TREE_HEIGHTS_URL = "https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm"
+TREE_HEIGHTS_ATTRIBUTION = ("Tree heights: High Resolution Canopy Height Maps (c) Meta and World Resources Institute, CC BY 4.0, "
+                            "source imagery (c) 2016-2020 Maxar")
+
+
+def _web_mercator(lat, lon):
+    R = 6378137.0
+    return R * np.radians(lon), R * np.arcsinh(np.tan(np.radians(lat)))
+
+
+def fetch_tree_heights(lat, lon, cache_dir: str | None = None, url: str = TREE_HEIGHTS_URL) -> np.ndarray:
+    """Height in m of the trees at places given by latitude and longitude, anywhere on Earth (0: no trees).
+
+    From the open map of Meta and the World Resources Institute (Tolan et al., Remote Sens. Environ. 300, 2024), which has
+    a point about every metre, read from satellite pictures of 2009 to 2020 with a typical error of 3 m. Meant for the
+    places along a link (:func:`propagon.fullwave.cover_from_heights`): 10 km take some 10 MB. Show
+    :data:`TREE_HEIGHTS_ATTRIBUTION` with results."""
+    lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
+    x, y = _web_mercator(lat.ravel(), lon.ravel())
+    side = math.pi * 6378137.0
+    tx, ty = (np.clip(np.floor((side + s * v) / (2 * side) * 512).astype(int), 0, 511) for s, v in ((1, x), (-1, y)))
+    out = np.zeros(lat.size)
+    cache = Path(cache_dir) if cache_dir else _default_cache("trees")
+    for a, b in sorted(set(zip(tx.tolist(), ty.tolist()))):
+        here = np.flatnonzero((tx == a) & (ty == b))
+        key = "".join(str((a >> i & 1) + 2 * (b >> i & 1)) for i in range(8, -1, -1))              # the tile's quadkey, level 9
+        kept = cache / f"{key}_{zlib.crc32(np.r_[x[here], y[here]].round(2).tobytes()):08x}.npy"
+        if kept.exists():
+            out[here] = np.load(kept)
+            continue
+        src = f"{str(url).rstrip('/')}/{key}.tif"
+        try:
+            info = geotiff_info(src)
+        except (OSError, ValueError) as e:
+            if getattr(e, "code", None) in (403, 404) or isinstance(e, FileNotFoundError):
+                continue                                                           # open sea
+            raise
+        col = np.clip(((x[here] - info["x0"]) / info["dx"]).astype(int), 0, info["width"] - 1)
+        row = np.clip(((info["y0"] - y[here]) / info["dy"]).astype(int), 0, info["height"] - 1)
+        out[here] = _scattered(src, info, row, col)
+        cache.mkdir(parents=True, exist_ok=True)
+        np.save(kept, out[here])
+    return out.reshape(lat.shape)
+
+
+def _scattered(src, info, row, col, most: int = 4_000_000):
+    """Samples of a GeoTIFF in strips at single places: neighbouring strips are read together."""
+    if info["tile"]:
+        r0, c0 = row.min(), col.min()
+        return read_window(src, r0, row.max() + 1, c0, col.max() + 1, info)[row - r0, col - c0]
+    rps, W, H = info["rows_per_strip"], info["width"], info["height"]
+    start, size = info["tags"][273], info["tags"][279]
+    strips = np.unique(row // rps)
+    groups, last = [[int(strips[0])]], int(strips[0])
+    for k in strips[1:].tolist():
+        first = groups[-1][0]
+        if start[k] == start[last] + sum(size[last:k]) and start[k] + size[k] - start[first] < most and k - last < 20:
+            groups[-1].append(k)
+        else:
+            groups.append([k])
+        last = k
+    s, out = _Source(src), np.empty(len(row))
+
+    def read(group):
+        a, b = start[group[0]], start[group[-1]] + size[group[-1]]
+        raw = s.read_piece(a, b - a)
+        for k in group:
+            piece = raw[start[k] - a:start[k] - a + size[k]]
+            if info["compression"] in (8, 32946):
+                piece = zlib.decompress(piece)
+            elif info["compression"] != 1:
+                raise NotImplementedError(f"TIFF compression {info['compression']} is not supported (only none and DEFLATE)")
+            z = _undo_predictor(piece, W, min(rps, H - k * rps), info["dtype"], info["predictor"], info["end"])
+            m = np.flatnonzero(row // rps == k)
+            out[m] = z[row[m] - k * rps, col[m]]
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(read, groups))
+    finally:
+        s.close()
+    return out
+
+
 # --------------------------------------------------------------------------- #
 # Terrain diffraction: ITU-R P.526-16 Sec. 4.5.1 (Bullington)
 # --------------------------------------------------------------------------- #

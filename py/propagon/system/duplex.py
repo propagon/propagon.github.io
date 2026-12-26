@@ -57,7 +57,7 @@ from ..antenna import AntennaArray, _as_rotation, array_gain_db
 from ..scenarios.tr38901 import car_loss, get_scenario, o2i_loss
 from .budget import link_budget
 from .imt2020 import bs_array_imt2020
-from .network import SQ3, Cell, DropRule, Network, UEs
+from .network import SQ3, Cell, DropRule, Network, UEs, require_one_carrier
 
 __all__ = ["CAL_CASES", "cluster_drop", "uniform_drop", "network_38858", "gnb_gnb_links", "ue_ue_links",
            "GnbLinks", "UeLinks", "DuplexCalibration", "calibrate_38858", "reference_38858", "POL_AVG_DB",
@@ -463,6 +463,7 @@ def gnb_gnb_links(net: Network, rng=None, seed: int | None = 0, scenario: str = 
     the "UE" of the path-loss model at height ``h_rx`` (default its own
     height). ``p_los_isd``: LOS probability for sites up to one ISD apart
     (Urban Macro: 0.75; None: the scenario's formula everywhere)."""
+    require_one_carrier(net, "gnb_gnb_links")
     rng = rng or np.random.default_rng(seed)
     sc = get_scenario(scenario, release if scenario in ("UMa", "UMi") else None)
     C = net.n_cells
@@ -560,6 +561,7 @@ def ue_ue_links(net: Network, ues: UEs, rng=None, seed: int | None = 0, max_d2d:
     N(0, sigma_P^2) of its building type, d_2D-in ~ U(0, min(25, d_2D / 2));
     every user in a car adds N(9, 5^2); users on the same floor of one
     building add nothing."""
+    require_one_carrier(net, "ue_ue_links")
     rng = rng or np.random.default_rng(seed)
     sc = get_scenario(scenario, release if scenario in ("UMa", "UMi") else None)
     xy = ues.position[:, :2]

@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">Link 1.1 · MIMO precoding</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold"><summary><span>Channel model</span><i>72</i></summary>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>73</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -117,6 +117,7 @@
 <a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
 </details>
 <details class="dgroup dfold" open><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -166,7 +167,7 @@
 <p>Run: python examples/link/06_precoding.py (about 40 s)</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 51 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 51 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What Link 1.1 added</h2>
 <ul><li>Link 2.0 (MIMO and adaptation) starts; its modules ship as Link 1.x.</li><li><code>precoding</code> module: the CSI codebooks of TS 38.214 V19.5.0 5.2.2.2. <code>panel</code> / <code>Panel</code> / <code>port_order</code> (Table 5.2.2.2.1-2 layouts and the port order of a cross-polarised array), <code>dft_beams</code>; Type I single panel <code>type1_precoder</code> / <code>type1_codebook</code> / <code>Codebook</code> (2 to 32 ports, 1 to 8 layers, codebookMode 1 and 2) and <code>select_type1</code> (wideband i1, i2 per subband); Type II <code>type2_report</code> (L = 2 to 4 beams, 4- or 8-PSK, subband amplitude); enhanced Type II <code>etype2_report</code> and <code>etype2_units</code> (paramCombination 1 to 8, R = 1 or 2, 1 to 4 layers); <code>svd_precoder</code>, <code>zf_precoder</code>, <code>rzf_precoder</code>; <code>rate</code> (mutual information or post-MMSE); <code>subbands</code>, <code>subband_sizes</code>; <code>CSIConfig</code>, <code>csi_report</code>, <code>PMIReport</code>, <code>select_rank</code> / <code>RankReport</code>. Tables extracted by <code>tools/extract_38214_csi_tables.py</code> into <code>data/ts38214_csi.json</code>. <code>csi_report</code> warns about a subband size that Table 5.2.1.4-2 does not allow for the band.</li><li><code>run_coded(csi=...)</code>: precoding per PRB with the PMI of a <code>CSIConfig</code>, measured <code>delay</code> slots before the data (<code>csi_precoder</code>); <code>pmi_bits</code> and <code>csi_rate</code> in the result. Five to eight layers now carry two codewords (<code>tbs_codewords</code>, <code>bler_codewords</code>), and the rate matching of a codeword uses its number of layers.</li><li><code>estimate_channel(prg=...)</code> / <code>estimate_noise(prg=...)</code>: PRB bundling; interpolation and noise estimation stay inside each PRG, and <code>delay_profile(groups=...)</code> averages the profiles of the PRGs.</li><li><code>examples/link/06_precoding.py</code>: codebook sizes, spectral efficiency and PMI payload of each scheme, CSI ageing, the coded link with each codebook, eight layers.</li><li>Checks: 22 tests in <code>tests/test_link_precoding.py</code>.</li></ul>

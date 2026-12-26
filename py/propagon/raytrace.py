@@ -94,6 +94,7 @@ GROUND = -2           # face id of the ground plane in path records
 INTER_NONE, INTER_REFLECTION, INTER_DIFFRACTION, INTER_SCATTERING = 0, 1, 2, 3
 NO_FACE = -9          # "no reflection here" in mixed-path candidates
 ALL_FACES = 30_000    # up to this many pairs of an edge and a face, mixed paths try all of them
+EDGE_POINTS = (5, 64)                       # points looked at along an edge, the second number where the first saw nothing
 ALL_PAIRS = 100_000   # up to this many pairs of faces, paths with two reflections try all of them
 
 
@@ -1491,18 +1492,22 @@ class RayTracer:
                     points=np.zeros((len(sel), 0, 3)), faces=np.zeros((len(sel), 0), int))
 
     def _lit_edges(self, tx):
+        """The edges within ``max_edge_distance`` that ``tx`` can see some part of."""
         E = self.edges
         if not len(E.length):
             return np.zeros(0, int)
-        s = np.linspace(0.05, 0.95, 5)
-        pts = E.p0[:, None] + (E.length[:, None, None] * s[None, :, None]) * E.e[:, None] + 0.01 * E.out[:, None]
-        dist = np.linalg.norm(pts - tx, axis=-1).min(1)
+        along = np.clip(np.sum((tx - E.p0) * E.e, 1), 0.0, E.length)
+        dist = np.linalg.norm(E.p0 + along[:, None] * E.e - tx, axis=1)
         near = np.nonzero((dist <= self.max_edge_distance) & self._outside_wedges(tx[None])[:, 0])[0]
         if len(E.length) * len(self.faces.normal) <= ALL_FACES:       # a small scene: the paths are tested anyway (8.0)
             return near
-        flat = pts[near].reshape(-1, 3)
-        vis = ~self._blocked(np.repeat(tx[None], len(flat), 0), flat).reshape(len(near), len(s))
-        return near[vis.any(1)]
+        lit = np.zeros(len(near), bool)
+        for n in EDGE_POINTS:                                         # many points only where few found nothing (9.2)
+            dark = np.flatnonzero(~lit)
+            i, s = near[dark], (np.arange(n) + 0.5) / n
+            flat = (E.p0[i, None] + (E.length[i, None] * s)[..., None] * E.e[i, None] + 0.01 * E.out[i, None]).reshape(-1, 3)
+            lit[dark] = ~self._blocked(np.repeat(tx[None], len(flat), 0), flat).reshape(len(i), n).all(1)
+        return near[lit]
 
     def _outside_wedges(self, points, edges=slice(None)):
         """Which ``points (P, 3)`` lie outside the solid wedge of every edge, a

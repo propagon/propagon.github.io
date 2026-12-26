@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v2.5 · Interaction physics</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold" open><summary><span>Channel model</span><i>72</i></summary>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>73</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -117,6 +117,7 @@
 <a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -164,7 +165,7 @@
 <p>Runs on the CPU with NumPy in under a minute.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 4 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 4 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v2.5 added</h2>
 <ul><li>Refraction: <code>RayTracer(refraction=True)</code> lets line-of-sight and reflected paths pass through up to <code>max_transmissions</code> walls (default 2), each a thin slab of its material (ITU-R P.2040 slab transmission, TE and TM, direction unchanged). Receivers inside buildings get paths. A path through one building equals free space times the slab coefficients exactly.</li><li>Mixed paths: <code>mixed=True</code> adds paths that combine one edge diffraction or one diffuse scattering with a specular reflection before and/or after it (R-D, D-R, R-D-R, R-S, S-R, R-S-R) within <code>max_depth</code>, by the image method from the mirrored source or receiver. Candidates come from ray fans from the transmitter, three points on every edge and every receiver, with a low-elevation band (<code>mixed_band</code>) for walls seen at grazing angles. With perfectly conducting wedge coefficients the paths are reciprocal (same paths and gains with transmitter and receiver swapped).</li><li>Scattering patterns: new <code>propagon.scattering</code> with <code>LambertianPattern</code> (default, as before), <code>DirectivePattern(alpha_r)</code> and <code>BackscatteringPattern(alpha_r, alpha_i, lambda_)</code> of the effective roughness model, normalised numerically so each conserves the scattered power (to 0.03 %); <code>scattering_pattern</code> takes one pattern or <code>{material: pattern}</code>; <code>scattering_xpd</code> sends a share of the scattered power into the cross polarization.</li><li><code>diffraction_lit_region=False</code> keeps only diffraction into the shadow region.</li><li><code>Paths.interactions</code> (type of each interaction point) and <code>Paths.transmissions</code> (walls crossed). Defaults are unchanged: with the new options off, paths equal 2.4 exactly.</li><li>Checks against NVIDIA Sionna RT 2.2.1 on the Chicago and 8 by 8 grid scenes (<code>tools/compare_sionna_rt.py sionna-physics</code> / <code>compare-physics</code>, <code>docs/interaction-benchmark.json</code> and <code>-metal.json</code>): refraction finds the same paths with per-path gains within 0.005 dB (median). Diffraction: both find the same paths (28,000 matched; 59 only in Sionna, about 2,500 only in Propagon). On metal, single-diffraction paths agree to 0.02 dB (median) unless the incident wave grazes a wall (within 10 degrees); there the tools differ by a median of 1 to 28 dB, and Propagon's coefficients equal the exact solution of the perfectly conducting wedge (new test, 0.01 dB, grazing included). On concrete the tools use different published heuristics for lossy wedges and differ by 1.7 to 5.6 dB (median) away from grazing.</li><li>The edge, face and tile helpers of the tracer were split out (<code>_utd_field</code>, <code>_reflect_at</code>, <code>_scatter_field</code>) so single and mixed paths share one implementation.</li><li>Example 31, <code>tests/test_interactions.py</code>.</li></ul>
@@ -195,10 +196,10 @@ def report(label, p):
 <p>Outdoor receivers only, single diffraction.</p>
 <pre><code class="language-python">outdoor = rx[scene.inside(rx) &lt; 0]
 report("2.4 physics", pg.RayTracer(scene, max_depth=2).trace(tx, outdoor, fc))</code></pre>
-<pre class="out">2.4 physics                  covered 69.3%  median gain  -124.3 dB  mixed paths     0  {'LOS': 24, 'reflection': 144, 'diffraction': 701, 'penetration': 0, 'scattering': 0}</pre>
+<pre class="out">2.4 physics                  covered 69.3%  median gain  -127.4 dB  mixed paths     0  {'LOS': 24, 'reflection': 144, 'diffraction': 701, 'penetration': 0, 'scattering': 0}</pre>
 <h2 id="step-3">3. Reflections combined with diffraction (R-D, D-R, R-D-R)</h2>
 <pre><code class="language-python">report("mixed diffraction", pg.RayTracer(scene, max_depth=3, mixed=True).trace(tx, outdoor, fc))</code></pre>
-<pre class="out">mixed diffraction            covered 84.3%  median gain  -122.9 dB  mixed paths  2983  {'LOS': 24, 'reflection': 241, 'diffraction': 3684, 'penetration': 0, 'scattering': 0}</pre>
+<pre class="out">mixed diffraction            covered 85.0%  median gain  -125.0 dB  mixed paths  3036  {'LOS': 24, 'reflection': 241, 'diffraction': 3737, 'penetration': 0, 'scattering': 0}</pre>
 <h2 id="step-4">4. Refraction</h2>
 <p>Every receiver, indoor ones too, through up to two walls.</p>
 <pre><code class="language-python">p = pg.RayTracer(scene, max_depth=2, refraction=True, wall_model="slab").trace(tx, rx, fc)
@@ -207,8 +208,8 @@ report("refraction, all receivers", p)
 print(f"   indoor receivers with a path: {np.isfinite(p.gain_db()[indoor]).mean():.0%}, "
       f"walls crossed by their strongest path: "
       f"{np.bincount(p.transmissions[indoor, 0][np.isfinite(p.gain_db()[indoor])]).tolist()}")</code></pre>
-<pre class="out">refraction, all receivers    covered 63.5%  median gain  -107.9 dB  mixed paths     0  {'LOS': 24, 'reflection': 1729, 'diffraction': 701, 'penetration': 114, 'scattering': 0}
-   indoor receivers with a path: 47%, walls crossed by their strongest path: [0, 121]</pre>
+<pre class="out">refraction, all receivers    covered 66.0%  median gain  -107.9 dB  mixed paths     0  {'LOS': 24, 'reflection': 2817, 'diffraction': 701, 'penetration': 114, 'scattering': 0}
+   indoor receivers with a path: 48%, walls crossed by their strongest path: [0, 125]</pre>
 <h2 id="step-5">5. Diffuse scattering patterns</h2>
 <p>Same tiles, different lobes.</p>
 <pre><code class="language-python">for pat in ("lambertian", pg.DirectivePattern(alpha_r=8), pg.BackscatteringPattern(8, 8, 0.6)):
@@ -217,9 +218,9 @@ print(f"   indoor receivers with a path: {np.isfinite(p.gain_db()[indoor]).mean(
     q = rt.trace(tx, outdoor[:100], fc)
     s = q.valid &amp; (q.kind == 4)
     print(f"   scattering {str(pat):48s} scattered power {10 * np.log10((np.abs(q.a[s]) ** 2).sum()):6.1f} dB")</code></pre>
-<pre class="out">   scattering lambertian                                       scattered power  -73.9 dB
-   scattering DirectivePattern(alpha_r=8)                      scattered power  -72.9 dB
-   scattering BackscatteringPattern(alpha_r=8, alpha_i=8, lambda_=0.6) scattered power  -74.1 dB</pre>
+<pre class="out">   scattering lambertian                                       scattered power  -81.9 dB
+   scattering DirectivePattern(alpha_r=8)                      scattered power  -80.8 dB
+   scattering BackscatteringPattern(alpha_r=8, alpha_i=8, lambda_=0.6) scattered power  -82.1 dB</pre>
 <h2 id="step-6">6. Only diffraction into the shadow</h2>
 <pre><code class="language-python">full = pg.RayTracer(scene, max_depth=1, reflection=False).trace(tx, outdoor, fc)
 shadow = pg.RayTracer(scene, max_depth=1, reflection=False, diffraction_lit_region=False).trace(tx, outdoor, fc)

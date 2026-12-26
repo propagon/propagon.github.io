@@ -68,44 +68,69 @@ def mm1_sojourn(arrival_hz, service_hz):
     return np.where(lam < mu, 1.0 / np.maximum(mu - lam, 1e-300), np.inf)
 
 
-def uplink_rates(lb: LinkBudget, offloading=None, p_max_dbm: float = 23.0, p0_dbm: float = -90.0,
-                 alpha: float = 0.8, ul_share: float = 0.3, overhead: float = 0.25, n_prb: int = 10,
-                 interference_margin_db: float = 3.0, abstraction=None):
-    """Uplink rate (bit/s) of every user to its serving cell if it gets the
-    whole uplink: fractional power control per PRB min(P_max - 10 log10
-    n_prb, P0 + 10 log10 2^mu + alpha PL) on ``n_prb`` PRBs (TS 38.213
-    Clause 7.1.1 form, as in the System uplink), SINR from the coupling with the
-    cell's noise and an ``interference_margin_db`` rise, the spectral
-    efficiency of the highest MCS meeting 10 % BLER, times the cell bandwidth,
-    the uplink share ``ul_share`` (TDD) and 1 - ``overhead``. With
-    ``offloading`` (bool per user) the rate is shared equally among the
-    offloading users of each cell."""
+def _uplink_table(lb: LinkBudget, p_max_dbm: float = 23.0, p0_dbm: float = -90.0, alpha: float = 0.8,
+                  ul_share: float = 0.3, overhead: float = 0.25, n_prb: int | None = None,
+                  interference_margin_db: float = 3.0, abstraction=None):
+    """Rate (bit/s) and SINR (dB) of every user with at most 1, 2, ... n PRBs, both (U, n), and the cells' PRBs."""
     ab = abstraction or MIESMAbstraction()
     net = lb.network
     U = lb.n_ues
     srv = lb.serving
     cl = lb.coupling_db[np.arange(U), srv]                           # coupling (negative dB)
     pl = -cl
-    p_prb = np.minimum(p_max_dbm - 10 * np.log10(n_prb), p0_dbm + 10 * np.log10(2.0) + alpha * pl)   # 30 kHz
     cells = net.cells
     bw = np.array([cells[c].bandwidth for c in srv])
     scs = 30e3
     n_tot = np.maximum(1, (0.9 * bw // (12 * scs)).astype(int))
-    rx_prb = p_prb + cl
+    n = np.arange(1, int(n_tot.max(initial=1)) + 1)
+    p_prb = np.minimum(p_max_dbm - 10 * np.log10(n), (p0_dbm + 10 * np.log10(2.0) + alpha * pl)[:, None])   # 30 kHz
     nf = np.array([cells[c].noise_figure_db for c in srv])
     noise = np.array([thermal_noise_dbm(12 * scs, f) for f in nf]) + interference_margin_db
-    sinr = rx_prb - noise
-    thr = ab.thresholds_db(n_prb)
+    sinr = p_prb + (cl - noise)[:, None]
     se = np.array([m.qm * m.rate for m in ab.mcs])
-    k = np.searchsorted(thr, sinr, side="right") - 1
-    eff = np.where(k >= 0, se[np.clip(k, 0, len(se) - 1)], 0.0)
-    # bits per RE x resource elements per second of the whole carrier (12 n_prb subcarriers x scs symbols/s)
-    rate = eff * n_tot * 12 * scs * ul_share * (1 - overhead)
+    eff = np.zeros((U, len(n)))
+    for j, m in enumerate(n):
+        k = np.searchsorted(ab.thresholds_db(int(m)), sinr[:, j], side="right") - 1
+        eff[:, j] = np.where(k >= 0, se[np.clip(k, 0, len(se) - 1)], 0.0)
+    # bits per RE x resource elements per second of the n PRBs (12 n subcarriers x scs symbols/s)
+    rate = eff * n * 12 * scs * ul_share * (1 - overhead)
+    if n_prb is None:                                                  # the best number of PRBs up to n
+        best = np.array([np.maximum.accumulate(np.where(r > np.r_[-1.0, np.maximum.accumulate(r)[:-1]], n - 1, 0))
+                         for r in rate]).reshape(U, len(n))
+    else:
+        best = np.broadcast_to(np.minimum(n, int(n_prb)) - 1, (U, len(n)))
+    u = np.arange(U)[:, None]
+    return rate[u, best], sinr[u, best], n_tot
+
+
+def _shared(table, n_users):
+    """The column of :func:`_uplink_table` for ``n_users`` equal shares of the band."""
+    rate, sinr, n_tot = table
+    n_users = np.maximum(n_users, 1)
+    c = np.maximum(n_tot // n_users, 1) - 1
+    u = np.arange(len(c))
+    return rate[u, c] * np.minimum(1.0, n_tot / n_users), sinr[u, c]
+
+
+def uplink_rates(lb: LinkBudget, offloading=None, p_max_dbm: float = 23.0, p0_dbm: float = -90.0,
+                 alpha: float = 0.8, ul_share: float = 0.3, overhead: float = 0.25, n_prb: int | None = None,
+                 interference_margin_db: float = 3.0, abstraction=None):
+    """Uplink rate (bit/s) and SINR (dB) of every user to its serving cell if
+    it is alone there: fractional power control per PRB min(P_max - 10 log10
+    n, P0 + 10 log10 2^mu + alpha PL) on n PRBs (TS 38.213 Clause 7.1.1 form,
+    as in the System uplink), SINR from the coupling with the cell's noise and
+    an ``interference_margin_db`` rise, the spectral efficiency of the highest
+    MCS meeting 10 % BLER, times the bandwidth of the n PRBs, the uplink share
+    ``ul_share`` (TDD) and 1 - ``overhead``. Every user gets the number of
+    PRBs with its highest rate: all of them near the base station, few of them
+    at the cell edge, where the power does not reach further. ``n_prb`` sets
+    the number instead. With ``offloading`` (bool per user) the PRBs of each
+    cell are divided equally among its offloading users."""
+    table = _uplink_table(lb, p_max_dbm, p0_dbm, alpha, ul_share, overhead, n_prb, interference_margin_db, abstraction)
+    n_users = np.ones(lb.n_ues, int)
     if offloading is not None:
-        off = np.asarray(offloading, bool)
-        n = np.bincount(srv[off], minlength=net.n_cells)
-        rate = rate / np.maximum(n[srv], 1)
-    return rate, sinr
+        n_users = np.bincount(lb.serving[np.asarray(offloading, bool)], minlength=lb.network.n_cells)[lb.serving]
+    return _shared(table, n_users)
 
 
 @dataclass
@@ -116,11 +141,11 @@ class OffloadPlan:
     info: dict = field(default_factory=dict)
 
 
-def _mean_latency(off, tasks, r_full, srv, site, n_sites, objective, r_dl=None):
+def _mean_latency(off, tasks, table, srv, site, n_sites, objective, r_dl=None):
     lam = tasks.rate_hz
     U = len(off)
     n_cell = np.bincount(srv[off], minlength=int(srv.max()) + 1)
-    r_ul = r_full / np.maximum(n_cell[srv], 1)
+    r_ul = _shared(table, n_cell[srv])[0]
     # uplink of one user: M/M/1 with exponential task sizes (service rate r / bits)
     mu_ul = r_ul / tasks.bits
     t_ul = mm1_sojourn(lam, mu_ul)
@@ -128,7 +153,7 @@ def _mean_latency(off, tasks, r_full, srv, site, n_sites, objective, r_dl=None):
     load = np.bincount(site[srv][off], minlength=n_sites) * lam
     mu_s = tasks.f_server_hz / tasks.cycles
     t_srv = mm1_sojourn(load[site[srv]], mu_s)
-    t_dl = tasks.result_bits / np.maximum(r_dl if r_dl is not None else 10 * r_full, 1e-9)
+    t_dl = tasks.result_bits / np.maximum(r_dl if r_dl is not None else 10 * table[0][:, -1], 1e-9)
     t_edge = t_ul + 2 * tasks.backhaul_ms * 1e-3 + t_srv + t_dl
     t_loc = mm1_sojourn(lam, tasks.f_local_hz / tasks.cycles) * np.ones(U)
     if objective == "energy":
@@ -152,13 +177,13 @@ def plan_offloading(lb: LinkBudget, tasks: Tasks, objective: str = "latency", ma
     srv = lb.serving
     site = lb.network.site_of_cell
     n_sites = int(site.max()) + 1
-    r_full, _ = uplink_rates(lb, **ul_kw)
+    table = _uplink_table(lb, **ul_kw)
     off = np.zeros(U, bool)
     rounds = 0
 
     def cost(u, choice):
         off[u] = choice
-        te, tl, ee, el = _mean_latency(off, tasks, r_full, srv, site, n_sites, objective)
+        te, tl, ee, el = _mean_latency(off, tasks, table, srv, site, n_sites, objective)
         t = te[u] if choice else tl[u]
         if objective == "energy":
             e = ee[u] if choice else el[u]
@@ -175,7 +200,7 @@ def plan_offloading(lb: LinkBudget, tasks: Tasks, objective: str = "latency", ma
             changed |= new != cur
         if not changed:
             break
-    te, tl, _, _ = _mean_latency(off, tasks, r_full, srv, site, n_sites, "latency")
+    te, tl, _, _ = _mean_latency(off, tasks, table, srv, site, n_sites, "latency")
     lat = np.where(off, te, tl)
     return OffloadPlan(off.copy(), lat, rounds, dict(offload_share=float(off.mean()), objective=objective))
 

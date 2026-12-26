@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">Link 2.0 · Link-to-system abstraction</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold"><summary><span>Channel model</span><i>72</i></summary>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>73</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -117,6 +117,7 @@
 <a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
 </details>
 <details class="dgroup dfold" open><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -165,7 +166,7 @@
 <p>Run: python examples/link/10_abstraction.py (about a minute)</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 32 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 32 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What Link 2.0 added</h2>
 <ul><li><code>abstraction</code> module (<code>propagon.link.abstraction</code>): <code>esm</code> with <code>ESM_METHODS</code> (MIESM with the BICM mutual information of the NR constellations, EESM, capacity, linear average); <code>L2SModel</code> (<code>bler</code>, <code>threshold</code>, <code>effective_sinr</code>, <code>decoder_params</code>, <code>beta</code>, <code>chase_sinr</code>, <code>transmit</code> returning an <code>L2SBlock</code> with the effective SINR and error probability of every code block, the transport block error rate and, for retransmissions, the conditional error rate); <code>l2s_data</code>; <code>system_abstraction</code> (Propagon System's <code>LinkAbstraction</code> backed by the model).</li><li>The model: TS 38.212 segmentation and rate matching trace every coded bit of every code block to its RE, layer and bit level; per code block an effective SINR and a normal approximation with a decoder loss and slope per modulation and code rate, fitted to the 47 shipped AWGN curves (10 % points within 0.06 dB); HARQ chase combining as the soft buffer adds max-log LLRs (tabulated loss against maximum-ratio combining); incremental redundancy and changes of modulation or allocation by a protograph EXIT analysis of the LDPC base graph with the max-log information of every circular-buffer position (the effective SINR is the first transmission's with the same decoding margin).</li><li>Calibration and checks in <code>data/link_l2s.json</code> (<code>tools/calibrate_l2s.py</code>): beta of MIESM and EESM from 70,500 decoded TDL-A/B/C/D drops (MIESM within 0.05 dB of the decoder for every MCS, EESM within 0.13 dB with its beta per code rate, linear averaging 0.73 dB optimistic); 60 checks on 2 to 273 PRBs (within 0.18 dB from 1,000-bit blocks up, 0.2 to 0.7 dB optimistic below 300 bits); HARQ against the decoder: a retransmission at another SNR after a failed first one (28 checks: chase within 0.18 dB, incremental redundancy within 0.39 dB), both transmissions at one SNR (14: within 0.03 and 0.12 dB) and both on fading drops (14: within 0.09 and 0.06 dB of SINR); averaging the information over the circular-buffer positions instead of the protograph analysis was up to 1.9 dB optimistic for incremental redundancy.</li><li><code>examples/link/10_abstraction.py</code>: one TDL drop through the four mappings against the decoder, block length, the fading calibration, a 2 x 2 MMSE check, HARQ, and Propagon System's interface.</li><li><code>bicm_mi</code> machinery: <code>adaptation._mi_curve(per_bit=True)</code> gives the mutual information of each bit level.</li></ul>

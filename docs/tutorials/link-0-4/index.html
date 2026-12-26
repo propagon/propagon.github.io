@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">Link 0.4 · Receivers</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold"><summary><span>Channel model</span><i>72</i></summary>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>73</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -117,6 +117,7 @@
 <a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
 </details>
 <details class="dgroup dfold" open><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -165,7 +166,7 @@
 <p>Run: python examples/link/04_receivers.py (about 40 s)</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 32 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 32 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What Link 0.4 added</h2>
 <ul><li>Channel estimation from the DM-RS (<code>estimate_channel</code>, <code>ChannelEstimate</code>): least squares per CDM block (despreading of the cover codes of TS 38.211 7.4.1.1.2 / 6.4.1.1.3 for every DM-RS configuration), linear or LMMSE interpolation over frequency with the delay profile measured from the pilots (<code>delay_profile</code>) or a given exponential / uniform one (<code>frequency_correlation</code>), linear or averaged over DM-RS occasions; <code>ls_blocks</code>.</li><li>Noise estimation (<code>estimate_noise</code>): empty DM-RS REs, delay-domain taps beyond the cyclic prefix, block residuals.</li><li>Soft MIMO detection (<code>detect</code>): ZF, MMSE, K-best sphere decoding and max-log ML, LLRs per layer and bit; <code>layer_map</code> / <code>layer_demap</code> (TS 38.211 Table 7.3.1.3-1).</li><li><code>run_coded</code>: one codeword on up to 4 layers (<code>pdsch</code> ports), <code>precoder</code>, <code>estimator</code> ("perfect", "ls", "lmmse"), <code>detector</code>, <code>k_best</code>, <code>delay_spread</code>, <code>time_interpolation</code>; results carry <code>layers</code>, <code>nmse</code> and <code>n0_ratio</code>. <code>run_estimation</code> / <code>EstimationResult</code> for estimation accuracy. <code>SlotGrid.extract_channel</code>.</li><li><code>run_coded</code> uses common random numbers: slot n draws its transport block, channel drop and noise from its own stream (seeded from <code>rng</code> and n), with the same noise draw scaled to each SNR, so runs that differ only in estimator, detector, batch size, <code>target_errors</code> or the other SNR points see the same slots. Results for a given <code>rng</code> differ from Link 0.3.</li><li>Checks: 26 tests (exact port separation for 8 DM-RS configurations, LS error theory, LMMSE gain, noise estimates, delay profile, ML against brute force, K-best against ML, detector ranking, coded BLER with estimated channels and 2 layers, common random numbers).</li></ul>

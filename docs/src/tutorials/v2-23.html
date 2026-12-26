@@ -2,7 +2,7 @@
 <p>Parts 1, 3 and 4 simulate their measurements, so the true answer is known; part 2 uses 22 published reflections off a real glass wall at 234 and 318 GHz. NumPy only.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 33 s on a 4-core CPU without a GPU, with Propagon 2.20.0; every output on this page is what it printed.</p>
+<p>The code below ran in 33 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v2.23 added</h2>
 <ul><li>New <code>propagon.ai.calibration</code>: model parameters fitted to measurements with their uncertainty. <code>infer_materials</code> (permittivity, conductivity, thickness, roughness and scattering of a ray-traced scene, from path gains or single multipath powers), <code>infer_reflections</code> (from reflection losses at known angles), <code>infer_pathloss</code> (many sites that share what they have in common, links below the noise floor, extra predictors, shadowing correlated along the route), <code>infer_table</code> (delay-spread, angular-spread, K-factor and XPR distributions, starting from a 3GPP table). Results go back into the scene, a prediction with intervals, or a scenario table.</li><li>New <code>propagon.ai.bayes</code>: priors, gradient descent with a Gaussian approximation, and Hamiltonian Monte Carlo with convergence checks, in NumPy, for any log-likelihood with a gradient.</li><li>Real glass wall at 234 and 318 GHz (22 reflections from published hall measurements, bundled as <code>data/hall_reflections.json</code>): permittivity 5.6 with a 90 % interval of 4.5 to 7.2; ITU-R P.2040 gives 6.6 at 234 GHz and 5.8 at 318 GHz.</li><li>Real campus with 25 receivers (POWDER dataset): from 3 measurements per receiver, 7.4 dB RMS on the dataset's test links against 10.9 dB for least squares; with 50, 6.3 against 6.8 dB. 93 to 95 % of the test links fall in the 90 % interval.</li><li><code>tools/check_calibration.py</code> (simulated fits with known answers, an independent sampler, both real datasets; results in <code>docs/learned-calibration.json</code>), <code>tools/extract_hall_reflections.py</code>, example 46.</li></ul>
@@ -36,14 +36,14 @@ band = post.predict(rt, tx, [[55.0, 38.0, 1.5]])                # a place that w
 print(f"path gain at a new place: {band['mean'][0]:.1f} dB, 90 % interval {band['low'][0]:.1f} "
       f"to {band['high'][0]:.1f} dB\n")</code></pre>
 <pre class="out">                            median    90% low   90% high  R-hat    ESS
-concrete.eps_r               6.672      5.361      7.717  1.009    540
-medium-dry-ground.eps_r      13.53      10.35      14.83  1.008    571
-concrete.sigma             0.09576    0.01475     0.5676  1.009    442
-medium-dry-ground.sigma     0.2152    0.04341     0.4822  1.000   1514
-noise_db                     1.879       1.54      2.358  1.001   1991
-true wall eps_r 6.90. Narrowed by the data: eps_r 71%, conductivity 0%
+concrete.eps_r               6.661      5.275      7.844  1.004    679
+medium-dry-ground.eps_r      13.48      9.944      14.96  1.011    510
+concrete.sigma              0.0984    0.01475      0.565  1.005    599
+medium-dry-ground.sigma     0.2189    0.04158     0.5108  1.000   2134
+noise_db                     2.078      1.625      2.765  1.002   2068
+true wall eps_r 6.90. Narrowed by the data: eps_r 68%, conductivity 0%
 
-path gain at a new place: -76.6 dB, 90 % interval -79.6 to -73.8 dB</pre>
+path gain at a new place: -76.7 dB, 90 % interval -80.0 to -73.5 dB</pre>
 <h2 id="step-3">3. A real glass wall at 234 and 318 GHz, compared with the ITU-R P.2040 glass</h2>
 <pre><code class="language-python">loss_db, incidence, f, receiver = ai.glass_wall_measurements()
 glass = ai.infer_reflections(incidence, loss_db, f, "itu-glass", group=receiver)
@@ -67,10 +67,10 @@ print(f"mean exponent: {pl.median('exponent'):.2f} with the links below the floo
 for s in ("A", "new", None):
     m, lo, hi = pl.site(s)["exponent"]
     print(f"  {'a site never measured' if s is None else 'site ' + s:22s} exponent {m:.2f} ({lo:.2f} to {hi:.2f})")</code></pre>
-<pre class="out">mean exponent: 3.38 with the links below the floor, 2.60 when they are left out (true mean 3.20)
-  site A                 exponent 3.00 (2.57 to 3.38)
-  site new               exponent 3.61 (3.03 to 4.89)
-  a site never measured  exponent 3.38 (2.57 to 4.29)</pre>
+<pre class="out">mean exponent: 3.39 with the links below the floor, 2.60 when they are left out (true mean 3.20)
+  site A                 exponent 2.99 (2.58 to 3.38)
+  site new               exponent 3.63 (3.02 to 4.96)
+  a site never measured  exponent 3.39 (2.58 to 4.31)</pre>
 <h2 id="step-5">5. A 3GPP scenario table updated with 15 measured delay spreads, then simulated</h2>
 <pre><code class="language-python">base = bundled_table("3GPP_38.901_UMa_NLOS")
 mu, sd = base.lsp_moments("DS", 6.0)

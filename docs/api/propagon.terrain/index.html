@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">terrain</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>123</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>124</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -116,6 +116,7 @@
 <a href="../../api/propagon.fullwave.integrals/">fullwave.integrals</a>
 <a href="../../api/propagon.fullwave.join/">fullwave.join</a>
 <a href="../../api/propagon.fullwave.kernels/">fullwave.kernels</a>
+<a href="../../api/propagon.fullwave.landcover/">fullwave.landcover</a>
 <a href="../../api/propagon.fullwave.landscape/">fullwave.landscape</a>
 <a href="../../api/propagon.fullwave.mie/">fullwave.mie</a>
 <a href="../../api/propagon.fullwave.mom/">fullwave.mom</a>
@@ -507,6 +508,7 @@
 <tr><td><a href="#terrain_from_latlon"><code>terrain_from_latlon</code></a></td><td>Resample a geographic height grid z (len(lat), len(lon)) onto a local metric grid around origin (default: centre) with spacing metres (default: the native spacing).</td></tr>
 <tr><td><a href="#dem_tiles"><code>dem_tiles</code></a></td><td>Copernicus DEM tile URLs (one per 1 x 1 degree cell) covering a box.</td></tr>
 <tr><td><a href="#fetch_dem"><code>fetch_dem</code></a></td><td>Terrain for any lat/lon box from the Copernicus DEM on AWS Open Data.</td></tr>
+<tr><td><a href="#fetch_tree_heights"><code>fetch_tree_heights</code></a></td><td>Height in m of the trees at places given by latitude and longitude, anywhere on Earth (0: no trees).</td></tr>
 <tr><td><a href="#bullington_loss_db"><code>bullington_loss_db</code></a></td><td>Diffraction loss (dB) over a terrain profile, ITU-R P.526-16 eqs. (49)-(57).</td></tr>
 <tr><td><a href="#terrain_loss_map"><code>terrain_loss_map</code></a></td><td>Bullington terrain-diffraction loss (dB) from tx (x, y, height above terrain) to every point of the grid x by y at z_rx above terrain.</td></tr>
 </tbody></table>
@@ -651,6 +653,18 @@
 <p><code>source</code> <code>"glo30"</code> (1 arc-second) or <code>"glo90"</code> (3 arc-seconds). Only the GeoTIFF blocks that cover the box are downloaded and they are cached in <code>cache_dir</code> (default <code>~/.cache/propagon/dem</code>). Ocean cells without a tile are 0 m. <code>remove_objects_m</code> &gt; 0 strips buildings and trees narrower than that width (morphological opening) from this surface model. Show <code>ATTRIBUTION</code> with results.</p>
 </div>
 <div class="api-obj">
+<h2 id="fetch_tree_heights" class="api-h"><span class="k">def</span>fetch_tree_heights</h2>
+<div class="api-sig"><b>fetch_tree_heights</b>(
+    lat,
+    lon,
+    cache_dir: str | None = None,
+    url: str = TREE_HEIGHTS_URL
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L662">source</a></p>
+<p>Height in m of the trees at places given by latitude and longitude, anywhere on Earth (0: no trees).</p>
+<p>From the open map of Meta and the World Resources Institute (Tolan et al., Remote Sens. Environ. 300, 2024), which has a point about every metre, read from satellite pictures of 2009 to 2020 with a typical error of 3 m. Meant for the places along a link (<code>propagon.fullwave.cover_from_heights</code>): 10 km take some 10 MB. Show <code>TREE_HEIGHTS_ATTRIBUTION</code> with results.</p>
+</div>
+<div class="api-obj">
 <h2 id="bullington_loss_db" class="api-h"><span class="k">def</span>bullington_loss_db</h2>
 <div class="api-sig"><b>bullington_loss_db</b>(
     d_km,
@@ -660,7 +674,7 @@
     fc: float,
     k_factor: float = 4.0 / 3.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L656">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L740">source</a></p>
 <p>Diffraction loss (dB) over a terrain profile, ITU-R P.526-16 eqs. (49)-(57).</p>
 <p><code>d_km</code> (n,) distances from the transmitter (first point 0, last the receiver), <code>h_m</code> (n,) terrain heights, <code>hts</code> / <code>hrs</code> antenna heights above the same datum (m), <code>fc</code> [Hz]. Effective Earth radius <code>k_factor * 6371 km</code>. Returns <code>L_b</code> of eq. (57) (the Bullington part of the complete method of Sec. 4.5; the smooth-Earth correction of Sec. 4.5.2 is not applied).</p>
 </div>
@@ -676,20 +690,22 @@
     n_profile: int = 128,
     k_factor: float = 4.0 / 3.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L688">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L772">source</a></p>
 <p>Bullington terrain-diffraction loss (dB) from <code>tx</code> (x, y, height above terrain) to every point of the grid <code>x</code> by <code>y</code> at <code>z_rx</code> above terrain.</p>
 </div>
 <h2 id="constants">Constants</h2>
 <table class="api-list"><tbody>
 <tr id="ATTRIBUTION"><td><code>ATTRIBUTION</code></td><td><code>'produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence an...</code></td></tr>
 <tr id="DEM_URLS"><td><code>DEM_URLS</code></td><td><code>{'glo30': ('https://copernicus-dem-30m.s3.amazonaws.com', 10), 'glo90': ('https://coper...</code></td></tr>
+<tr id="TREE_HEIGHTS_URL"><td><code>TREE_HEIGHTS_URL</code></td><td><code>'https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm'</code></td></tr>
+<tr id="TREE_HEIGHTS_ATTRIBUTION"><td><code>TREE_HEIGHTS_ATTRIBUTION</code></td><td><code>'Tree heights: High Resolution Canopy Height Maps (c) Meta and World Resources Institut...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.2.0 (354a369) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.objects/"><span>Previous</span>objects</a><a class="next" href="../../api/propagon.mesh/"><span>Next</span>mesh</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#MapProjection">MapProjection</a><a href="#Terrain">Terrain</a><a href="#http_errors">http_errors</a><a href="#geotiff_info">geotiff_info</a><a href="#coarser_copy">coarser_copy</a><a href="#read_window">read_window</a><a href="#sample_map">sample_map</a><a href="#read_geotiff">read_geotiff</a><a href="#morphological_opening">morphological_opening</a><a href="#terrain_from_latlon">terrain_from_latlon</a><a href="#dem_tiles">dem_tiles</a><a href="#fetch_dem">fetch_dem</a><a href="#bullington_loss_db">bullington_loss_db</a><a href="#terrain_loss_map">terrain_loss_map</a><a href="#constants">Constants</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#MapProjection">MapProjection</a><a href="#Terrain">Terrain</a><a href="#http_errors">http_errors</a><a href="#geotiff_info">geotiff_info</a><a href="#coarser_copy">coarser_copy</a><a href="#read_window">read_window</a><a href="#sample_map">sample_map</a><a href="#read_geotiff">read_geotiff</a><a href="#morphological_opening">morphological_opening</a><a href="#terrain_from_latlon">terrain_from_latlon</a><a href="#dem_tiles">dem_tiles</a><a href="#fetch_dem">fetch_dem</a><a href="#fetch_tree_heights">fetch_tree_heights</a><a href="#bullington_loss_db">bullington_loss_db</a><a href="#terrain_loss_map">terrain_loss_map</a><a href="#constants">Constants</a></nav>
 </div>
 </main>
 <footer class="site">

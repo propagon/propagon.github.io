@@ -2,7 +2,7 @@
 <p>Runs offline on the bundled Overture buildings around 1130 S Michigan Ave, Chicago.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 4 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 4 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 <p>The script reads a map in <code>tests/data</code> of the repository: run it from a clone, <code>git clone https://github.com/propagon/propagon</code>.</p>
 </div>
 <h2 id="release">What v1.10 added</h2>
@@ -28,10 +28,10 @@ for i in range(len(rx)):
     g = paths.gain_db()[i]
     print(f"RX {i}: {paths.n_paths[i]} paths, gain {g:.1f} dB, "
           f"delay spread {paths.delay_spread()[i] * 1e9:.0f} ns, LOS {paths.los()[i]}")</code></pre>
-<pre class="out">{'n_rx': 3, 'mean_paths': 426.6666666666667, 'los_share': 1.0, 'by_kind': {'LOS': 3, 'reflection': 6, 'diffraction': 71, 'penetration': 0, 'scattering': 1200, 'random cluster': 0, 'statistical': 0}, 'fc': 28000000000.0}
-RX 0: 429 paths, gain -100.1 dB, delay spread 12 ns, LOS True
-RX 1: 424 paths, gain -99.0 dB, delay spread 15 ns, LOS True
-RX 2: 427 paths, gain -95.8 dB, delay spread 14 ns, LOS True</pre>
+<pre class="out">{'n_rx': 3, 'mean_paths': 426.6666666666667, 'los_share': 1.0, 'by_kind': {'LOS': 3, 'reflection': 6, 'diffraction': 71, 'penetration': 0, 'scattering': 1200, 'random cluster': 0, 'statistical': 0, 'object': 0, 'grating': 0, 'creeping': 0, 'volume': 0, 'terrain': 0}, 'fc': 28000000000.0}
+RX 0: 429 paths, gain -100.2 dB, delay spread 6 ns, LOS True
+RX 1: 424 paths, gain -99.1 dB, delay spread 6 ns, LOS True
+RX 2: 427 paths, gain -95.9 dB, delay spread 7 ns, LOS True</pre>
 <h2 id="step-3">3. A coverage map (path gain, dB) and a 4x8 dual-polarized channel for one user</h2>
 <pre><code class="language-python">x = np.linspace(-140, 140, 29)
 cov = rt.coverage(tx, x, x, z=1.5, fc=28e9)
@@ -40,7 +40,7 @@ bs = pg.AntennaArray(rows=4, cols=8, polarization="X", element="3gpp")
 ch = paths.to_channel(tx_array=bs, rx_index=[0])[0]
 H = ch.frequency_response(100e6, 64)
 print("H shape:", H.shape)</code></pre>
-<pre class="out">median outdoor gain: -103.05537274333128
+<pre class="out">median outdoor gain: -103.14224778995383
 H shape: (1, 64, 1, 64)</pre>
 <h2 id="next">Where to go next</h2>
 <ul>

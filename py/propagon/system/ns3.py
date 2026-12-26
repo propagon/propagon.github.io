@@ -25,13 +25,16 @@ control SINR and throughput to ``results.txt``; :func:`read_results` reads it, a
 
 Only what both simulators share is exported: cells with one antenna panel
 each (ns-3 ``UniformPlanarArray`` of 3GPP or isotropic elements, mechanical
-downtilt and bearing), single-panel UEs, one carrier, full buffer. ns-3
+downtilt and bearing), single-panel UEs, one carrier, full buffer. The
+antenna, downtilt, carrier, bandwidth, scenario and noise figure are common
+to all cells in the file, so a network where they differ is refused. ns-3
 draws its own large-scale and fast fading (its own random streams), so the
 comparison is statistical (distributions over users), not user by user.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+import warnings
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -65,7 +68,8 @@ def export_network(lb, folder, sim_time_s: float = 0.4, warmup_s: float = 0.1, r
                    dump_pathloss: bool = False, filename: str = "scenario.txt") -> Path:
     """Write the network and users of the link budget ``lb`` as
     ``folder/scenario.txt`` for :data:`NS3_PROGRAM`, and the exported users'
-    indices in ``lb`` as ``folder/propagon_users.npy``. ``rate_mbps``:
+    and cells' indices in ``lb`` as ``folder/propagon_users.npy`` and
+    ``folder/propagon_cells.npy``. ``rate_mbps``:
     offered downlink rate per user (default: 10 bit/s/Hz of the cell
     bandwidth shared by the users of the busiest cell, enough to keep every
     cell busy); ``cells``: indices of the cells to keep (default all; their
@@ -91,6 +95,19 @@ def export_network(lb, folder, sim_time_s: float = 0.4, warmup_s: float = 0.1, r
     if scen is None:
         raise ValueError(f"no ns-3 channel scenario for {c0.scenario!r}; known: {sorted(NS3_SCENARIOS)}")
     rows, cols, dv, dh, el = _element(c0)
+    for name, get in (("carrier", lambda c: float(c.fc)), ("bandwidth", lambda c: float(c.bandwidth)),
+                      ("scenario", lambda c: c.scenario), ("antenna", _element),
+                      ("electrical tilt", lambda c: getattr(c.antenna, "electrical_tilt", None)),
+                      ("downtilt", lambda c: float(c.downtilt)),
+                      ("noise figure", lambda c: float(c.noise_figure_db))):
+        if len({get(net.cells[int(c)]) for c in keep}) > 1:
+            raise ValueError(f"the exported cells differ in {name}, which the ns-3 program sets once for all cells; "
+                             "export the cells that share it with cells=...")
+    if getattr(c0.antenna, "electrical_tilt", None) is not None:
+        warnings.warn("the cells' fixed electrical tilt is not exported: ns-3 steers the array to every user", stacklevel=2)
+    if net.wrap is not None:
+        warnings.warn("ns-3 has no wrap-around: users at the border see less interference there than in Propagon",
+                      stacklevel=2)
     serving = np.asarray(lb.serving, int)
     sel = np.isin(serving, keep)
     if rate_mbps is None:                        # 10 bit/s/Hz offered to the busiest cell: every cell stays busy
@@ -122,6 +139,7 @@ def export_network(lb, folder, sim_time_s: float = 0.4, warmup_s: float = 0.1, r
     f = folder / filename
     f.write_text("\n".join(lines) + "\n", encoding="utf-8")
     np.save(folder / "propagon_users.npy", np.flatnonzero(sel))
+    np.save(folder / "propagon_cells.npy", keep)
     return f
 
 
@@ -142,7 +160,9 @@ class Ns3Results:
     scheduled), ``samples``, ``rx_packets``, ``throughput_mbps``,
     ``ctrl_sinr_db`` (mean SINR of the downlink control symbols, measured
     in every slot while every cell sends its control channel: the
-    full-load wideband SINR), ``ctrl_samples``."""
+    full-load wideband SINR), ``ctrl_samples``; ``users`` and ``cells``: the
+    exported users and cells in the link budget (None if the files that
+    :func:`export_network` wrote are not next to the results)."""
     ue: np.ndarray
     cell: np.ndarray
     serving: np.ndarray
@@ -152,38 +172,46 @@ class Ns3Results:
     throughput_mbps: np.ndarray
     ctrl_sinr_db: np.ndarray
     ctrl_samples: np.ndarray
+    users: np.ndarray | None = None
+    cells: np.ndarray | None = None
 
 
 def read_results(path) -> Ns3Results:
-    """Read ``results.txt`` written by :data:`NS3_PROGRAM`."""
+    """Read ``results.txt`` written by :data:`NS3_PROGRAM`, and the lists of
+    exported users and cells if they are in the same folder."""
+    ids = [np.load(f) if f.is_file() else None
+           for f in (Path(path).parent / f"propagon_{k}.npy" for k in ("users", "cells"))]
     a = np.loadtxt(path, comments="#", ndmin=2)
     s, c = a[:, 4].copy(), a[:, 8].copy()
     s[s <= -998] = np.nan
     c[c <= -998] = np.nan
     return Ns3Results(a[:, 0].astype(int), a[:, 1].astype(int), a[:, 3].astype(int), s, a[:, 5].astype(int),
-                      a[:, 6].astype(int), a[:, 7], c, a[:, 9].astype(int))
+                      a[:, 6].astype(int), a[:, 7], c, a[:, 9].astype(int), *ids)
 
 
 def compare(lb, res, users=None, realizations: int = 20, shadowing: bool = True, seed: int = 0,
-            percentiles=(5, 10, 25, 50, 75, 90, 95)) -> dict:
+            percentiles=(5, 10, 25, 50, 75, 90, 95), cells=None) -> dict:
     """Propagon's full-load downlink SINR of the exported users next to
     ns-3's (``res``: one :class:`Ns3Results` or a list of runs, pooled).
     Propagon's side pools ``realizations`` link budgets of the same users
     (LOS states and, with ``shadowing``, shadow fading drawn anew, users
-    attached to their strongest cell), since ns-3 draws its own. ``users``:
-    the exported users' indices in ``lb`` (default: the
-    ``propagon_users.npy`` order of :func:`export_network`, i.e. all users
-    of the exported cells). Returns percentiles of both, their difference
+    attached to their strongest cell), since ns-3 draws its own. ``users``
+    and ``cells``: the exported users' and cells' indices in ``lb`` (default:
+    those :func:`read_results` found next to the results, else all). Only the
+    exported cells interfere, as in ns-3. Returns percentiles of both, their difference
     and the ns-3 throughput."""
     from .budget import link_budget
     runs = res if isinstance(res, (list, tuple)) else [res]
     if users is None:
-        users = np.arange(lb.n_ues)
+        users = runs[0].users if runs[0].users is not None else np.arange(lb.n_ues)
+    if cells is None:
+        cells = runs[0].cells if runs[0].cells is not None else np.arange(lb.network.n_cells)
     users = np.asarray(users, int)
+    net = replace(lb.network, cells=[lb.network.cells[int(c)] for c in sorted(set(np.asarray(cells, int).tolist()))])
     ues = lb.ues.subset(users)
     p = []
     for k in range(int(realizations)):
-        b = link_budget(lb.network, ues, seed=int(seed) + k, association="rsrp", shadowing=shadowing)
+        b = link_budget(net, ues, seed=int(seed) + k, association="rsrp", shadowing=shadowing)
         p.append(np.asarray(b.sinr_db(1.0), float))
     p = np.concatenate(p)
     c = np.concatenate([r.ctrl_sinr_db for r in runs])

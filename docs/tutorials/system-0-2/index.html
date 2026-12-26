@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">System 0.2 · Users and traffic</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold"><summary><span>Channel model</span><i>72</i></summary>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>73</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -117,6 +117,7 @@
 <a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -164,7 +165,7 @@
 <p>* Reproduces the TR 38.901 Table 7.8-2 full calibration (BS antenna configuration 1, fast fading) for UMa at 6 GHz and prints the gap to the 3GPP company averages for coupling loss and wideband SIR. * Builds fast-fading channels per resource block for a small UMa drop and shows how one user's channel changes over frequency and over 5 ms. * Generates XR (TR 38.838) and FTP model 3 traffic and prints the offered load and packet statistics.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 7 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 7 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What System 0.2 added</h2>
 <ul><li><code>NetworkChannel</code>: fast-fading MIMO channels per resource block for every user and its <code>n_sites</code> strongest sites (all their sectors), TR 38.901 Sec. 7.5 steps 5-11 from the correlated large-scale parameters of the link budget (one cluster set per user and site, shared by the sectors), polarized BS port and UE element fields, LOS ray with the K factor, Doppler from the user velocity; <code>response(t)</code> (also for an array of times, and at any frequencies with <code>freqs=</code>; rays of one cluster are summed before the delays are applied), <code>wideband_power_db</code>, <code>residual_dbm</code> (cells outside the explicit set as large-scale interference).</li><li><code>PortPattern</code>: BS port patterns precomputed on a 1 degree grid relative to each port's phase centre (one exponential per port and ray instead of per element; within 0.2 % of the element-by-element result); running-product phasors over resource blocks.</li><li><code>calibrate_full</code> and <code>config1_bs_array</code>: TR 38.901 Table 7.8-2 calibration with fast fading (BS config 1, UT (1, 1, 2), RSRP attachment from port 0; <code>keep=True</code> also returns the per-user values and the channel). With about 5 000 users per case: coupling loss within 1.7 dB of the 3GPP average at the median (UMa, UMi, InH at 6, 30 and 70 GHz) and within 1.9 dB at every percentile; wideband SIR within 0.7 dB at the median and 2.2 dB at every percentile.</li><li>Traffic models (<code>propagon.system.traffic</code>): <code>FullBuffer</code>; FTP models 1 and 2 (TR 36.814 Tables A.2.1.3.1-1/-2) and 3 (TR 36.872 / 36.889); <code>XRTraffic</code> (TR 38.838 V17.0.0 Clause 5.1.1 single-stream DL video with the VR / AR / CG parameters of Tables 5.3.1-1 and 5.4.1-1: truncated-Gaussian packet sizes and jitter, per-user offsets, dual-eye buffer, PDB); <code>PeriodicTraffic</code> (XR UL pose/control, Table 5.2-1, and audio/data, Table 5.1.2.2-1); <code>mixed_arrivals</code> (each flow keeps its name and DL / UL direction; <code>Packets.only</code>).</li><li>Tests <code>tests/test_system_traffic_fading.py</code>, example <code>examples/system/02_users_traffic.py</code>.</li></ul>
@@ -182,7 +183,7 @@ for name, sign in (("coupling_loss", -1), ("sir", 1)):        # coupling loss is
     m = r[name]
     print(f"38.901 UMa 6 GHz {name}: median {sign * m['propagon'][9]:.1f} dB "
           f"(3GPP {sign * m['ref'][9]:.1f}), largest gap over the percentiles {m['max_error_db']:.1f} dB")</code></pre>
-<pre class="out">38.901 UMa 6 GHz coupling_loss: median 117.2 dB (3GPP 118.0), largest gap over the percentiles 1.0 dB
+<pre class="out">38.901 UMa 6 GHz coupling_loss: median 117.1 dB (3GPP 118.0), largest gap over the percentiles 1.3 dB
 38.901 UMa 6 GHz sir: median 4.6 dB (3GPP 4.4), largest gap over the percentiles 1.1 dB</pre>
 <h2 id="step-3">3. Fast-fading channels of a small drop</h2>
 <pre><code class="language-python">net = Network.preset("38.901-UMa", fc=3.5e9)
@@ -196,7 +197,7 @@ g5 = 10 * np.log10((np.abs(H5[serving]) ** 2).sum((-1, -2)))
 print(f"user 0: {H0.shape[1]} resource blocks, serving-cell gain {g0.min():.1f} to {g0.max():.1f} dB "
       f"across the band; mean change after 5 ms {np.mean(np.abs(g5 - g0)):.2f} dB "
       f"at {ues.speed_kmh[0]:.0f} km/h")</code></pre>
-<pre class="out">user 0: 50 resource blocks, serving-cell gain -112.3 to -100.7 dB across the band; mean change after 5 ms 0.70 dB at 3 km/h</pre>
+<pre class="out">user 0: 50 resource blocks, serving-cell gain -121.9 to -100.9 dB across the band; mean change after 5 ms 0.95 dB at 3 km/h</pre>
 <h2 id="step-4">4. Traffic</h2>
 <pre><code class="language-python">duration = 1.0
 xr = XRTraffic("VR", rate_mbps=30).arrivals(n_ues=20, duration=duration, seed=3)

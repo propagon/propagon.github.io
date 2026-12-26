@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">ns3</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>123</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>124</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -116,6 +116,7 @@
 <a href="../../api/propagon.fullwave.integrals/">fullwave.integrals</a>
 <a href="../../api/propagon.fullwave.join/">fullwave.join</a>
 <a href="../../api/propagon.fullwave.kernels/">fullwave.kernels</a>
+<a href="../../api/propagon.fullwave.landcover/">fullwave.landcover</a>
 <a href="../../api/propagon.fullwave.landscape/">fullwave.landscape</a>
 <a href="../../api/propagon.fullwave.mie/">fullwave.mie</a>
 <a href="../../api/propagon.fullwave.mom/">fullwave.mom</a>
@@ -491,13 +492,13 @@
 <p>System 3.0, module 4 (System 3.0.0).</p>
 <p><a href="#export_network"><code>export_network</code></a> writes the cells (position, sector bearing, transmit power), the users (position and serving cell) and the radio configuration (carrier, bandwidth, numerology, TR 38.901 scenario, antennas, noise figures) of a <a href="../../api/propagon.system.budget/#LinkBudget"><code>LinkBudget</code></a> to a plain-text <code>scenario.txt</code>. <code>NS3_PROGRAM</code> (written by <a href="#write_program"><code>write_program</code></a>) is an ns-3 program for the 5G-LENA NR module (checked with ns-3.49 and 5G-LENA v5.3) that builds the same network with the 3GPP TR 38.901 channel of ns-3, attaches every user to its strongest cell in ns-3's channel (or to the cell Propagon chose, <code>attach="propagon"</code>), runs full-buffer downlink UDP traffic and writes every user's mean downlink data and control SINR and throughput to <code>results.txt</code>; <a href="#read_results"><code>read_results</code></a> reads it, and <a href="#compare"><code>compare</code></a> puts the ns-3 SINR next to Propagon's.</p>
 <blockquote><p>from propagon.system import Network, link_budget, ns3 lb = link_budget(net, net.drop_ues(10, rng=rng), association="coupling") ns3.export_network(lb, "run/")              # run/scenario.txt ns3.write_program("ns-3/scratch/")          # propagon-network.cc # in ns-3:  ./ns3 run "propagon-network --scenario=run/scenario.txt --output=run/results.txt" res = ns3.read_results("run/results.txt") cmp = ns3.compare(lb, res)</p></blockquote>
-<p>Only what both simulators share is exported: cells with one antenna panel each (ns-3 <code>UniformPlanarArray</code> of 3GPP or isotropic elements, mechanical downtilt and bearing), single-panel UEs, one carrier, full buffer. ns-3 draws its own large-scale and fast fading (its own random streams), so the comparison is statistical (distributions over users), not user by user.</p>
+<p>Only what both simulators share is exported: cells with one antenna panel each (ns-3 <code>UniformPlanarArray</code> of 3GPP or isotropic elements, mechanical downtilt and bearing), single-panel UEs, one carrier, full buffer. The antenna, downtilt, carrier, bandwidth, scenario and noise figure are common to all cells in the file, so a network where they differ is refused. ns-3 draws its own large-scale and fast fading (its own random streams), so the comparison is statistical (distributions over users), not user by user.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
 <tr><td><a href="#Ns3Results"><code>Ns3Results</code></a></td><td>class · Per-user results of an ns-3 run: ue (index in the export), cell (ns-3 cell id), serving (exported cell index), sinr_db (mean downlink data SINR over the run after the warm-up, NaN if never scheduled), samples, …</td></tr>
-<tr><td><a href="#export_network"><code>export_network</code></a></td><td>Write the network and users of the link budget lb as folder/scenario.txt for NS3_PROGRAM, and the exported users' indices in lb as folder/propagon_users.npy.</td></tr>
+<tr><td><a href="#export_network"><code>export_network</code></a></td><td>Write the network and users of the link budget lb as folder/scenario.txt for NS3_PROGRAM, and the exported users' and cells' indices in lb as folder/propagon_users.npy and folder/propagon_cells.npy.</td></tr>
 <tr><td><a href="#write_program"><code>write_program</code></a></td><td>Write NS3_PROGRAM to folder (ns-3's scratch/).</td></tr>
-<tr><td><a href="#read_results"><code>read_results</code></a></td><td>Read results.txt written by NS3_PROGRAM.</td></tr>
+<tr><td><a href="#read_results"><code>read_results</code></a></td><td>Read results.txt written by NS3_PROGRAM, and the lists of exported users and cells if they are in the same folder.</td></tr>
 <tr><td><a href="#compare"><code>compare</code></a></td><td>Propagon's full-load downlink SINR of the exported users next to ns-3's (res: one Ns3Results or a list of runs, pooled).</td></tr>
 </tbody></table>
 <div class="api-obj">
@@ -511,10 +512,12 @@
     rx_packets: np.ndarray,
     throughput_mbps: np.ndarray,
     ctrl_sinr_db: np.ndarray,
-    ctrl_samples: np.ndarray
+    ctrl_samples: np.ndarray,
+    users: np.ndarray | None = None,
+    cells: np.ndarray | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ns3.py#L138">source</a></p>
-<p>Per-user results of an ns-3 run: <code>ue</code> (index in the export), <code>cell</code> (ns-3 cell id), <code>serving</code> (exported cell index), <code>sinr_db</code> (mean downlink data SINR over the run after the warm-up, NaN if never scheduled), <code>samples</code>, <code>rx_packets</code>, <code>throughput_mbps</code>, <code>ctrl_sinr_db</code> (mean SINR of the downlink control symbols, measured in every slot while every cell sends its control channel: the full-load wideband SINR), <code>ctrl_samples</code>.</p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ns3.py#L156">source</a></p>
+<p>Per-user results of an ns-3 run: <code>ue</code> (index in the export), <code>cell</code> (ns-3 cell id), <code>serving</code> (exported cell index), <code>sinr_db</code> (mean downlink data SINR over the run after the warm-up, NaN if never scheduled), <code>samples</code>, <code>rx_packets</code>, <code>throughput_mbps</code>, <code>ctrl_sinr_db</code> (mean SINR of the downlink control symbols, measured in every slot while every cell sends its control channel: the full-load wideband SINR), <code>ctrl_samples</code>; <code>users</code> and <code>cells</code>: the exported users and cells in the link budget (None if the files that <a href="#export_network"><code>export_network</code></a> wrote are not next to the results).</p>
 </div>
 <div class="api-obj">
 <h2 id="export_network" class="api-h"><span class="k">def</span>export_network</h2>
@@ -536,20 +539,20 @@
     dump_pathloss: bool = False,
     filename: str = 'scenario.txt'
 ) -&gt; Path</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ns3.py#L61">source</a></p>
-<p>Write the network and users of the link budget <code>lb</code> as <code>folder/scenario.txt</code> for <code>NS3_PROGRAM</code>, and the exported users' indices in <code>lb</code> as <code>folder/propagon_users.npy</code>. <code>rate_mbps</code>: offered downlink rate per user (default: 10 bit/s/Hz of the cell bandwidth shared by the users of the busiest cell, enough to keep every cell busy); <code>cells</code>: indices of the cells to keep (default all; their users are those <code>lb.serving</code> attaches to them); <code>attach</code>: <code>"max_rsrp"</code> (5G-LENA's initial access attaches every user to its strongest cell in ns-3's own channel), <code>"strongest"</code> (the strongest cell by ns-3's path loss, shadow fading and gNB element gain, without fast fading) or <code>"propagon"</code> (the cell of <code>lb.serving</code>); <code>dump_pathloss</code>: ns-3 also writes the received power of every cell at every user without antennas (<code>pathloss.txt</code> and, at the start of the run, <code>pathloss.txt.0</code>; dBm for 0 dBm transmitted, users by cells); <code>pattern</code>: the 5G-LENA TDD pattern (default flexible slots, which carry the uplink control that random access needs); traffic starts at <code>app_start_s</code> (after the users have connected), statistics <code>warmup_s</code> later; traffic runs for <code>sim_time_s</code>. Returns the file path.</p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ns3.py#L64">source</a></p>
+<p>Write the network and users of the link budget <code>lb</code> as <code>folder/scenario.txt</code> for <code>NS3_PROGRAM</code>, and the exported users' and cells' indices in <code>lb</code> as <code>folder/propagon_users.npy</code> and <code>folder/propagon_cells.npy</code>. <code>rate_mbps</code>: offered downlink rate per user (default: 10 bit/s/Hz of the cell bandwidth shared by the users of the busiest cell, enough to keep every cell busy); <code>cells</code>: indices of the cells to keep (default all; their users are those <code>lb.serving</code> attaches to them); <code>attach</code>: <code>"max_rsrp"</code> (5G-LENA's initial access attaches every user to its strongest cell in ns-3's own channel), <code>"strongest"</code> (the strongest cell by ns-3's path loss, shadow fading and gNB element gain, without fast fading) or <code>"propagon"</code> (the cell of <code>lb.serving</code>); <code>dump_pathloss</code>: ns-3 also writes the received power of every cell at every user without antennas (<code>pathloss.txt</code> and, at the start of the run, <code>pathloss.txt.0</code>; dBm for 0 dBm transmitted, users by cells); <code>pattern</code>: the 5G-LENA TDD pattern (default flexible slots, which carry the uplink control that random access needs); traffic starts at <code>app_start_s</code> (after the users have connected), statistics <code>warmup_s</code> later; traffic runs for <code>sim_time_s</code>. Returns the file path.</p>
 </div>
 <div class="api-obj">
 <h2 id="write_program" class="api-h"><span class="k">def</span>write_program</h2>
 <div class="api-sig"><b>write_program</b>(folder, name: str = 'propagon-network.cc') -&gt; Path</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ns3.py#L128">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ns3.py#L146">source</a></p>
 <p>Write <code>NS3_PROGRAM</code> to <code>folder</code> (ns-3's <code>scratch/</code>).</p>
 </div>
 <div class="api-obj">
 <h2 id="read_results" class="api-h"><span class="k">def</span>read_results</h2>
 <div class="api-sig"><b>read_results</b>(path) -&gt; Ns3Results</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ns3.py#L157">source</a></p>
-<p>Read <code>results.txt</code> written by <code>NS3_PROGRAM</code>.</p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ns3.py#L179">source</a></p>
+<p>Read <code>results.txt</code> written by <code>NS3_PROGRAM</code>, and the lists of exported users and cells if they are in the same folder.</p>
 </div>
 <div class="api-obj">
 <h2 id="compare" class="api-h"><span class="k">def</span>compare</h2>
@@ -560,17 +563,18 @@
     realizations: int = 20,
     shadowing: bool = True,
     seed: int = 0,
-    percentiles=(5, 10, 25, 50, 75, 90, 95)
+    percentiles=(5, 10, 25, 50, 75, 90, 95),
+    cells=None
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ns3.py#L167">source</a></p>
-<p>Propagon's full-load downlink SINR of the exported users next to ns-3's (<code>res</code>: one <a href="#Ns3Results"><code>Ns3Results</code></a> or a list of runs, pooled). Propagon's side pools <code>realizations</code> link budgets of the same users (LOS states and, with <code>shadowing</code>, shadow fading drawn anew, users attached to their strongest cell), since ns-3 draws its own. <code>users</code>: the exported users' indices in <code>lb</code> (default: the <code>propagon_users.npy</code> order of <a href="#export_network"><code>export_network</code></a>, i.e. all users of the exported cells). Returns percentiles of both, their difference and the ns-3 throughput.</p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/ns3.py#L192">source</a></p>
+<p>Propagon's full-load downlink SINR of the exported users next to ns-3's (<code>res</code>: one <a href="#Ns3Results"><code>Ns3Results</code></a> or a list of runs, pooled). Propagon's side pools <code>realizations</code> link budgets of the same users (LOS states and, with <code>shadowing</code>, shadow fading drawn anew, users attached to their strongest cell), since ns-3 draws its own. <code>users</code> and <code>cells</code>: the exported users' and cells' indices in <code>lb</code> (default: those <a href="#read_results"><code>read_results</code></a> found next to the results, else all). Only the exported cells interfere, as in ns-3. Returns percentiles of both, their difference and the ns-3 throughput.</p>
 </div>
 <h2 id="constants">Constants</h2>
 <table class="api-list"><tbody>
 <tr id="NS3_SCENARIOS"><td><code>NS3_SCENARIOS</code></td><td><code>{'UMa': 'UMa', 'UMi': 'UMi', 'UMi-Street-Canyon': 'UMi', 'RMa': 'RMa', 'InH-Office-Open...</code></td></tr>
 <tr id="NS3_PROGRAM"><td><code>NS3_PROGRAM</code></td><td><code>'\n// Propagon System -&gt; ns-3 5G-LENA: runs a network exported by\n// propagon.system.n...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.2.0 (354a369) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/system/ns3.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.system.imt2030/"><span>Previous</span>imt2030</a><a class="next" href="../../api/propagon.imt2030/"><span>Next</span>propagon.imt2030</a></nav>

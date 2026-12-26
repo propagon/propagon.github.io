@@ -2,7 +2,7 @@
 <p>Runs on the CPU with NumPy in about half a minute.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 3 s on a 4-core CPU without a GPU, with Propagon 2.16.0; every output on this page is what it printed.</p>
+<p>The code below ran in 3 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v2.16 added</h2>
 <ul><li>WINNER II (D1.1.2 V1.2): <code>WINNER-A1</code>, <code>B1</code>, <code>B3</code>, <code>B4</code>, <code>C1</code>, <code>C2</code>, <code>C4</code>, <code>D1</code> with their own path loss (street grid, walls and floors, outdoor to indoor), LOS probability and Tables 4-5/4-6; the generic path-loss models <code>winner_pathloss</code>, <code>winner_los</code> and <code>winner_nlos</code> for parameter tables.</li><li>ITU-R M.2135-1 (IMT-Advanced): <code>M.2135-InH</code>, <code>UMi</code> (hexagonal or Manhattan, O2I), <code>UMa</code>, <code>SMa</code>, <code>RMa</code>.</li><li>mmMAGIC D2.2 (final model, 2-100 GHz): <code>mmMAGIC-UMi</code> and <code>mmMAGIC-Indoor</code>, its building penetration loss, and <code>subpath_method="mmmagic"</code> for every scenario. Paths are generated so that the delay and angular spreads of each link equal the drawn values where the path powers allow it.</li><li>Measured cities (Jaeckel, Ph.D. thesis, 2017): <code>Dresden-UMa</code> (2.53 GHz) and <code>Berlin-UMa</code> (2.68 GHz), with the weak direct path that NLOS links keep in the measurements.</li><li>Device-to-device (3GPP TR 36.843): <code>D2D-Urban</code>, outdoor and outdoor to indoor.</li><li>Satellites: <code>Jaeckel2020_NTN_DenseUrban</code>, <code>Urban</code>, <code>Suburban</code>, <code>Rural</code> (arXiv:2010.01002) and <code>LandMobileSatellite</code>, the two-state fading model of ITU-R P.681-11 (54 tables, 1.5-5 and 10-20 GHz) as a series, a <code>Channel</code> or a predicted distribution.</li><li>Scenario hooks: <code>pathloss_xy</code> (laws that need both street legs), <code>always_o2i</code>; the scenario's <code>o2i_loss_db</code> now also receives <code>los</code> and <code>elevation_deg</code>.</li><li>Checked: table values against the reports, the WINNER II Table 4-8 output spreads, P.681 series against its predicted distribution, delay and angular spreads against the tables.</li><li>Not included: MIMOSA (its report is not public; ITU-R P.681 covers land-mobile satellite), the Berlin UMi campus and square tables and the 5G-ALLSTAR D3.1 set.</li></ul>
@@ -61,7 +61,7 @@ for efficient in (False, True):
 other = pg.Track.linear(start=[50.0, 5.0, 1.5], heading=0.0, distance=10.0, speed=1.4, spacing=0.05)
 ch = pg.Simulation("D2D-Urban", fc=2e9, seed=3).run(pg.Transmitter(track=walk), pg.Receiver(other))
 print("D2D link:", ch.state, ch.shape, f"power {np.median(ch.received_power_db()):.0f} dB")</code></pre>
-<pre class="out">D2D link: NLOS (201, 1, 1, 21) power -101 dB</pre>
+<pre class="out">D2D link: NLOS (201, 1, 1, 21) power -100 dB</pre>
 <h2 id="step-6">6. A satellite at 40 degrees elevation, with the QuaDRiGa satellite parameters</h2>
 <pre><code class="language-python">sat = pg.Transmitter(position=ntn.satellite_position(40.0, altitude_m=600e3))
 for env in ("DenseUrban", "Urban", "Suburban", "Rural"):

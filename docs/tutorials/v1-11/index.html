@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v1.11 · Materials and terrain</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold" open><summary><span>Channel model</span><i>72</i></summary>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>73</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -117,6 +117,7 @@
 <a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -164,7 +165,7 @@
 <p>Downloads a Copernicus GLO-30 excerpt around Twin Peaks (30 m grid) from AWS Open Data on the first run and caches it in ~/.cache/propagon/dem. Produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 5 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 5 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v1.11 added</h2>
 <ul><li>ITU-R P.2040-4 (09/2025) Table 3 material library: all 38 rows (19 classes, several frequency bands each, 1 MHz to 450 GHz) extracted from the ITU document by <code>tools/extract_p2040_materials.py</code> into <code>data/p2040_materials.json</code>; names <code>itu-concrete</code>, <code>itu-brick</code>, <code>itu-glass</code>, <code>itu-wood</code>, <code>itu-metal</code>, <code>itu-plasterboard</code>, grounds and more (<code>pg.itu_materials()</code>). The band that contains the frequency is used; outside every band the nearest one with a warning. The TR 38.901 Table 7.6.8-1 classes keep their names.</li><li>Slabs and layered walls: <code>pg.slab_coefficients(layers, fc, cos_i)</code> gives TE/TM reflection and transmission of any stack of layers with the characteristic (ABCD) matrix of P.2040 Sec. 2.2.2 (multiple internal reflections, oblique incidence); <code>pg.layered_material(name, layers)</code> defines e.g. double glazing. <code>Material.transmission_loss_db</code> uses it (TE/TM averaged off normal). Default thicknesses for the P.2040 classes (glass 10 mm, plasterboard 12.5 mm, brick and concrete 0.2 m, ...) are Propagon's typical values; P.2040 gives none.</li><li><code>RayTracer(wall_model="slab")</code>: wall reflections from the finite slab (thin glass and boards reflect with the thickness resonance) instead of a half-space.</li><li>New <code>propagon.terrain</code>: <code>fetch_dem(south, west, north, east)</code> reads the Copernicus DEM GLO-30 or GLO-90 for any place on Earth from AWS Open Data (cloud-optimized GeoTIFF, only the blocks needed, cached; built-in GeoTIFF reader, no GDAL); <code>remove_objects_m=</code> strips buildings and trees from the surface model; <code>Terrain</code> (height, profile, mesh, <code>add_to(scene)</code>), <code>read_geotiff</code> for local DEM files. Buildings from <code>from_osm</code>/<code>from_geojson(terrain=)</code> stand on the terrain, <code>Scene.los_map</code> and <code>RayTracer.coverage</code> follow it, and the ray tracer reflects and blocks on the terrain mesh instead of the flat ground.</li><li><code>terrain.bullington_loss_db</code> and <code>terrain_loss_map</code>: terrain diffraction of ITU-R P.526-16 Sec. 4.5.1 (Bullington, eqs. 49-57, effective Earth radius).</li><li>Checks: P.2040 half-space limit equals the Fresnel coefficients; one slab equals the closed-form formula; a lossless slab conserves energy; GeoTIFF reader identical to tifffile on a Copernicus tile; Bullington single edge equals the knife edge.</li><li>Example 21 (materials, double glazing, Twin Peaks terrain in San Francisco).</li></ul>

@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">System 0.4 · KPIs</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold"><summary><span>Channel model</span><i>72</i></summary>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>73</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -117,6 +117,7 @@
 <a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -164,7 +165,7 @@
 <p>* Full buffer: average and 5th percentile user spectral efficiency (Report ITU-R M.2410-0 / M.2412-0) over two user drops of a 7-site network. * FTP model 3 at several loads: user perceived throughput, resource utilization and (harmonic-mean) normalized cell throughput (TR 36.814). * XR cloud gaming (8 and 30 Mbps) on 100 MHz: share of satisfied UEs against the number of UEs per cell and the XR capacity (TR 38.838 Clause 7.2), with nested drops (run_loads).</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 2 min on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 2 min on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What System 0.4 added</h2>
 <ul><li><code>kpis</code> and <code>KPIReport</code> (<code>propagon.system.kpi</code>): average and 5th percentile user spectral efficiency, user experienced data rate and area traffic capacity (Report ITU-R M.2410-0 eq. 3-6, M.2412-0 Sec. 7.1.1, 7.1.2, 7.2.3, 7.2.4); full-buffer user throughput, user perceived throughput per file, served, normalized and harmonic-mean normalized cell throughput, resource utilization, file dropping and MAC error rate (TR 36.814 Annex A.2.1.3.2, A.2.1.3.3, A.2.1.4); packet delay, packets within the PDB, satisfied XR UEs and <code>xr_capacity</code> (TR 38.838 V17.0.0 Clauses 5.1.1.3, 5.1.1.4, 7.2); post-receiver SINR; <code>summary()</code>, <code>table()</code>, <code>cdf()</code>, <code>compare_imt2020()</code>.</li><li><code>IMT2020</code>: the IMT-2020 minimum requirements of M.2410-0 Tables 1 and 2, Sec. 4.3 and 4.6.</li><li><code>run_drops</code>: several independent user drops of one network. <code>run_loads</code>: a network at several loads with nested drops (a user keeps its position, LOS state and shadowing at every load) for capacity curves; <code>UEs.subset</code>.</li><li><code>link_budget(..., spatial_consistency=True)</code> draws all its random fields before any draw whose size depends on the number of users, so nested drops share LOS and shadowing (same statistics, other realisations than in System 0.3).</li><li><code>SimulationResult</code>: <code>prb_use</code> per cell, per-packet <code>drop_t</code> and <code>acked_bits</code>, <code>bandwidth_hz</code> and <code>n_cells</code> in <code>config</code>.</li><li>Tests <code>tests/test_system_kpi.py</code>, example <code>examples/system/04_kpis.py</code>.</li></ul>
@@ -194,16 +195,16 @@ print(f"IMT-2020 Dense Urban requirement (M.2410-0, for its own test setup with 
       f"5 % user SE {c['se_user_p5']['value']} vs {c['se_user_p5']['requirement']} bit/s/Hz\n")</code></pre>
 <pre class="out">Full buffer, downlink, proportional fair
 Direction / drops / users / cells         DL / 2 / 168 / 21
-Served cell throughput                    48.443 Mbps
-Average spectral efficiency               2.4222 bit/s/Hz/TRxP
-5th percentile user spectral efficiency   0.1436 bit/s/Hz
-User experienced data rate                2.872 Mbps
-User throughput mean / 5 % / 50 % / 95 %  12.111 / 2.872 / 10.056 / 28.316 Mbps
+Served cell throughput                    48.741 Mbps
+Average spectral efficiency               2.437 bit/s/Hz/TRxP
+5th percentile user spectral efficiency   0.1423 bit/s/Hz
+User experienced data rate                2.846 Mbps
+User throughput mean / 5 % / 50 % / 95 %  12.185 / 2.846 / 10.092 / 28.546 Mbps
 Resource utilization                      0.9762
-Initial BLER / MAC error rate             0.094 / 0.0
+Initial BLER / MAC error rate             0.0933 / 0.0
 Users with MAC error rate &gt; 3 %           0.0
-Post-receiver SINR 5 % / 50 % / 95 %      3.26 / 15.67 / 29.44 dB
-IMT-2020 Dense Urban requirement (M.2410-0, for its own test setup with massive MIMO): SE_avg 2.4222 vs 7.8, 5 % user SE 0.1436 vs 0.225 bit/s/Hz</pre>
+Post-receiver SINR 5 % / 50 % / 95 %      3.27 / 15.82 / 29.48 dB
+IMT-2020 Dense Urban requirement (M.2410-0, for its own test setup with massive MIMO): SE_avg 2.437 vs 7.8, 5 % user SE 0.1423 vs 0.225 bit/s/Hz</pre>
 <h2 id="step-4">4. FTP model 3 at three loads</h2>
 <p>Resource use, user throughput and delays.</p>
 <pre><code class="language-python">print("FTP model 3 (0.5 MB files), 4 users per cell, 0.5 s per load")
@@ -217,12 +218,12 @@ for rate in (0.5, 1.0, 2.0):
           f"{s['files']['completed']}/{s['files']['total']}")</code></pre>
 <pre class="out">FTP model 3 (0.5 MB files), 4 users per cell, 0.5 s per load
  files/s/user  RU     served Mbps/cell  UPT 5 % / 50 % (Mbps)  NCT   HM-NCT  files done/total
-         0.5  0.170              8.41      17.52 /  62.95       0.174 0.273   21/23
-         1.0  0.287             14.80      24.78 /  67.10       0.306 0.481   31/46
-         2.0  0.537             26.12      14.84 /  32.79       0.539 0.849   60/85</pre>
+         0.5  0.169              8.41      17.52 /  62.95       0.173 0.272   21/23
+         1.0  0.287             14.80      20.86 /  66.83       0.304 0.478   32/46
+         2.0  0.538             26.14      15.68 /  33.09       0.536 0.845   59/85</pre>
 <h2 id="step-5">5. XR capacity on 100 MHz</h2>
 <pre><code class="language-python">wide = network(100e6)
-for app, rate, loads in (("CG", 8, [8, 16, 24]), ("CG", 30, [2, 4, 6])):
+for app, rate, loads in (("CG", 8, [8, 16, 24]), ("CG", 30, [1, 2, 4])):
     tr = XRTraffic(app, rate)
     print(f"\n{tr.name}, 100 MHz, PDB {tr.pdb_ms:g} ms, satisfied = more than 99 % of packets in time "
           "(nested drops: every load keeps the users of the lighter ones)")
@@ -235,16 +236,16 @@ for app, rate, loads in (("CG", 8, [8, 16, 24]), ("CG", 30, [2, 4, 6])):
               f"{100 * k.files['within_pdb']:.2f} % of packets within the PDB, RU {k.resource_utilization:.2f}")
     print(f"  capacity (at least 90 % satisfied): {xr_capacity(loads, sat):.1f} UEs per cell")</code></pre>
 <pre class="out">XR CG 8 Mbps 60 fps, 100 MHz, PDB 15 ms, satisfied = more than 99 % of packets in time (nested drops: every load keeps the users of the lighter ones)
-   8 UEs per cell:  97.6 % satisfied, 99.00 % of packets within the PDB, RU 0.32
-  16 UEs per cell:  94.0 % satisfied, 96.82 % of packets within the PDB, RU 0.69
-  24 UEs per cell:  74.4 % satisfied, 84.54 % of packets within the PDB, RU 0.83
+   8 UEs per cell:  97.0 % satisfied, 98.91 % of packets within the PDB, RU 0.32
+  16 UEs per cell:  94.6 % satisfied, 96.74 % of packets within the PDB, RU 0.69
+  24 UEs per cell:  71.4 % satisfied, 83.54 % of packets within the PDB, RU 0.83
   capacity (at least 90 % satisfied): 17.6 UEs per cell
 
 XR CG 30 Mbps 60 fps, 100 MHz, PDB 15 ms, satisfied = more than 99 % of packets in time (nested drops: every load keeps the users of the lighter ones)
-   2 UEs per cell:  90.5 % satisfied, 91.58 % of packets within the PDB, RU 0.26
-   4 UEs per cell:  86.9 % satisfied, 91.93 % of packets within the PDB, RU 0.54
-   6 UEs per cell:  65.9 % satisfied, 78.08 % of packets within the PDB, RU 0.75
-  capacity (at least 90 % satisfied): 2.3 UEs per cell</pre>
+   1 UEs per cell: 100.0 % satisfied, 100.00 % of packets within the PDB, RU 0.09
+   2 UEs per cell: 100.0 % satisfied, 100.00 % of packets within the PDB, RU 0.20
+   4 UEs per cell:  84.5 % satisfied, 93.28 % of packets within the PDB, RU 0.45
+  capacity (at least 90 % satisfied): 3.3 UEs per cell</pre>
 <h2 id="next">Where to go next</h2>
 <ul>
 <li>The guide: <a href="../../system-kpis/">KPIs</a></li>

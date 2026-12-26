@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v4.6 · Real programs over the simulated network</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold" open><summary><span>Channel model</span><i>72</i></summary>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>73</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -117,6 +117,7 @@
 <a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -165,7 +166,7 @@
 <p>python 70_real_time_emulation.py</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 30 s on a 4-core CPU without a GPU, with Propagon 4.5.0; every output on this page is what it printed.</p>
+<p>The code below ran in 30 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v4.6 added</h2>
 <p>Release 4.6 of the roadmap, the sixth part of the full network stack. The simulated network runs at the speed of the clock, and real programs use it. Guide <code>docs/stack-emulation.md</code>, example 70.</p>
@@ -256,8 +257,8 @@ if linux:
         late = e.summary()["slots"]
         print(f"cell with a peak of {down:.0f} Mbit/s: Linux downloads with {mbps:.1f} Mbit/s; 99 % of the slots of "
               f"the radio began less than {late['p99_ms'] + 0.01:.2f} ms late")</code></pre>
-<pre class="out">cell with a peak of 10 Mbit/s: Linux downloads with 8.4 Mbit/s; 99 % of the slots of the radio began less than 0.03 ms late
-cell with a peak of 50 Mbit/s: Linux downloads with 42.3 Mbit/s; 99 % of the slots of the radio began less than 0.14 ms late</pre>
+<pre class="out">cell with a peak of 10 Mbit/s: Linux downloads with 8.4 Mbit/s; 99 % of the slots of the radio began less than 0.02 ms late
+cell with a peak of 50 Mbit/s: Linux downloads with 42.4 Mbit/s; 99 % of the slots of the radio began less than 0.03 ms late</pre>
 <h2 id="step-4">4. A call next to a download</h2>
 <p>Both are real programs. A PacketFilter gives the packets of the call a bearer of their own, as a mobile network does.</p>
 <pre><code class="language-python">TALK = """
@@ -298,8 +299,8 @@ if linux:
                 a, b = map(float, phone.run(program(LISTEN), capture_output=True, text=True).stdout.split())
                 p.stdout.close()
         print(f"{name}: a packet of the call takes {a:.0f} ms (95 %: {b:.0f} ms)")</code></pre>
-<pre class="out">one queue for all: a packet of the call takes 16 ms (95 %: 20 ms)
-5QI 1 for the call: a packet of the call takes 3 ms (95 %: 4 ms)</pre>
+<pre class="out">one queue for all: a packet of the call takes 26 ms (95 %: 32 ms)
+5QI 1 for the call: a packet of the call takes 2 ms (95 %: 4 ms)</pre>
 <h2 id="step-5">5. On the move</h2>
 <p>The phone goes from one cell to the next while the programs talk: the interruption that they see is the one of the handover.</p>
 <pre><code class="language-python">if linux:
@@ -317,7 +318,7 @@ if linux:
             e.join()
     gap = 1e3 * e.result.moves()[0].interruption
     print(f"handover of {gap:.0f} ms: of the packets sent every 10 ms half take less than {a:.1f} ms, the slowest {b:.0f} ms")</code></pre>
-<pre class="out">handover of 48 ms: of the packets sent every 10 ms half take less than 2.4 ms, the slowest 57 ms</pre>
+<pre class="out">handover of 46 ms: of the packets sent every 10 ms half take less than 2.4 ms, the slowest 58 ms</pre>
 <h2 id="step-6">6. A browser behind a proxy</h2>
 <p>A proxy needs no rights and no Linux. Here a small web site on this computer takes the place of the Internet; leave out the two lines with "reach" and "resolve" and the phone sees the real one.</p>
 <pre><code class="language-python">PAGE = bytes(400_000)
@@ -347,7 +348,7 @@ for down in (5.0, 40.0):
             r.read()
         print(f"400 kB over a cell with {down:.0f} Mbit/s: {time.perf_counter() - t:.2f} s")
 site.shutdown()</code></pre>
-<pre class="out">400 kB over a cell with 5 Mbit/s: 0.80 s
+<pre class="out">400 kB over a cell with 5 Mbit/s: 0.81 s
 400 kB over a cell with 40 Mbit/s: 0.15 s</pre>
 <h2 id="step-7">7. A controller in another program</h2>
 <p>The base station opens a real connection to the controller, which measures and sets the shares of the slices ten times a second.</p>
@@ -361,7 +362,7 @@ with RicServer([seen, SliceAssurance(dict(zip(work, (6e6, 3e6, 1e6))))], ("127.0
 rates = [float(np.mean(seen.series(volume, slice=s)[1][6:])) / 0.25 / 1e3 for s in work]
 print("promised 6, 3 and 1 Mbit/s, measured", " ".join(f"{x:.1f}" for x in rates),
       f"with {radio.ric.messages['from']} messages from the controller")</code></pre>
-<pre class="out">promised 6, 3 and 1 Mbit/s, measured 6.3 3.2 1.3 with 14 messages from the controller</pre>
+<pre class="out">promised 6, 3 and 1 Mbit/s, measured 6.4 3.2 1.3 with 14 messages from the controller</pre>
 <h2 id="next">Where to go next</h2>
 <ul>
 <li>The guide: <a href="../../stack-emulation/">Real programs, live</a></li>
