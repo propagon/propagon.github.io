@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Interaction physics</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -157,7 +157,7 @@ paths.transmissions  # (rx, path): walls crossed</code></pre>
         <li><strong>Scattering patterns.</strong> The new module <code>propagon.scattering</code> has <code>LambertianPattern</code> (the default, as before), <code>DirectivePattern(alpha_r)</code> with a lobe around the specular direction, and <code>BackscatteringPattern(alpha_r, alpha_i, lambda_)</code> with a second lobe back towards the source. These are the effective-roughness patterns from the literature, normalised numerically so that each conserves the scattered power (to 0.03 %). <code>scattering_pattern</code> takes one pattern or a dictionary by material name; <code>scattering_xpd</code> moves a share of the scattered power into the cross polarization.</li>
         <li><strong>Lit region.</strong> <code>diffraction_lit_region=False</code> keeps only diffraction into the shadow region, where it matters most.</li>
         <li><strong>Checked against the exact wedge solution.</strong> For a perfectly conducting wedge, Propagon's diffraction coefficients agree with the exact eigenfunction solution to 0.01 dB, also at grazing incidence (<code>tests/test_interactions.py</code>).</li>
-        <li><strong>Checked in random scenes and towns (8.0).</strong> A link must lose the same on the way back, and when the scene is turned, moved or mirrored. 1,780 links among random houses, masts, people and trees do, within 0.02 dB. The table below shows how many links in random towns lack power because the search missed a path, next to a trace that tries every pair of walls. To repeat it: <code>tools/check_ray_tracer.py</code>.</li>
+        <li><strong>Checked in random scenes and towns (8.0).</strong> A link must lose the same on the way back, and when the scene is turned, moved or mirrored. 1,666 links among random houses, masts, people and trees do, within 0.02 dB. The table below shows how many links in random towns lack power because the search missed a path, next to a trace that tries every pair of walls. To repeat it: <code>tools/check_ray_tracer.py</code>.</li>
         <li><strong>Checked against NVIDIA Sionna RT 2.2.1.</strong> <code>tools/compare_sionna_rt.py sionna-physics</code> and <code>compare-physics</code> trace a Chicago block and an 8 by 8 street grid in both tools (results in <code>docs/interaction-benchmark.json</code> and <code>-metal.json</code>).
           <ul>
             <li>Refraction: the same paths, with per-path gains within 0.005 dB (median).</li>
@@ -171,12 +171,12 @@ paths.transmissions  # (rx, path): walls crossed</code></pre>
       <div class="status" style="overflow-x:auto"><table>
         <thead><tr><th>Random town</th><th>Receivers</th><th>Up to version 7.0</th><th>Now</th><th>Now, <code>n_rays=200_000</code></th></tr></thead>
         <tbody>
-          <tr><td>10 houses</td><td>Inside houses</td><td>44.0 % and 4.8 %</td><td>none</td><td>none</td></tr>
-          <tr><td>10 houses</td><td>In the street</td><td>5.9 % and 0.5 %</td><td>none</td><td>none</td></tr>
-          <tr><td>60 houses</td><td>Inside houses</td><td>45.0 % and 7.5 %</td><td>none</td><td>none</td></tr>
-          <tr><td>60 houses</td><td>In the street</td><td>12.7 % and 1.9 %</td><td>none</td><td>none</td></tr>
-          <tr><td>250 houses</td><td>Inside houses</td><td>51.6 % and 10.9 %</td><td>5.7 % and 2.9 %</td><td>0.1 % and none</td></tr>
-          <tr><td>250 houses</td><td>In the street</td><td>15.0 % and 2.0 %</td><td>2.9 % and none</td><td>0.1 % and none</td></tr>
+          <tr><td>10 houses</td><td>Inside houses</td><td>44.3 % and 4.9 %</td><td>none</td><td>none</td></tr>
+          <tr><td>10 houses</td><td>In the street</td><td>6.2 % and 0.5 %</td><td>none</td><td>none</td></tr>
+          <tr><td>60 houses</td><td>Inside houses</td><td>45.6 % and 8.2 %</td><td>none</td><td>none</td></tr>
+          <tr><td>60 houses</td><td>In the street</td><td>12.4 % and 2.1 %</td><td>none</td><td>none</td></tr>
+          <tr><td>250 houses</td><td>Inside houses</td><td>51.2 % and 10.5 %</td><td>5.4 % and 2.7 %</td><td>0.1 % and none</td></tr>
+          <tr><td>250 houses</td><td>In the street</td><td>16.3 % and 2.8 %</td><td>3.3 % and 0.1 %</td><td>0.1 % and none</td></tr>
         </tbody></table></div>
       <p>Try it: <a href="../../demos/#interactions">interaction physics demo</a>, which traces a street grid with the 2.4 and 2.5 physics in your browser. Example <code>examples/31_interaction_physics.py</code>.</p>
       <p style="font-size:14px;color:var(--mute)">Sionna is an NVIDIA product. Propagon is independent of NVIDIA and not endorsed by it; Sionna was run unmodified from its public release for this comparison, and no Sionna code is used in Propagon.</p>

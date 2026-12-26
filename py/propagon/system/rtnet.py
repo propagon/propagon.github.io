@@ -40,7 +40,7 @@ import numpy as np
 from ..geometry import SPEED_OF_LIGHT
 from .budget import LinkBudget, thermal_noise_dbm
 from .fading import PortPattern
-from .network import Network, UEs
+from .network import Network, UEs, require_one_carrier
 
 __all__ = ["rt_users", "rt_link_budget", "RTNetworkChannel", "rt_trajectory", "network_map", "NetworkMap",
            "RTTrajectory", "sample_frequencies"]
@@ -181,6 +181,7 @@ def rt_link_budget(net: Network, ues: UEs, scene=None, tracer=None, ue_antenna=N
     (skips the tracing). The paths, velocities and orientations are kept in
     ``lb.info["rt"]`` for :class:`RTNetworkChannel`."""
     from ..antenna import AntennaArray
+    require_one_carrier(net, "rt_link_budget")
     rng = np.random.default_rng(seed)
     U, C = len(ues), net.n_cells
     fc = float(net.cells[0].fc)
@@ -431,6 +432,7 @@ def rt_trajectory(net: Network, start, end=None, velocity=None, n_slots: int = 2
     the frequency samples are those of :func:`sample_frequencies` for
     ``n_prb`` PRBs (default 90 % of the bandwidth), so
     :meth:`BatchedSimulation.from_trajectory` can run on them directly."""
+    require_one_carrier(net, "rt_trajectory")
     rng = np.random.default_rng(seed)
     start = np.atleast_2d(np.asarray(start, float))
     U = len(start)
@@ -530,6 +532,7 @@ def network_map(net: Network, surface, scene=None, tracer=None, load: float = 1.
     from ..coverage import Site
     from ..radiomap import radio_map
     from .abstraction import MIESMAbstraction
+    require_one_carrier(net, "network_map")
     fc = float(net.cells[0].fc)
     bw = float(net.cells[0].bandwidth)
     sites = [Site(c.position, c.power_dbm, c.antenna, c.azimuth, c.downtilt, c.name or f"cell-{i}")

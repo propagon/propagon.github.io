@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v2.7 · Radio maps</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold" open><summary><span>Channel model</span><i>72</i></summary>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>73</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -117,6 +117,7 @@
 <a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -164,7 +165,7 @@
 <p>Runs on the CPU with NumPy in a few seconds.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 4 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 4 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v2.7 added</h2>
 <ul><li>New <code>propagon.radiomap</code> with <code>radio_map(sites, surface, fc, ...)</code> and <code>RadioMap</code>. A map can be on any surface, as a <code>MapSurface</code>:</li><li><code>plane</code>: a grid of cells on any plane (horizontal, tilted or vertical);</li><li><code>ground</code>: a grid that follows the ground or the terrain;</li><li><code>facades</code>: one row of points per floor, just outside every wall;</li><li><code>roofs</code>: points above the roofs;</li><li><code>mesh</code>: one point per triangle of any mesh, with large triangles split;</li><li><code>route</code>: points along a road or a drive-test route. <code>cell_samples=k</code> averages <code>k x k</code> points per cell (the mean over the cell).</li><li>Precoded maps and beam sweeps: one precoder or a codebook <code>(B, ports)</code> per transmitter, with the array field of every port and path. The polarization is exact, with no gain approximation. <code>steering_precoder</code> and <code>dft_codebook</code> build them. <code>RadioMap.best_beam</code> gives the best beam per point. <code>rx_antenna</code> takes a receive pattern; <code>coherent=True</code> keeps the carrier phase (small-scale fading).</li><li>Metrics: path gain, received power and SINR (all other transmitters interfere), the serving transmitter (<code>tx_association</code>), <code>cdf</code>, area-weighted <code>coverage</code> and <code>summary</code>.</li><li><code>RadioMap.sample_positions(n, metric=, min_val=, max_val=, min_dist=, max_dist=)</code> draws user positions over area from the map, jittered within each cell, by the serving transmitter or a given one.</li></ul>
@@ -195,9 +196,9 @@ print("street map:", m.summary())
 gain = m.metric("rss")[ok] - first.metric("rss")[ok]
 print(f"beam sweep gain over a single element: median {np.median(gain):.1f} dB")
 print("points served by each beam:", np.bincount(m.best_beam[0][ok], minlength=16))</code></pre>
-<pre class="out">street map: {'kind': 'ground', 'points': 1111, 'transmitters': 1, 'beams': [16], 'coverage_rss': 0.7632763276327633, 'coverage_sinr': 0.738073807380738, 'median_rss_dbm': -67.77155460641038, 'median_sinr_db': 26.218145436949797, 'noise_dbm': np.float64(-93.98970004336019)}
+<pre class="out">street map: {'kind': 'ground', 'points': 1111, 'transmitters': 1, 'beams': [16], 'coverage_rss': 0.7344734473447345, 'coverage_sinr': 0.7182718271827183, 'median_rss_dbm': -63.08078743361989, 'median_sinr_db': 30.908912609740295, 'noise_dbm': np.float64(-93.98970004336019)}
 beam sweep gain over a single element: median 13.0 dB
-points served by each beam: [ 71  26  13   7   7  13  23  71 265  16  11   3   3   8  15 314]</pre>
+points served by each beam: [ 71  26  13   7   7  13  23  71 264  18  11   3   3   8  16 312]</pre>
 <h2 id="step-3">3. Facades (one row per floor) and a vertical plane across the street</h2>
 <pre><code class="language-python">f = rm.facades(scene, spacing=4, floor_height=3)
 mf = rm.radio_map([site], f, fc, tracer=rt, precoders=[book])
@@ -207,27 +208,27 @@ mw = rm.radio_map([site], wall, fc, tracer=rt, precoders=[book])
 g = wall.grid(mw.metric("rss"))
 print("vertical plane, received power by height (dBm):",
       np.round(np.nanmedian(np.where(np.isfinite(g), g, np.nan), axis=1)[::3], 1))</code></pre>
-<pre class="out">facades: 4140 points, 56% above -90 dBm
+<pre class="out">facades: 4140 points, 50% above -90 dBm
 vertical plane, received power by height (dBm): [-27.6 -21.8 -15.4 -12.4 -11.7]</pre>
 <h2 id="step-4">4. A drive along a route</h2>
 <pre><code class="language-python">r = rm.route([[-110, -40], [110, -40]], spacing=5)
 mr = rm.radio_map([site], r, fc, tracer=rt, precoders=[book])
 print("\nroute every 20 m (dBm):", np.round(mr.metric("rss")[::4], 1))</code></pre>
-<pre class="out">route every 20 m (dBm): [-105.9   -inf   -inf  -78.6  -86.7   -inf   -inf  -80.2  -78.4   -inf
-   -inf  -97.8]</pre>
+<pre class="out">route every 20 m (dBm): [-115.5   -inf   -inf  -79.3  -89.5   -inf   -inf  -89.8  -79.3   -inf
+   -inf -115.5]</pre>
 <h2 id="step-5">5. Users where the SINR is between 0 and 20 dB, 20 to 150 m from the site</h2>
 <pre><code class="language-python">users = m.sample_positions(8, metric="sinr", min_val=0, max_val=20, min_dist=20, max_dist=150, seed=1)
 print("\nsampled users:\n", np.round(users["positions"], 1), "\nSINR (dB):", np.round(users["value"], 1))</code></pre>
 <pre class="out">sampled users:
- [[ 50.2 -39.5   1.5]
- [-35.9 105.6   1.5]
- [-37.  -83.2   1.5]
- [-37.8 105.    1.5]
- [-42.7 -57.    1.5]
- [-24.8 -46.9   1.5]
- [-46.8  89.9   1.5]
- [-46.2 -44.1   1.5]] 
-SINR (dB): [15.8 12.5  7.3 12.7 10.8  0.9 14.8 13.5]</pre>
+ [[-37.8 -39.5   1.5]
+ [ 40.1 101.6   1.5]
+ [-45.  -83.2   1.5]
+ [ 42.2 101.    1.5]
+ [ 37.3 -61.    1.5]
+ [-52.8 -46.9   1.5]
+ [ 41.2  81.9   1.5]
+ [ 37.8 -48.1   1.5]] 
+SINR (dB): [10.6  1.7  7.9  1.7  7.4 14.5 15.3  8.9]</pre>
 <h2 id="next">Where to go next</h2>
 <ul>
 <li>The guide: <a href="../../radio-maps/">Radio maps</a></li>

@@ -1,7 +1,7 @@
 """Build one tutorial page per Propagon release from the example scripts.
 
     python3 tools/build_tutorials.py --src ../propagon          # pages from the stored outputs
-    python3 tools/build_tutorials.py --src ../propagon --run    # run scripts whose code changed
+    python3 tools/build_tutorials.py --src ../propagon --run --jobs 3   # run what is out of date, three at a time
     python3 tools/build_tutorials.py --src ../propagon --run --only v2-7
     python3 tools/build_docs.py
 
@@ -10,8 +10,9 @@ Every release of the channel model, of Propagon Link and of Propagon System has 
 propagon/examples is split into steps at its comment headers ("# 1. ..."): the comment becomes
 the text of the step, the code below it the code, and what the code prints the output, so the
 output on the page is what the code really prints. With --run the scripts are executed step by
-step and their output is stored in data/tutorials/<id>.json with a hash of the script; scripts
-whose hash is unchanged are not run again. It writes:
+step and their output is stored in data/tutorials/<id>.json with a hash of the script and the
+version of Propagon; scripts whose hash and version are unchanged are not run again, and the
+numbers that changed are listed. It writes:
 
   docs/src/tutorials/<id>.html      the tutorial pages
   docs/src/tutorials/index.html     not written: the list is on docs/src/tutorials-releases.html
@@ -153,6 +154,7 @@ TUTORIALS = [
     ("system-3-1", "system", "3.1", "GPU and ray-traced networks", ["examples/system/17_gpu_rt.py"], "system-gpu-rt", "system/#rtnet-demo"),
     ("system-3-2", "system", "3.2", "Network planning and more RAN", ["examples/system/18_planning_ran.py"], "system-ran", "system/#ppp-demo"),
     ("v9-0", "core", "9.0", "Evaluate a radio technology for 6G", ["examples/90_imt2030_evaluation.py"], "imt2030", "system/#imt2030-toolkit"),
+    ("v9-2", "core", "9.2", "Farm land with trees, hedges and houses", ["examples/88_farm_land.py"], "full-wave-planets", None),
 ]
 # command-line options the tutorial runs a script with (the long studies have a shorter --quick form)
 ARGV = {f"examples/system/{n}.py": ["--quick"] for n in (
@@ -326,7 +328,7 @@ _tut_json.dump({"cells": _tut_out, "propagon": _tut_pg.__version__}, open(_tut_o
 '''
 
 
-def run_script(path, steps, src, argv):
+def run_script(path, steps, src, argv, shared=False):
     """Run the steps of one script in a fresh process, in a copy of the repository layout: the
     script, docs/ (copied, so result files it writes stay out of the checkout) and tests/ (linked)."""
     import shutil
@@ -340,9 +342,55 @@ def run_script(path, steps, src, argv):
         runner = Path(d) / "runner.py"
         runner.write_text(RUNNER)
         cin.write_text(json.dumps({"file": str(root / path), "argv": argv, "cells": [c for _, _, c in steps]}))
-        env = dict(os.environ, MPLBACKEND="Agg", PYTHONHASHSEED="0")
+        env = dict(os.environ, MPLBACKEND="Agg", PYTHONHASHSEED="0", **(dict(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1") if shared else {}))
         subprocess.run([sys.executable, str(runner), str(cin), str(cout)], cwd=root, env=env, check=True, timeout=7200)
         return json.loads(cout.read_text())
+
+
+def key_of(path, text):
+    """The hash of a script and the file with its output."""
+    return hashlib.sha256((text + json.dumps(ARGV.get(path, []))).encode()).hexdigest()[:16], DATA / (path.replace("/", "__").replace(".py", ".json"))
+
+
+TIMES = re.compile(r"\d+(\.\d+)?( ?(s|ms|min|minutes|seconds)\b| times as fast)")
+
+
+def keep_times(old, new):
+    """The new output with the old line wherever only a run time differs (a latency or the time of a packet is a result)."""
+    a, b = old.split("\n"), new.split("\n")
+    if len(a) != len(b):
+        return new
+    return "\n".join(x if x != y and re.sub(" +", " ", TIMES.sub("T", x)) == re.sub(" +", " ", TIMES.sub("T", y))
+                     and not re.search("latency|packet", x) else y for x, y in zip(a, b))
+
+
+def run_all(todo, src, force, jobs):
+    """Run the scripts whose output is missing, or comes from other code or another version of Propagon."""
+    from concurrent.futures import ThreadPoolExecutor
+    version = re.search(r'__version__ = "([^"]+)"', (src / "propagon/__init__.py").read_text()).group(1)
+
+    def one(job):
+        _, path = job
+        text = (src / path).read_text()
+        h, store = key_of(path, text)
+        old = json.loads(store.read_text()) if store.exists() else None
+        if not force and old and old.get("hash") == h and old.get("propagon") == version:
+            return
+        r = dict(run_script(path, split_script(text)[1], src, ARGV.get(path, []), jobs > 1), hash=h, script=path)
+        err = [c for c in r["cells"] if c.get("error")]
+        if err:                                      # keep the stored output
+            print(f"FAILED   {path}: {err[0]['error']}", flush=True)
+            return
+        if jobs > 1 and old and len(old["cells"]) == len(r["cells"]):      # scripts that share the computer take longer: keep the run times
+            for u, v in zip(old["cells"], r["cells"]):
+                v["secs"], v["out"] = u["secs"], keep_times(u["out"], v["out"])
+        store.write_text(json.dumps(r, indent=1) + "\n")
+        changed = [(x, y) for u, v in zip(old["cells"], r["cells"]) for x, y in zip(u["out"].splitlines(), v["out"].splitlines()) if x != y] if old else []
+        print(f"{'changed ' if changed else 'the same'} {path} ({(old or {}).get('propagon')} to {version}, {sum(c['secs'] for c in r['cells']):.0f} s)", flush=True)
+        for x, y in changed:
+            print(f"    - {x}\n    + {y}", flush=True)
+    with ThreadPoolExecutor(jobs) as pool:
+        list(pool.map(one, todo))
 
 
 # ---------------------------------------------------------------- page parts
@@ -374,7 +422,7 @@ def changelog(src, line, release):
         return "", ""
     items, cur = [], None
     paras = []
-    for ln in sec.splitlines():
+    for ln in re.split(r"^Known limits", sec, flags=re.M)[0].splitlines():
         if re.match(r"^\s*[-*] ", ln):
             cur = [re.sub(r"^\s*[-*] ", "", ln).strip()]
             items.append(cur)
@@ -590,7 +638,8 @@ def notebook(t, src, steps_by_script):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--src", default=str(ROOT.parent / "propagon"))
-    ap.add_argument("--run", action="store_true", help="run scripts whose code changed since their stored output")
+    ap.add_argument("--run", action="store_true", help="run scripts whose code or Propagon version changed since their stored output")
+    ap.add_argument("--jobs", type=int, default=1, help="scripts to run at the same time")
     ap.add_argument("--force", action="store_true", help="with --run: run every selected script again")
     ap.add_argument("--only", help="ids starting with this (with --run)")
     ap.add_argument("--skip", default="", help="comma-separated ids not to run (with --run)")
@@ -607,6 +656,9 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     DATA.mkdir(parents=True, exist_ok=True)
     NB.mkdir(parents=True, exist_ok=True)
+    if a.run:
+        run_all([(t[0], p) for t in TUTORIALS for p in t[4] if (not a.only or t[0].startswith(a.only)) and t[0] not in a.skip.split(",")],
+                src, a.force, a.jobs)
     groups = {k: [] for k in LINE}
     index_rows = {k: [] for k in LINE}
     missing = []
@@ -618,20 +670,8 @@ def main():
             text = (src / path).read_text()
             doc, steps = split_script(text)
             steps_by_script[path] = (doc, steps)
-            h = hashlib.sha256((text + json.dumps(ARGV.get(path, []))).encode()).hexdigest()[:16]
-            store = DATA / (path.replace("/", "__").replace(".py", ".json"))
+            h, store = key_of(path, text)
             old = json.loads(store.read_text()) if store.exists() else None
-            want = a.run and (not a.only or tid.startswith(a.only)) and tid not in a.skip.split(",")
-            if want and (a.force or not old or old.get("hash") != h):
-                print(f"running {path} ...", flush=True)
-                r = run_script(path, steps, src, ARGV.get(path, []))
-                r["hash"] = h
-                r["script"] = path
-                store.write_text(json.dumps(r, indent=1) + "\n")
-                old = r
-                err = [c for c in r["cells"] if c.get("error")]
-                if err:
-                    print(f"  FAILED: {err[0]['error']}")
             if old and old.get("hash") == h:
                 results[path] = old
             else:

@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">System 3.0 · 6G evaluation and ns-3</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold"><summary><span>Channel model</span><i>72</i></summary>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>73</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -117,6 +117,7 @@
 <a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -166,7 +167,7 @@
 <p>python examples/system/15_imt2030.py # about 25 minutes on one core, 10 GB of memory python examples/system/15_imt2030.py --quick # about 3 minutes</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 8 min on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 8 min on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 <p>The outputs below come from <code>python examples/system/15_imt2030.py --quick</code>, the short form of the study; without <code>--quick</code> it runs the full study, with the numbers of the guide.</p>
 </div>
 <h2 id="release">What System 3.0 added</h2>
@@ -223,10 +224,10 @@ se = {c: se[c] for c in CASES}
 for name, v in se.items():
     print(f"{name:22s} avg {v['avg']:6.2f} bit/s/Hz/TRxP  5 % {v['p5']:.3f} bit/s/Hz  layers {v['mean_layers']}"
           f"  [{v['seconds']:.0f} s]", flush=True)</code></pre>
-<pre class="out">InH-7GHz-64T           avg  16.63 bit/s/Hz/TRxP  5 % 0.565 bit/s/Hz  layers 11.8  [11 s]
-DenseUrban-7GHz-128T   avg  18.40 bit/s/Hz/TRxP  5 % 0.586 bit/s/Hz  layers 13.53  [172 s]
-DenseUrban-4GHz-128T   avg  19.11 bit/s/Hz/TRxP  5 % 0.682 bit/s/Hz  layers 13.71  [173 s]
-Rural-4GHz-128T        avg  18.42 bit/s/Hz/TRxP  5 % 0.482 bit/s/Hz  layers 12.27  [145 s]</pre>
+<pre class="out">InH-7GHz-64T           avg  16.63 bit/s/Hz/TRxP  5 % 0.565 bit/s/Hz  layers 11.8  [16 s]
+DenseUrban-7GHz-128T   avg  18.55 bit/s/Hz/TRxP  5 % 0.618 bit/s/Hz  layers 13.72  [242 s]
+DenseUrban-4GHz-128T   avg  19.15 bit/s/Hz/TRxP  5 % 0.721 bit/s/Hz  layers 13.81  [211 s]
+Rural-4GHz-128T        avg  18.42 bit/s/Hz/TRxP  5 % 0.482 bit/s/Hz  layers 12.27  [166 s]</pre>
 <h2 id="s1-4">4. NR IMT-2020 cases of System 1.2 (noise-limited SRS, as there) for reference</h2>
 <pre><code class="language-python">nr = {}
 mimo = json.loads((root / "system-mimo.json").read_text())["imt2020"]["rows"]
@@ -278,12 +279,12 @@ if not quick:
   Average spectral efficiency, DL (bit/s/Hz/TRxP)                Indoor Hotspot req     27.0  Propagon    16.633  NOT met   InH-7GHz-64T
   5th percentile user spectral efficiency, DL (bit/s/Hz)         Indoor Hotspot req      0.9  Propagon    0.5645  NOT met   InH-7GHz-64T
   Area traffic capacity, DL (Mbit/s/m2, 400 MHz)                 Indoor Hotspot req     40.0  Propagon     13.31  NOT met   InH-7GHz-64T
-  Average spectral efficiency, DL (bit/s/Hz/TRxP)                Dense Urban    req     23.4  Propagon    18.397  NOT met   DenseUrban-7GHz-128T
-  5th percentile user spectral efficiency, DL (bit/s/Hz)         Dense Urban    req    0.675  Propagon    0.5857  NOT met   DenseUrban-7GHz-128T
-  5th percentile user data rate, DL (Mbit/s, 400 MHz)            Dense Urban    req    300.0  Propagon     234.3  NOT met   DenseUrban-7GHz-128T
-  Average spectral efficiency, DL (bit/s/Hz/TRxP)                Dense Urban    req     23.4  Propagon    19.111  NOT met   DenseUrban-4GHz-128T
-  5th percentile user spectral efficiency, DL (bit/s/Hz)         Dense Urban    req    0.675  Propagon    0.6825  met   DenseUrban-4GHz-128T
-  5th percentile user data rate, DL (Mbit/s, 300 MHz)            Dense Urban    req    300.0  Propagon     204.7  NOT met   DenseUrban-4GHz-128T
+  Average spectral efficiency, DL (bit/s/Hz/TRxP)                Dense Urban    req     23.4  Propagon    18.546  NOT met   DenseUrban-7GHz-128T
+  5th percentile user spectral efficiency, DL (bit/s/Hz)         Dense Urban    req    0.675  Propagon    0.6182  NOT met   DenseUrban-7GHz-128T
+  5th percentile user data rate, DL (Mbit/s, 400 MHz)            Dense Urban    req    300.0  Propagon     247.3  NOT met   DenseUrban-7GHz-128T
+  Average spectral efficiency, DL (bit/s/Hz/TRxP)                Dense Urban    req     23.4  Propagon    19.147  NOT met   DenseUrban-4GHz-128T
+  5th percentile user spectral efficiency, DL (bit/s/Hz)         Dense Urban    req    0.675  Propagon    0.7209  met   DenseUrban-4GHz-128T
+  5th percentile user data rate, DL (Mbit/s, 300 MHz)            Dense Urban    req    300.0  Propagon     216.3  NOT met   DenseUrban-4GHz-128T
   Average spectral efficiency, DL (bit/s/Hz/TRxP)                Rural          req      9.9  Propagon    18.417  met   Rural-4GHz-128T
   5th percentile user spectral efficiency, DL (bit/s/Hz)         Rural          req     0.36  Propagon    0.4823  met   Rural-4GHz-128T
   Peak spectral efficiency, DL (bit/s/Hz)                        any            req     60.0  Propagon     58.43  NOT met   NR maximum: 8 layers, 1024QAM

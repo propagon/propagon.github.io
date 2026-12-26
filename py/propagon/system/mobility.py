@@ -61,7 +61,7 @@ import numpy as np
 from ..layout import hex_sites, wraparound_offsets
 from ..random_fields import GaussianField
 from .budget import thermal_noise_dbm
-from .network import Cell, DropRule, Network
+from .network import Cell, DropRule, Network, require_one_carrier
 
 DT = 0.01                     # simulation step: one LTE / NR radio frame, the RLM sample period
 SPEED_OF_LIGHT = 299_792_458.0
@@ -1448,6 +1448,7 @@ class MobilitySimulation:
                  trace: int = 0):
         if mode not in ("hotspot", "large-area"):
             raise ValueError("mode must be 'hotspot' or 'large-area'")
+        require_one_carrier(net, "MobilitySimulation")
         self.net = net
         if handover is None:
             handover = Handover()

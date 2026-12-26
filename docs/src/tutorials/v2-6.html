@@ -2,7 +2,7 @@
 <p>Runs on the CPU with NumPy in under a minute.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 46 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 46 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v2.6 added</h2>
 <ul><li>Scene objects: new <code>propagon.objects</code> with <code>SceneObject</code> and the shapes <code>box</code>, <code>car</code>, <code>van</code>, <code>bus</code>, <code>truck</code>, <code>drone</code> and <code>mesh_object</code>. Each has a <code>position</code>, an <code>orientation</code> (yaw, pitch, roll), a <code>scale</code>, a <code>material</code>, a <code>velocity</code> and an <code>angular_velocity</code>. <code>Scene.add_object</code> places one. Upright boxes and extruded shapes diffract at their corners and roof edges like buildings; tilted shapes and meshes reflect, refract and scatter.</li><li>Scene editing: <code>Scene.remove</code> (objects or buildings, by name, index or object), <code>Scene.edit(add=, remove=)</code> and <code>Scene.set_material</code>. Setting an object's position, orientation, scale or material changes the scene. Ray tracers rebuild their geometry automatically at the next trace (<code>RayTracer.update()</code> does it at once). <code>Scene.version</code> counts the changes.</li><li>Doppler: <code>trace(..., tx_velocity=, rx_velocity=)</code> and <code>trace_many</code> fill <code>Paths.doppler</code> (Hz) from the velocities of the transmitter, the receivers and every moving object a path touches (reflection, diffraction and scattering points; rotation included). The function is <code>propagon.raytrace.path_doppler</code>. With nothing moving, the Doppler is zero and the paths are exactly those of 2.5.</li><li>Time series: <code>RayTracer.trace_series(tx, rx, fc, times, ...)</code> re-traces the moving scene at each time (<code>Scene.step</code> moves the objects; constant turn rates follow circular arcs) and puts the objects back. <code>Paths.to_channel(times=)</code> turns each path by its Doppler shift for snapshots around one trace. Over 3 ms this agrees with re-tracing to 0.07 % (narrowband channel) in the tests.</li><li>Checks: the Doppler of each path equals the change of its re-traced delay to a few mHz (moving and rotating bus, tilted mesh, mixed paths, scattering). Against NVIDIA Sionna RT 2.2.1 (<code>tools/compare_sionna_rt.py export-doppler</code> / <code>sionna-doppler</code> / <code>compare-doppler</code>, <code>docs/doppler-benchmark.json</code>): on the 8 by 8 grid with 24 vehicles, a moving roadside unit and 400 moving receivers at 28 GHz, 522 paths are found by both and 2 only by Sionna. Their Doppler shifts agree to 0.0005 Hz (median), 0.007 Hz at most, out of up to 5.1 kHz, including the 24 paths that reflect off moving vehicles.</li><li>Example 32, <code>tests/test_moving.py</code>.</li></ul>
@@ -42,12 +42,12 @@ for t, gg, fd, k in sorted(zip(p.delay[0, v] * 1e9, g, p.doppler[0, v], p.kind[0
     406.08   -104.5     +21.5  reflection
     406.57   -108.3     -21.5  reflection
     406.57   -108.3     +21.5  reflection
-    408.28   -164.4      -5.2  diffraction
     408.28   -151.9     +32.5  diffraction
+    408.28   -151.9      -5.2  diffraction
     408.48   -106.4     -25.6  reflection
-    408.77   -168.2      -5.2  diffraction
     408.77   -155.7     +32.5  diffraction
-    411.12   -139.9     +44.3  diffraction</pre>
+    408.77   -155.7      -5.2  diffraction
+    411.12   -139.9      -3.7  diffraction</pre>
 <h2 id="step-3">3. The channel over 2 ms from this one trace (each path turns by its Doppler) </h2>
 <pre><code class="language-python">ts = np.linspace(0, 2e-3, 21)
 ch = p.to_channel(times=ts)[0]

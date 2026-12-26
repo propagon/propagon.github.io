@@ -1,0 +1,72 @@
+<p class="crumb-mod"><code>from propagon.fullwave import landcover</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/landcover.py">propagon/fullwave/landcover.py</a></p>
+<p>Waves over farm land: hills with trees, hedges and houses on them.</p>
+<p><a href="{{docs}}api/propagon.fullwave.overland/#TerrainWave"><code>TerrainWave</code></a> solves for bare ground. On farm land the wave also meets what stands on it, and a phone or a car is lower than most of that: over 10 km of road in Denmark bare hills take 9 dB less than measured. Here the wave passes through and over the land cover:</p>
+<pre><code class="language-python">from propagon import fullwave as fw
+land = [fw.Cover(300, 304, 6.0), fw.Cover(900, 1100, 15.0), fw.Cover(1500, 1510, 7.0, "house")]
+w = fw.LandWave(x, z, 970e6, height=10, cover=land)             # a mast of 10 m at x = 0
+w.loss_db([500, 1300, 1600], 1.5)                               # extra loss over empty space</code></pre>
+<p>The method is the parabolic equation: the field on a vertical line is carried forward step by step. A step is a rational function of the exact one-way operator (Collins), good for waves up to 40 degrees from the ground. The heights are counted from the ground, which is straight between two points of the profile; where its slope changes, the wave turns against it (Beilis and Tappert). Ground, both polarizations and the round planet are those of <code>TerrainWave</code>, and both agree on bare hills. Trees and houses are regions that weaken the wave.</p>
+<p>What it leaves out: waves that come back, waves that go around a house or a wood sideways, and the light that leaves and branches scatter out of the way. Slopes steeper than about 15 degrees and antennas lower than half a wavelength need <code>TerrainWave</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Cover"><code>Cover</code></a></td><td>class · Something that stands on the ground from start to end (m along the profile) and is height m high.</td></tr>
+<tr><td><a href="#LandWave"><code>LandWave</code></a></td><td>class · The field of an antenna height m over a profile x, z (m) with land cover, at the frequency fc (Hz).</td></tr>
+<tr><td><a href="#cover_from_heights"><code>cover_from_heights</code></a></td><td>Land cover from the heights (m) of what stands at the places x along the profile, such as those of fetch_tree_heights. Heights are rounded to metres; what is lower than least is left out.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Cover" class="api-h"><span class="k">class</span>Cover</h2>
+<div class="api-sig"><b>Cover</b>(
+    start: float,
+    end: float,
+    height: float,
+    kind: object = 'trees',
+    base: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/landcover.py#L49">source</a></p>
+<p>Something that stands on the ground from <code>start</code> to <code>end</code> (m along the profile) and is <code>height</code> m high.</p>
+<p><code>kind</code>: <code>"trees"</code> (also hedges and woods; <code>tree_loss_db</code>), <code>"house"</code> (2 dB per metre), a medium of <a href="{{docs}}api/propagon.volumes/"><code>propagon.volumes</code></a> such as <code>"oak"</code>, whose loss is that of the direct wave alone, or a loss in dB per metre. <code>base</code>: height of its lower side, such as the first branches.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Cover.loss_db_per_m">loss_db_per_m</h3>
+<div class="api-sig"><b>loss_db_per_m</b>(fc: float, pol: str = 'vertical') -&gt; float</div>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LandWave" class="api-h"><span class="k">class</span>LandWave</h2>
+<div class="api-sig"><b>LandWave</b>(
+    x,
+    z,
+    fc: float,
+    height: float,
+    ground='medium-dry-ground',
+    cover=(),
+    radius: float | None = None,
+    position: float = 0.0,
+    angle: float = 40.0,
+    top: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/landcover.py#L205">source</a></p>
+<p>The field of an antenna <code>height</code> m over a profile <code>x, z</code> (m) with land cover, at the frequency <code>fc</code> (Hz).</p>
+<p><code>cover</code>: a list of <a href="#Cover"><code>Cover</code></a>; <code>ground</code>: a material, a <a href="{{docs}}api/propagon.fullwave.ground/#LayeredGround"><code>LayeredGround</code></a> or a list <code>[(start, ground), ...]</code>; <code>radius</code>: radius of the planet in m, 8.5e6 for the Earth with its usual air (default: flat); <code>position</code>: where the antenna stands along the profile. <code>angle</code>: steepest waves that count, in degrees; <code>top</code>: how high over the ground the field is followed, in m (default from the hills and the frequency).</p>
+<div class="api-meth">
+<h3 class="api-m" id="LandWave.surface">surface</h3>
+<div class="api-sig"><b>surface</b>(x)</div>
+<p>Height of the ground at <code>x</code>.</p>
+<h3 class="api-m" id="LandWave.field">field</h3>
+<div class="api-sig"><b>field</b>(x, height, pol: str = 'vertical', above: str = 'ground')</div>
+<p>Complex field at distance <code>x</code> and <code>height</code> over the field at the same place in empty space, as in <a href="{{docs}}api/propagon.fullwave.overland/#TerrainWave.field"><code>TerrainWave.field</code></a>. All places are answered in one pass: ask for many at once.</p>
+<h3 class="api-m" id="LandWave.loss_db">loss_db</h3>
+<div class="api-sig"><b>loss_db</b>(x, height, pol: str = 'vertical', above: str = 'ground')</div>
+<p>Extra loss in dB over free space.</p>
+<h3 class="api-m" id="LandWave.path_gain_db">path_gain_db</h3>
+<div class="api-sig"><b>path_gain_db</b>(x, height, pol: str = 'vertical', above: str = 'ground')</div>
+<p>Path gain in dB between antennas without gain.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="cover_from_heights" class="api-h"><span class="k">def</span>cover_from_heights</h2>
+<div class="api-sig"><b>cover_from_heights</b>(x, heights, kind='trees', least: float = 2.0) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/landcover.py#L72">source</a></p>
+<p>Land cover from the heights (m) of what stands at the places <code>x</code> along the profile, such as those of <a href="{{docs}}api/propagon.terrain/#fetch_tree_heights"><code>propagon.terrain.fetch_tree_heights</code></a>. Heights are rounded to metres; what is lower than <code>least</code> is left out.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.2.0 (354a369) by <code>tools/build_api.py</code>.</p>

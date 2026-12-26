@@ -22,7 +22,7 @@
     scs: float = 30000.0,
     n_prb: int | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L262">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L263">source</a></p>
 <p>Per-user MIMO channels to the explicit cells, built from the traced paths of <a href="#rt_link_budget"><code>rt_link_budget</code></a>.</p>
 <p>Interface of <a href="{{docs}}api/propagon.system.fading/#NetworkChannel"><code>NetworkChannel</code></a>: <code>links</code> (explicit cells per user: every sector of its <code>n_sites</code> strongest sites, the serving site always included), <code>user_coefficients</code> (one ray per path: coefficients (P, Nr, Nt) with the carrier phase, absolute delays and Doppler shifts), <a href="{{docs}}api/propagon.cosim.channel/#response"><code>response</code></a> (channel per resource block at any times), <code>residual_dbm</code> and <code>wideband_power_db</code>. The UE array and orientations come from the link budget. Over a slot-level run the path set is fixed and each path turns with its Doppler shift, which is exact while the users move a fraction of a metre; for longer tracks use <a href="#rt_trajectory"><code>rt_trajectory</code></a>.</p>
 <div class="api-meth">
@@ -57,7 +57,7 @@
     scs: float,
     samples_per_rbg: int
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L390">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L391">source</a></p>
 <p>Channels of moving users along their tracks.</p>
 <p><code>H (T, U, C, S, Nr, Nt)</code> complex64: the channel of every user to every cell at <code>freqs (S,)</code> (offsets from the carrier) in each of <code>T</code> slots; <code>positions (T, U, 3)</code>; <code>coupling_db (T, U, C)</code> (as in <a href="#rt_link_budget"><code>rt_link_budget</code></a>); <code>retraced (T,)</code> marks the slots where the paths were traced again (in between each path turns with its Doppler shift); <code>lb</code>: the link budget of the first slot (serving cells, powers); <code>n_prb</code>, <code>scs</code>, <code>samples_per_rbg</code>: the resource layout of <code>freqs</code>.</p>
 <div class="api-meth">
@@ -78,7 +78,7 @@
     radio_map: object,
     info: dict = dict()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L487">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L489">source</a></p>
 <p>Maps of a network on a <a href="{{docs}}api/propagon.radiomap/#MapSurface"><code>MapSurface</code></a>.</p>
 <p><code>rx_dbm (C, M)</code> received power of every cell (best beam of its codebook when one is given), <code>serving (M,)</code>, <code>sinr_db (M,)</code> with every other cell at <code>load</code> (share of its power), <code>se (M,)</code> bit/s/Hz from the NR MCS table at 10 % BLER (<a href="{{docs}}api/propagon.system.abstraction/#LinkAbstraction.thresholds_db"><code>LinkAbstraction.thresholds_db</code></a>) and <code>rate_mbps (M,)</code> the cell's spectral efficiency times its bandwidth, shared equally among <code>users_per_cell</code> (rate of one user of a loaded cell). <code>radio_map</code>: the <a href="{{docs}}api/propagon.radiomap/#RadioMap"><code>RadioMap</code></a>.</p>
 <div class="api-meth">
@@ -137,7 +137,7 @@
     samples_per_rbg: int = 2,
     rbg_config: int = 1
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L375">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L376">source</a></p>
 <p>Frequency samples (offsets from the carrier, Hz) at which <a href="{{docs}}api/propagon.system.simulation/#SystemSimulation"><code>SystemSimulation</code></a> evaluates the channel: <code>samples_per_rbg</code> per resource-block group of TS 38.214 (<code>rbg_config</code>).</p>
 </div>
 <div class="api-obj">
@@ -161,7 +161,7 @@
     seed: int | None = 0,
     **tracer_kw
 ) -&gt; RTTrajectory</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L418">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L419">source</a></p>
 <p>Re-trace users moving in straight lines and return the channel of every slot.</p>
 <p>Users start at <code>start (U, 3)</code> and move either to <code>end (U, 3)</code> over the <code>n_slots</code> slots or with <code>velocity (U, 3)</code> m/s. Every <code>retrace_every</code> slots the paths are traced again at the users' current positions (all sites at once); in between every path keeps its geometry and turns by its Doppler shift. The slot is 1 ms / 2^mu for the subcarrier spacing <code>scs</code> (default 30 kHz below 10 GHz, else 120 kHz); the frequency samples are those of <a href="#sample_frequencies"><code>sample_frequencies</code></a> for <code>n_prb</code> PRBs (default 90 % of the bandwidth), so <a href="{{docs}}api/propagon.system.batched/#BatchedSimulation.from_trajectory"><code>BatchedSimulation.from_trajectory</code></a> can run on them directly.</p>
 </div>
@@ -180,7 +180,7 @@
     rx_antenna=None,
     **tracer_kw
 ) -&gt; NetworkMap</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L522">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/rtnet.py#L524">source</a></p>
 <p>Serving cell, SINR, spectral efficiency and rate maps of <code>net</code> on <code>surface</code>, ray traced (<a href="{{docs}}api/propagon.radiomap/#radio_map"><code>propagon.radiomap.radio_map</code></a> with every cell's antenna, orientation and power). <code>codebooks</code>: optional list (one per cell) of beam codebooks (B, ports); each point then sees the best beam of its serving cell and the average beam power of the others.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.2.0 (354a369) by <code>tools/build_api.py</code>.</p>

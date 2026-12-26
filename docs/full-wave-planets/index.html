@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">The Moon and Mars</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -253,7 +253,7 @@ planets.mars_air().loss_db(183.3e9)      # a line of water vapor</code></pre>
           <tr><td>Hills with slopes up to 55 degrees, all waves solved together</td><td>0.4 to 0.5 dB</td><td>0.2 to 2.2 dB</td></tr>
         </tbody></table></div>
       <p>A link must have the same loss in both directions. Over 66 links in hilly ground the median difference is 0.006 dB.</p>
-      <p>There is no published measurement of a link over hills on the Moon yet. We compared a drive over 10 km of farm land in Denmark at 970 MHz instead. The computed loss follows the measured one with a correlation of 0.91 and a spread of 5.5 dB, against 6.4 dB for ITU-R P.526. On average it is 9.5 dB too low. The published heights show no trees and houses, which probably explains most of this.</p>
+      <p>There is no published measurement of a link over hills on the Moon yet. We compared a drive over 10 km of farm land in Denmark at 970 MHz instead. The computed loss follows the measured one with a correlation of 0.91 and a spread of 5.5 dB, against 6.4 dB for ITU-R P.526. On average it is 9.4 dB too low, because the published heights show no trees and houses. The next section adds them.</p>
       <h2 id="earth">Hills on Earth</h2>
       <p>The solver takes any height map. The air of the Earth bends waves a little, and <code>effective_radius</code> includes that.</p>
 <pre><code>import propagon as pg
@@ -262,19 +262,38 @@ hills = pg.fetch_dem(37.735, -122.475, 37.770, -122.425)
 city = pg.Scene()
 hills.add_to(city, mesh=False)
 rt = pg.RayTracer(city, terrain_waves=dict(average=20))</code></pre>
+      <h2 id="farm">Farm land with trees and houses</h2>
+      <p>Height maps show the ground, but no trees, hedges and houses. <code>LandWave</code> takes them along. It follows the wave from the antenna over the crowns, through them, and down behind them. Tree heights come from an open map of the whole Earth, or from your own list.</p>
+<pre><code>from propagon import fullwave
+from propagon.terrain import fetch_tree_heights
+
+trees = fetch_tree_heights(lat, lon)              # metres, at places along the link
+cover = fullwave.cover_from_heights(s, trees)     # s: distances of these places in metres
+cover += [fullwave.Cover(3500, 3515, 7, "house")] # from, to, height
+wave = fullwave.LandWave(x, z, 868e6, height=10, radius=8.5e6, cover=cover)
+wave.loss_db([1000, 2000, 3000], 1.5)             # dB beyond free space</code></pre>
+      <p>We compared it with two measured drives. Nothing was fitted to them. The table shows how much the computed loss differs from the measured one on average. A minus sign means too little loss.</p>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Drive</th><th>Bare ground</th><th>With trees</th><th>With trees and houses</th></tr></thead>
+        <tbody>
+          <tr><td>10 km of road in Denmark, 970 MHz</td><td>-9.4 dB</td><td>-1.5 dB</td><td>+2.5 dB</td></tr>
+          <tr><td>Roads of a farm in North Carolina, 915 MHz</td><td>-8.2 dB</td><td>-2.4 dB</td><td>-1.4 dB</td></tr>
+        </tbody></table></div>
+      <p>The average gets better, single places do not: they still differ by 6 to 8 dB, against 5 dB over bare ground. The trees are those of today, and the Danish drive is from before 1995. For the farm, neither the height of the receivers nor the gain of the antennas is published. We took 10 m and 0 dB. With receivers at 6 m the three numbers are -5.2, 0.5 and 2.9 dB, and at 15 m they are -12.1, -6.5 and -5.3 dB. A third drive, in the Bekaa valley in Lebanon, could not decide. About 20 dB are missing there at every distance, with and without trees, probably in the receiver.</p>
+      <p>Over bare hills both solvers agree within 0.04 dB in 95 % of the places. A crown takes 0.4 dB per metre at 868 MHz by the formula of Weissberger, and a house 2 dB per metre. You can give your own values. A line of 5 km with 140 pieces of wood and hedge takes a few seconds.</p>
       <h2 id="speed">Speed</h2>
       <p>One line of 4 km takes 0.1 to 0.2 seconds between 450 MHz and 2.4 GHz with <code>pip install propagon[fast]</code>, and 0.6 to 3 seconds without. A line of 100 km at 2.4 GHz takes about 2 seconds. A map of 100 x 100 places on 8 x 8 km takes 12 seconds on a computer with four cores. Ground far behind acts through a few sources instead of all its pieces, which is where the speed comes from. The first use of a place downloads its heights in 5 to 30 seconds. After that they come from your disk.</p>
       <h2 id="limits">What is left out</h2>
       <ul>
-        <li>Over farm land on Earth the loss comes out too low, by 9.5 dB on average in the one drive that we compared. Height maps show no trees, hedges and houses, which probably explains most of it. With a few measurements of your own you can take out the average difference. The spread that is left was 5.5 dB.</li>
+        <li>The ray tracer's wave over the hills (<code>terrain_waves=True</code>) does not see trees and houses. <code>LandWave</code> does, for one line at a time.</li>
+        <li><code>LandWave</code> stays in one vertical slice too. A wave that goes around a house or along a street is missing, so with many houses on the line the loss comes out too high.</li>
         <li>A wave stays in the vertical slice between the two antennas. Waves that go around the side of a hill, or that a slope beside the link reflects, are not computed.</li>
         <li>Waves that come back from hills behind the receiver are not computed. For slopes above 50 degrees the errors grow to 2 dB.</li>
         <li>Where a place loses more than about 70 dB beyond free space, the loss is uncertain by several dB. A finer <code>detail=0.075</code> goes 10 dB deeper.</li>
         <li>Stones that the height map does not show count only as a rough surface (<code>roughness</code>).</li>
-        <li>Buildings and trees that stand on the ground give paths of their own, but the wave over the hills does not see them.</li>
         <li>Near the poles <code>skyline</code> sees only the hills inside the map of the polar region, which ends about 90 km from the south pole.</li>
       </ul>
-      <p style="font-size:14px;color:var(--mute)">Height maps: NASA/GSFC/MIT (LOLA and MOLA), JAXA (SELENE), ESA/DLR/FU Berlin (Mars Express HRSC), NASA/GSFC/Arizona State University (LROC), NASA/JPL-Caltech/University of Arizona (HiRISE) and the USGS. Lunar soil and temperature: <a href="https://arxiv.org/abs/1711.00977">Hayne et al., 2017</a>. Radio telescopes: Zhang et al., 2012, as quoted in <a href="https://arxiv.org/abs/1312.5956">arXiv:1312.5956</a>. Apollo 17: <a href="https://arxiv.org/abs/2611.38758">arXiv:2611.38758</a>. Relay orbits: <a href="https://arxiv.org/abs/2510.25161">Iiyama and Gao, 2025</a>. Sky noise: <a href="https://arxiv.org/abs/1912.12699">Braun et al., 2019</a>. Dust: <a href="https://arxiv.org/abs/2008.01968">Chen-Chen et al., 2020</a>, and <a href="https://arxiv.org/abs/2412.10921">arXiv:2412.10921</a> for the lossy grains. Danish hills: Hviid et al., 1995, <a href="https://doi.org/10.1109/8.366349">doi:10.1109/8.366349</a>, read from figures in <a href="https://arxiv.org/abs/2603.02529">arXiv:2603.02529</a> and <a href="https://arxiv.org/abs/2611.32698">arXiv:2611.32698</a>. Except for the times, all numbers on this page come from <code>tools/check_planets.py</code> in the simulator.</p>
+      <p style="font-size:14px;color:var(--mute)">Height maps: NASA/GSFC/MIT (LOLA and MOLA), JAXA (SELENE), ESA/DLR/FU Berlin (Mars Express HRSC), NASA/GSFC/Arizona State University (LROC), NASA/JPL-Caltech/University of Arizona (HiRISE) and the USGS. Lunar soil and temperature: <a href="https://arxiv.org/abs/1711.00977">Hayne et al., 2017</a>. Radio telescopes: Zhang et al., 2012, as quoted in <a href="https://arxiv.org/abs/1312.5956">arXiv:1312.5956</a>. Apollo 17: <a href="https://arxiv.org/abs/2611.38758">arXiv:2611.38758</a>. Relay orbits: <a href="https://arxiv.org/abs/2510.25161">Iiyama and Gao, 2025</a>. Sky noise: <a href="https://arxiv.org/abs/1912.12699">Braun et al., 2019</a>. Dust: <a href="https://arxiv.org/abs/2008.01968">Chen-Chen et al., 2020</a>, and <a href="https://arxiv.org/abs/2412.10921">arXiv:2412.10921</a> for the lossy grains. Danish hills: Hviid et al., 1995, <a href="https://doi.org/10.1109/8.366349">doi:10.1109/8.366349</a>, read from figures in <a href="https://arxiv.org/abs/2603.02529">arXiv:2603.02529</a> and <a href="https://arxiv.org/abs/2611.32698">arXiv:2611.32698</a>. Farm in North Carolina: Vargas Villar et al., 2026, read from figures in <a href="https://arxiv.org/abs/2604.06444">arXiv:2604.06444</a>. Tree heights: High Resolution Canopy Height Maps, Meta and World Resources Institute, CC BY 4.0, <a href="https://arxiv.org/abs/2304.07213">Tolan et al., 2024</a>. Bekaa valley: <a href="https://doi.org/10.5281/zenodo.1560654">doi:10.5281/zenodo.1560654</a>. Except for the times and the Bekaa valley, all numbers on this page come from <code>tools/check_planets.py</code> and <code>tools/check_landcover.py</code> in the simulator.</p>
 <script src="../../assets/charts.js?v=056171c0"></script>
 <script>
 (async () => {
@@ -314,7 +333,7 @@ rt = pg.RayTracer(city, terrain_waves=dict(average=20))</code></pre>
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/full-wave-planets.html">Edit this page on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../full-wave-people/"><span>Previous</span>People and worn antennas</a><a class="next" href="../live-twin/"><span>Next</span>The live twin</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#how">How it works</a><a href="#map">Coverage maps</a><a href="#hills">Real hills against the usual formula</a><a href="#resolution">How fine must the map be?</a><a href="#line">One line of heights</a><a href="#relays">Relay satellites</a><a href="#ground">Antennas on the ground: Apollo 17</a><a href="#noise">Temperature and noise</a><a href="#air">Air and dust of Mars</a><a href="#exact">How exact is it?</a><a href="#earth">Hills on Earth</a><a href="#speed">Speed</a><a href="#limits">What is left out</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#how">How it works</a><a href="#map">Coverage maps</a><a href="#hills">Real hills against the usual formula</a><a href="#resolution">How fine must the map be?</a><a href="#line">One line of heights</a><a href="#relays">Relay satellites</a><a href="#ground">Antennas on the ground: Apollo 17</a><a href="#noise">Temperature and noise</a><a href="#air">Air and dust of Mars</a><a href="#exact">How exact is it?</a><a href="#earth">Hills on Earth</a><a href="#farm">Farm land with trees and houses</a><a href="#speed">Speed</a><a href="#limits">What is left out</a></nav>
 </div>
 </main>
 <footer class="site">

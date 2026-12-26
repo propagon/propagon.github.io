@@ -35,7 +35,9 @@ antenna panel (:meth:`~propagon.fullwave.cell.Cell.element_pattern`).
 Ground is a third case. Antennas on it or just above it need the field over flat
 layers (:mod:`~propagon.fullwave.ground`), and hills bend and shadow waves in ways
 that rays on a height map miss: :mod:`~propagon.fullwave.overland` solves the
-wave over a slice of terrain, on a round planet, for kilometres at a time.
+wave over a slice of terrain, on a round planet, for kilometres at a time, and
+:mod:`~propagon.fullwave.landcover` does it with trees, hedges and houses on the
+ground.
 
 Modules: :mod:`~propagon.fullwave.mom` (method of moments), :mod:`~propagon.fullwave.fast`
 (the same for large metal bodies, without the full matrix), :mod:`~propagon.fullwave.shapes`
@@ -43,7 +45,8 @@ Modules: :mod:`~propagon.fullwave.mom` (method of moments), :mod:`~propagon.full
 :mod:`~propagon.fullwave.cell` (finite elements for one period),
 :mod:`~propagon.fullwave.walls` (walls and windows as materials),
 :mod:`~propagon.fullwave.ground` (antennas on layered ground),
-:mod:`~propagon.fullwave.overland` (waves over hills), :mod:`~propagon.fullwave.mie`
+:mod:`~propagon.fullwave.overland` (waves over hills),
+:mod:`~propagon.fullwave.landcover` (hills with trees and houses), :mod:`~propagon.fullwave.mie`
 (exact spheres), :mod:`~propagon.fullwave.integrals`,
 :mod:`~propagon.fullwave.kernels` (compiled filling with numba).
 
@@ -52,12 +55,13 @@ edges per wavelength a metal surface of 20 square wavelengths has about 7,000
 unknowns and takes under a minute on four cores. Larger metal bodies are solved
 without the matrix: a car with 60,000 unknowns needs about 1 GB.
 """
-from . import cell, creeping, edges, fast, ground, integrals, join, kernels, mie, mom, overland, platforms, shapes, walls  # noqa: F401
+from . import cell, creeping, edges, fast, ground, integrals, join, kernels, landcover, mie, mom, overland, platforms, shapes, walls  # noqa: F401
 from .cell import *  # noqa: F401,F403
 from .creeping import *  # noqa: F401,F403
 from .edges import *  # noqa: F401,F403
 from .ground import *  # noqa: F401,F403
 from .join import *  # noqa: F401,F403
+from .landcover import *  # noqa: F401,F403
 from .mom import *  # noqa: F401,F403
 from .overland import *  # noqa: F401,F403
 from .platforms import *  # noqa: F401,F403

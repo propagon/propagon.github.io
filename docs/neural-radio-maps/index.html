@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Neural radio maps</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -134,7 +134,7 @@
 <article class="doc">
 <p class="crumb"><a href="../">Docs</a><span>/</span>AI, tools and performance</p>
 <h1>Neural radio maps</h1> <span class="added">Added in v2.18</span>
-<p><code>propagon.ai.radiomap</code> adds neural radio maps: a convolutional network that has learned Propagon's ray tracer. Given the buildings and one transmitter, it predicts the path gain on a 4 m grid around it (256 x 256 m by default, any size works) and flags the cells that no path reaches. It takes about 0.05 to 0.1 s per map against 3 to 6 s for the ray tracer, and runs in NumPy, so it also runs in the browser.</p>
+<p><code>propagon.ai.radiomap</code> adds neural radio maps: a convolutional network that has learned Propagon's ray tracer. Given the buildings and one transmitter, it predicts the path gain on a 4 m grid around it (256 x 256 m by default, any size works) and flags the cells that no path reaches. It takes about 0.06 s per map against 0.6 s for the ray tracer, and runs in NumPy, so it also runs in the browser.</p>
 <pre><code>from propagon import ai
 from propagon.ai import radiomap
 
@@ -149,17 +149,17 @@ radiomap.NeuralRadioMap(net).save("my_model.json")</code></pre>
       <ul>
         <li><strong>Inputs.</strong> Per cell: building height, inside a building or not, map line of sight, log distance, transmitter height, a marker at the transmitter, the length of the direct ray inside buildings and the largest knife-edge parameter along it.</li>
         <li><strong>Network.</strong> A dilated residual convolutional network (32 channels, receptive field about 500 m, 0.35 MB as JSON) built from the <code>propagon.link.nn</code> layers. It has two outputs per cell: how many dB the cell is below free space, and the probability that a path arrives at all.</li>
-        <li><strong>Training.</strong> 1,240 generated cities (15 to 45 % built up, 6 to 45 m tall, some rotated blocks) with a rooftop or street transmitter, traced with two bounces and diffraction. Training ran 60 passes in 21 minutes on 4 CPU cores. <code>tools/train_radiomap.py</code> in the simulator repository rebuilds the model.</li>
+        <li><strong>Training.</strong> 1,240 generated cities (15 to 45 % built up, 6 to 45 m tall, some rotated blocks) with a rooftop or street transmitter, traced with two bounces and diffraction. Training ran 60 passes in 21 minutes on 4 CPU cores. Since v9.2 the model has learned from maps of v9.1.1; the older one had learned from maps of v2.18. <code>tools/train_radiomap.py</code> in the simulator repository rebuilds the model.</li>
       </ul>
       <h2>Accuracy</h2>
       <p>Against the ray tracer on 10 generated cities the model never saw, on the cells the tracer reaches:</p>
       <div class="status" style="overflow-x:auto"><table>
         <thead><tr><th></th><th>RMSE</th><th>Median error</th></tr></thead>
         <tbody>
-          <tr><td>All cells</td><td>9.8 dB</td><td>3.3 dB</td></tr>
+          <tr><td>All cells</td><td>10.2 dB</td><td>3.4 dB</td></tr>
           <tr><td>Line of sight</td><td>1.1 dB</td><td></td></tr>
-          <tr><td>Non line of sight</td><td>10.6 dB</td><td>4.3 dB</td></tr>
-          <tr><td>Manhattan grid (a layout not in training)</td><td>6.9 dB</td><td>2.3 dB</td></tr>
+          <tr><td>Non line of sight</td><td>11.0 dB</td><td>4.5 dB</td></tr>
+          <tr><td>Manhattan grid (a layout not in training)</td><td>7.5 dB</td><td>2.6 dB</td></tr>
         </tbody></table></div>
       <p>The no-path output flags 69 % of the cells where the tracer finds no path, and wrongly flags 3.5 % of the cells it reaches. For comparison, a constant guess per LOS state gives 15.7 dB RMSE out of line of sight, and a linear fit on the same inputs 12.8 dB.</p>
       <h2>Limits</h2>
