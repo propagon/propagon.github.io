@@ -174,7 +174,7 @@ def _rm_ridge(s, tr):
     return {"excess_db": out.reshape(s.inputs["los"].shape)}
 
 
-@_register("radio-map", "network-generated", "Neural radio map of 2.18, trained on generated cities")
+@_register("radio-map", "network-generated", "Neural radio map of 9.2, trained on generated cities")
 def _rm_bundled(s):
     from ..ai.radiomap import neural_radio_map
     m = neural_radio_map()

@@ -19,6 +19,7 @@
 <tr><td><a href="#terrain_from_latlon"><code>terrain_from_latlon</code></a></td><td>Resample a geographic height grid z (len(lat), len(lon)) onto a local metric grid around origin (default: centre) with spacing metres (default: the native spacing).</td></tr>
 <tr><td><a href="#dem_tiles"><code>dem_tiles</code></a></td><td>Copernicus DEM tile URLs (one per 1 x 1 degree cell) covering a box.</td></tr>
 <tr><td><a href="#fetch_dem"><code>fetch_dem</code></a></td><td>Terrain for any lat/lon box from the Copernicus DEM on AWS Open Data.</td></tr>
+<tr><td><a href="#fetch_tree_heights"><code>fetch_tree_heights</code></a></td><td>Height in m of the trees at places given by latitude and longitude, anywhere on Earth (0: no trees).</td></tr>
 <tr><td><a href="#bullington_loss_db"><code>bullington_loss_db</code></a></td><td>Diffraction loss (dB) over a terrain profile, ITU-R P.526-16 eqs. (49)-(57).</td></tr>
 <tr><td><a href="#terrain_loss_map"><code>terrain_loss_map</code></a></td><td>Bullington terrain-diffraction loss (dB) from tx (x, y, height above terrain) to every point of the grid x by y at z_rx above terrain.</td></tr>
 </tbody></table>
@@ -163,6 +164,18 @@
 <p><code>source</code> <code>"glo30"</code> (1 arc-second) or <code>"glo90"</code> (3 arc-seconds). Only the GeoTIFF blocks that cover the box are downloaded and they are cached in <code>cache_dir</code> (default <code>~/.cache/propagon/dem</code>). Ocean cells without a tile are 0 m. <code>remove_objects_m</code> &gt; 0 strips buildings and trees narrower than that width (morphological opening) from this surface model. Show <code>ATTRIBUTION</code> with results.</p>
 </div>
 <div class="api-obj">
+<h2 id="fetch_tree_heights" class="api-h"><span class="k">def</span>fetch_tree_heights</h2>
+<div class="api-sig"><b>fetch_tree_heights</b>(
+    lat,
+    lon,
+    cache_dir: str | None = None,
+    url: str = TREE_HEIGHTS_URL
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L662">source</a></p>
+<p>Height in m of the trees at places given by latitude and longitude, anywhere on Earth (0: no trees).</p>
+<p>From the open map of Meta and the World Resources Institute (Tolan et al., Remote Sens. Environ. 300, 2024), which has a point about every metre, read from satellite pictures of 2009 to 2020 with a typical error of 3 m. Meant for the places along a link (<code>propagon.fullwave.cover_from_heights</code>): 10 km take some 10 MB. Show <code>TREE_HEIGHTS_ATTRIBUTION</code> with results.</p>
+</div>
+<div class="api-obj">
 <h2 id="bullington_loss_db" class="api-h"><span class="k">def</span>bullington_loss_db</h2>
 <div class="api-sig"><b>bullington_loss_db</b>(
     d_km,
@@ -172,7 +185,7 @@
     fc: float,
     k_factor: float = 4.0 / 3.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L656">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L740">source</a></p>
 <p>Diffraction loss (dB) over a terrain profile, ITU-R P.526-16 eqs. (49)-(57).</p>
 <p><code>d_km</code> (n,) distances from the transmitter (first point 0, last the receiver), <code>h_m</code> (n,) terrain heights, <code>hts</code> / <code>hrs</code> antenna heights above the same datum (m), <code>fc</code> [Hz]. Effective Earth radius <code>k_factor * 6371 km</code>. Returns <code>L_b</code> of eq. (57) (the Bullington part of the complete method of Sec. 4.5; the smooth-Earth correction of Sec. 4.5.2 is not applied).</p>
 </div>
@@ -188,12 +201,14 @@
     n_profile: int = 128,
     k_factor: float = 4.0 / 3.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L688">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/terrain.py#L772">source</a></p>
 <p>Bullington terrain-diffraction loss (dB) from <code>tx</code> (x, y, height above terrain) to every point of the grid <code>x</code> by <code>y</code> at <code>z_rx</code> above terrain.</p>
 </div>
 <h2 id="constants">Constants</h2>
 <table class="api-list"><tbody>
 <tr id="ATTRIBUTION"><td><code>ATTRIBUTION</code></td><td><code>'produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence an...</code></td></tr>
 <tr id="DEM_URLS"><td><code>DEM_URLS</code></td><td><code>{'glo30': ('https://copernicus-dem-30m.s3.amazonaws.com', 10), 'glo90': ('https://coper...</code></td></tr>
+<tr id="TREE_HEIGHTS_URL"><td><code>TREE_HEIGHTS_URL</code></td><td><code>'https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm'</code></td></tr>
+<tr id="TREE_HEIGHTS_ATTRIBUTION"><td><code>TREE_HEIGHTS_ATTRIBUTION</code></td><td><code>'Tree heights: High Resolution Canopy Height Maps (c) Meta and World Resources Institut...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.1.1 (9ee5248) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.2.0 (354a369) by <code>tools/build_api.py</code>.</p>

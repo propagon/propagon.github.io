@@ -2,7 +2,7 @@
 <p>A convolutional network predicts the path gain on a ground grid around a transmitter from the building map, then we compare it with the ray tracer it learned from, on cities it has never seen.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 31 s on a 4-core CPU without a GPU, with Propagon 2.18.0; every output on this page is what it printed.</p>
+<p>The code below ran in 7 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v2.18 added</h2>
 <ul><li>New <code>propagon.ai.radiomap</code>: <code>NeuralRadioMap</code> predicts the path gain and a no-path flag on a 4 m grid from the building map in about 0.1 s, against 3-6 s for the ray tracer it learned from. NumPy inference (<code>propagon.link.nn</code> layers), so it runs in the browser.</li><li>Bundled model <code>data/neural_radiomap.json</code> (3.5 GHz, 1.5 m receiver), trained on 1,240 ray-traced generated cities. On 10 unseen cities: LOS RMSE 1.1 dB, NLOS RMSE 10.6 dB (median 4.3 dB); 6.9 dB on a Manhattan grid it was not trained on.</li><li><code>random_city</code>, <code>map_features</code>, <code>radio_map_training_data</code>, <code>train_network</code> (PyTorch on the CPU), <code>evaluate_radio_map</code>; <code>tools/train_radiomap.py</code> rebuilds the model; example 45.</li></ul>
@@ -25,7 +25,7 @@ print("model:", model.info)
 city = R.random_city(seed=424242)
 tx = R.random_tx(city, np.random.default_rng(7))
 print(f"{len(city.buildings)} buildings, transmitter at {np.round(tx, 1)}")</code></pre>
-<pre class="out">model: {'n_maps': 1240, 'epochs': 60, 'channels': 32, 'size_m': 256, 'cell_m': 4, 'fc_ghz': 3.5, 'rx_height_m': 1.5, 'tracer': 'RayTracer(max_depth=2, diffraction=True)', 'train_seconds': 1280, 'evaluation': {'rmse_db': 9.809, 'mean_db': 0.142, 'median_abs_db': 3.255, 'rmse_los_db': 1.143, 'rmse_nlos_db': 10.583, 'median_abs_nlos_db': 4.255, 'nopath_recall': 0.685, 'path_recall': 0.965, 'n_cells': 26660, 't_model_s': 0.07, 't_tracer_s': 3.975}}
+<pre class="out">model: {'n_maps': 1240, 'epochs': 60, 'channels': 32, 'size_m': 256, 'cell_m': 4, 'fc_ghz': 3.5, 'rx_height_m': 1.5, 'tracer': 'RayTracer(max_depth=2, diffraction=True)', 'train_seconds': 1258, 'propagon_version': '9.1.1', 'data_seconds': 402, 'evaluation': {'rmse_db': 10.223, 'mean_db': 0.311, 'median_abs_db': 3.398, 'rmse_los_db': 1.132, 'rmse_nlos_db': 11.031, 'median_abs_nlos_db': 4.483, 'nopath_recall': 0.692, 'path_recall': 0.965, 'n_cells': 26678, 't_model_s': 0.06, 't_tracer_s': 0.626}}
 35 buildings, transmitter at [61.  42.3  7.4]</pre>
 <h2 id="step-3">3. Predict a 256 x 256 m map and compare it with the ray tracer</h2>
 <pre><code class="language-python">p = model.predict(city, tx)
@@ -40,8 +40,8 @@ print(f"gain error on cells the tracer reaches: RMSE {np.sqrt(np.mean(err ** 2))
 nopath = ~ok &amp; np.isfinite(p["gain_db"])
 print(f"cells with no traced path: {nopath.mean():.0%} of the map; "
       f"the model marks {np.mean(p['no_path'][nopath]):.0%} of them as no path")</code></pre>
-<pre class="out">network 0.12 s, ray tracer 6.3 s
-gain error on cells the tracer reaches: RMSE 9.9 dB, median |error| 4.0 dB
+<pre class="out">network 0.16 s, ray tracer 1.2 s
+gain error on cells the tracer reaches: RMSE 10.6 dB, median |error| 3.9 dB
 cells with no traced path: 4% of the map; the model marks 78% of them as no path</pre>
 <h2 id="step-4">4. Evaluate on more unseen cities, and on a Manhattan grid (a different kind of city)</h2>
 <pre><code class="language-python">r = ai.evaluate_radio_map(model, n_maps=5, seed=500_000)
@@ -50,8 +50,8 @@ print(f"5 random cities: RMSE {r['rmse_db']:.1f} dB (LOS {r['rmse_los_db']:.1f},
 grid = pg.scene.city_grid(n_x=3, n_y=3, block=60, street=24, height=(12, 40), seed=1)
 r = ai.evaluate_radio_map(model, scenes=[(grid, np.array([0.0, -42.0, 10.0]))])
 print(f"Manhattan grid: RMSE {r['rmse_db']:.1f} dB (LOS {r['rmse_los_db']:.1f}, NLOS {r['rmse_nlos_db']:.1f})")</code></pre>
-<pre class="out">5 random cities: RMSE 11.2 dB (LOS 1.2, NLOS 11.7), 0.13 s vs 4.3 s per map
-Manhattan grid: RMSE 6.9 dB (LOS 1.0, NLOS 7.9)</pre>
+<pre class="out">5 random cities: RMSE 12.1 dB (LOS 1.2, NLOS 12.6), 0.13 s vs 0.7 s per map
+Manhattan grid: RMSE 7.5 dB (LOS 0.9, NLOS 8.6)</pre>
 <h2 id="next">Where to go next</h2>
 <ul>
 <li>The guide: <a href="{{docs}}neural-radio-maps/">Neural radio maps</a></li>

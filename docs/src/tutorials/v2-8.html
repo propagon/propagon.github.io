@@ -2,7 +2,7 @@
 <p>Every step re-runs the full ray tracer, so the path set always matches the current geometry; PyTorch gives the gradients. Needs <code>pip install torch</code>. Runs on the CPU in about a minute.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon[torch]</code></pre>
-<p>The code below ran in 69 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 69 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 <p>This tutorial needs PyTorch (CPU is enough; a GPU makes it faster).</p>
 </div>
 <h2 id="release">What v2.8 added</h2>
@@ -44,12 +44,12 @@ for step in range(30):
         hard = (best.detach()[torch.as_tensor(street.valid)] &gt; -85).double().mean().item()
         print(f"step {step:2d}: coverage {hard:5.1%}, bearings {ori[:, 0].detach().numpy().round(1)}, "
               f"downtilts {ori[:, 1].detach().numpy().round(1)}")</code></pre>
-<pre class="out">step  0: coverage 77.8%, bearings [85. 85.], downtilts [5. 5.]
-step  6: coverage 86.2%, bearings [55.6 55.6], downtilts [25.  23.8]
-step 12: coverage 91.6%, bearings [28.4 30.1], downtilts [25.   8.4]
-step 18: coverage 94.1%, bearings [ 7.  12.4], downtilts [25.  -0.2]
-step 24: coverage 94.4%, bearings [-6.8  1. ], downtilts [20.5  2.5]
-step 29: coverage 94.4%, bearings [-13.4  -5.4], downtilts [13.  6.]</pre>
+<pre class="out">step  0: coverage 77.5%, bearings [85. 85.], downtilts [5. 5.]
+step  6: coverage 85.5%, bearings [55.9 55.9], downtilts [25. 25.]
+step 12: coverage 88.5%, bearings [31.9 28.8], downtilts [25.  14.4]
+step 18: coverage 89.0%, bearings [15.2 11.5], downtilts [24.7  6.6]
+step 24: coverage 89.2%, bearings [2.8 1.6], downtilts [14.6 16.1]
+step 29: coverage 89.5%, bearings [-3.9 -3.5], downtilts [ 4.5 20.9]</pre>
 <h2 id="step-3">3. Learn the permittivity and conductivity of the walls from "measured" channels</h2>
 <pre><code class="language-python">true_eps, true_sigma = 6.5, 0.35
 rng = np.random.default_rng(3)
@@ -97,7 +97,7 @@ for step in range(60):
         dt3.scattering_coefficient.clamp_(0.01, 0.99), dt3.alpha_r.clamp_(1.0, 20.0)
 print(f"\nlearned scattering: S {dt3.scattering_coefficient[0].item():.3f} (true 0.5), "
       f"alpha_r {dt3.alpha_r[0].item():.2f} (true 6), RMS error {loss.item() ** 0.5:.3f} dB")</code></pre>
-<pre class="out">learned scattering: S 0.497 (true 0.5), alpha_r 5.90 (true 6), RMS error 0.005 dB</pre>
+<pre class="out">learned scattering: S 0.496 (true 0.5), alpha_r 5.58 (true 6), RMS error 0.008 dB</pre>
 <h2 id="next">Where to go next</h2>
 <ul>
 <li>The guide: <a href="{{docs}}gradients/">Gradients</a></li>

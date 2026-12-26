@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v2.9 · Scene files, the 3D viewer and radar</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold" open><summary><span>Channel model</span><i>72</i></summary>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>73</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -117,6 +117,7 @@
 <a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -165,7 +166,7 @@
 <p>Runs in about 20 s.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 3 s on a 4-core CPU without a GPU, with Propagon 8.0.0; every output on this page is what it printed.</p>
+<p>The code below ran in 3 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v2.9 added</h2>
 <ul><li>New <code>propagon.sceneio</code> with <code>load_scene(path)</code> and <code>save_scene(scene, path)</code>:</li><li>Mitsuba XML, the format of Sionna RT scenes and of Blender's Mitsuba add-on: <code>ply</code>, <code>obj</code> and <code>stl</code> shapes, the built-in <code>rectangle</code>, <code>cube</code>, <code>disk</code>, <code>sphere</code> and <code>cylinder</code>, their transforms (translate, rotate, scale, matrix, lookat), <code>&lt;default&gt;</code> variables and <code>&lt;include&gt;</code>. Materials: <code>itu-radio-material</code> (any thickness), <code>radio-material</code> (permittivity, conductivity, thickness; scattering and XPD coefficients are reported), and any other bsdf by name (concrete, brick, glass, metal, wood, ground, ...).</li><li>glTF 2.0 (<code>.gltf</code> and <code>.glb</code>, from Blender, SketchUp, OSM2World, ...): every node of the scene with its transform, Y-up turned to Z-up, materials by name.</li><li>Writing: Mitsuba XML with binary PLY meshes (Sionna RT reads it), glTF with each material's parameters in <code>extras</code> (read back exactly), or a single PLY or OBJ.</li><li><code>objects=</code> turns chosen shapes into movable <code>SceneObject</code>s. With <code>ground="auto"</code> the flat shape under the scene becomes the ground plane; a file without one gets no ground plane (new <code>Scene.ground_plane</code>). <code>scene.import_report</code> lists what was matched or skipped.</li><li><code>Scene.add_mesh(..., name=)</code> keeps mesh names.</li><li>Diffraction on any mesh: the ray tracer now finds the diffracting edges of triangle meshes (shared edges with a convex angle, and free edges of screens), not only of extruded buildings. Closed parts that wind inwards are turned the right way.</li><li>New <code>propagon.viewer</code> with <code>show(scene, paths=, radio_map=)</code>: an interactive 3D view (WebGL, no other library, works offline) of the scene, its objects, the paths coloured by type and dimmed with power, and radio maps on any surface, with layer switches and a colour bar. It appears in Jupyter, JupyterLab, VS Code and Colab cells; <code>save()</code> writes a standalone page.</li><li>New <code>propagon.radar</code>:</li><li><code>rcs(triangles, fc, incident, scattered)</code>: physical-optics radar cross section of any mesh as a 2 by 2 polarimetric scattering matrix (exact integral over each flat triangle), mono- or bistatic, with optional self-shadowing and a Fresnel approximation for non-metals. Near-field mode with spherical waves from given source and observer points. <code>monostatic_pattern</code>, <code>rcs_dbsm</code>, <code>plate_rcs</code>, <code>sphere_rcs</code>.</li></ul>
@@ -201,7 +202,7 @@ for f in (xml, glb):
     same = np.allclose(np.sort(p.delay[p.valid]), np.sort(ref.delay[ref.valid]), atol=1e-12)
     print(f"{f.name}: {len(back.triangles()[0])} triangles, materials {sorted(m.name for m in back.materials)}, "
           f"{int(p.valid.sum())} paths, same delays as the original: {same}")</code></pre>
-<pre class="out">wrote /tmp/tmpug72biry/city/scene.xml and /tmp/tmpug72biry/city.glb (5 kB)
+<pre class="out">wrote /tmp/tmpvabb5ml6/city/scene.xml and /tmp/tmpvabb5ml6/city.glb (6 kB)
 scene.xml: 110 triangles, materials ['itu-concrete', 'itu-metal'], 28 paths, same delays as the original: True
 city.glb: 110 triangles, materials ['itu-concrete', 'itu-metal'], 28 paths, same delays as the original: True</pre>
 <h2 id="step-3">3. 3D viewer</h2>
@@ -209,7 +210,7 @@ city.glb: 110 triangles, materials ['itu-concrete', 'itu-metal'], 28 paths, same
 rmap = pg.radio_map([tx], surf, fc, scene=city, max_depth=1)
 view = pg.show(city, paths=ref, radio_map=rmap, title="City at 28 GHz", filename=out / "city.html")
 print(f"3D view: {out / 'city.html'} ({len(view.html) / 1e3:.0f} kB, {view.data['paths']['count']} paths)")</code></pre>
-<pre class="out">3D view: /tmp/tmpug72biry/city.html (156 kB, 28 paths)</pre>
+<pre class="out">3D view: /tmp/tmpvabb5ml6/city.html (157 kB, 28 paths)</pre>
 <h2 id="step-4">4. Radar</h2>
 <pre><code class="language-python">car = city.objects["car"]
 az = np.arange(0, 181, 15)

@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">Link 2.3 · Neural receivers</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold"><summary><span>Channel model</span><i>72</i></summary>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>73</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -117,6 +117,7 @@
 <a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
 </details>
 <details class="dgroup dfold" open><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -165,7 +166,7 @@
 <p>Run: python examples/link/13_neural_receiver.py [--full] (about 2 minutes; --full about 6)</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 2 min on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 2 min on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What Link 2.3 added</h2>
 <ul><li><code>nn</code> module (<code>propagon.link.nn</code>): a small neural-network toolkit in NumPy for networks over the resource grid, channels last: <code>Conv2D</code> (any odd kernel and dilation, "same" padding), <code>DepthwiseConv2D</code>, <code>SeparableConv2D</code>, <code>LayerNorm</code> (over the channels of each element or the whole grid), <code>ReLU</code>, <code>Residual</code>, <code>Sequential</code> with explicit backward passes, <code>Adam</code> with gradient clipping, <code>bce_with_logits</code> (Propagon's LLR sign), <code>replica</code> (weight-sharing copies for training threads), <code>grad_check</code>, and JSON storage with base64 float32 or float16 weights.</li><li><code>neural</code> module (<code>propagon.link.neural</code>): <code>NeuralReceiver</code>, a fully convolutional residual receiver for one layer on any number of antennas and one modulation, with one stage or two (the second takes soft data symbols and data-aided channel observations from the first); inputs from the received grid, the classical LMMSE or LS estimate, matched-filter outputs, the estimated noise variance and the DM-RS; <code>llr</code> in the order of <code>detect</code>. <code>train_receiver</code> (Adam, warm-up and cosine schedule, threads), <code>training_batch</code> and <code>tdl_grid</code> (the TDL model of <code>propagon.cdl</code> on the grid, 0.5 ms a slot), <code>bmd_rate</code> (with the best LLR scaling on request), <code>classical_llr</code>, <code>evaluate_receivers</code> (all receivers on the same slots, overall and per OFDM symbol), <code>load_receiver</code> and the trained receivers <code>neural_rx_qpsk.json</code>, <code>neural_rx_16qam.json</code>, <code>neural_rx_64qam.json</code> (<code>tools/train_neural_receiver.py</code>).</li><li><code>run_coded(..., receiver=rx)</code>: the coded link with a learned receiver in place of estimation and detection, with the same slots as the classical receivers.</li><li>Checks (17 tests): every layer's backward pass against finite differences; a convolution against the direct sum; float32 and float16 storage round trips; Adam fitting a small rule; the BMD rate of exact BPSK LLRs at the binary-input AWGN capacity and of over-confident LLRs restored by the best scaling; <code>tdl_grid</code> equal to <code>propagon.cdl</code>'s TDL channel on the grid; training lowering the loss, the features of <code>training_batch</code> equal to those of a received slot, the coded link with a receiver; each trained receiver beats LMMSE on TDL-A (never seen in training) at 120 km/h with one DM-RS symbol and matches it within 0.02 at 30 km/h.</li><li>Example <code>examples/link/13_neural_receiver.py</code>.</li></ul>

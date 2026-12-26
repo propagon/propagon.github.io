@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">System 3.1 · GPU and ray-traced networks</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.1.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.2.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold"><summary><span>Channel model</span><i>72</i></summary>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>73</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -117,6 +117,7 @@
 <a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -165,7 +166,7 @@
 <p>python examples/system/17_gpu_rt.py # ~6 minutes on 4 cores python examples/system/17_gpu_rt.py --quick # ~1.5 minutes</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon[torch]</code></pre>
-<p>The code below ran in 79 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 79 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 <p>This tutorial needs PyTorch (CPU is enough; a GPU makes it faster).</p>
 <p>The outputs below come from <code>python examples/system/17_gpu_rt.py --quick</code>, the short form of the study; without <code>--quick</code> it runs the full study, with the numbers of the guide.</p>
 </div>
@@ -237,44 +238,44 @@ print("equivalence", json.dumps(res["equivalence"], indent=0)[:900])</code></pre
 {
 "drop": 0,
 "reference": {
-"cell": 36.864,
-"mean": 7.373,
-"p5": 0.321,
-"p50": 5.481,
-"bler": 0.1078,
-"mcs": 16.75
+"cell": 37.32,
+"mean": 7.464,
+"p5": 0.319,
+"p50": 5.523,
+"bler": 0.1048,
+"mcs": 16.9
 },
 "batched": {
-"cell": 37.046,
-"mean": 7.409,
-"p5": 0.332,
-"p50": 5.585,
-"bler": 0.1063,
-"mcs": 16.64
+"cell": 37.344,
+"mean": 7.469,
+"p5": 0.325,
+"p50": 5.614,
+"bler": 0.1055,
+"mcs": 16.84
 },
-"corr": 0.9993947684375332,
-"ref_slot_ms": 70.37797876666143
+"corr": 0.9993434291549926,
+"ref_slot_ms": 92.5850237333331
 },
 {
 "drop": 1,
 "reference": {
-"cell": 35.259,
-"mean": 7.052,
-"p5": 0.365,
-"p50": 5.245,
-"bler": 0.1096,
-"mcs": 16.81
+"cell": 36.594,
+"mean": 7.319,
+"p5": 0.415,
+"p50": 5.624,
+"bler": 0.1055,
+"mcs": 16.99
 },
 "batched": {
-"cell": 35.207,
-"mean": 7.041,
-"p5": 0.378,
-"p50": 5.264,
-"bler": 0.1102,
-"mcs": 16.64
+"cell": 36.582,
+"mean": 7.316,
+"p5": 0.396,
+"p50": 5.61,
+"bler": 0.1069,
+"mcs": 16.89
 },
-"corr": 0.9990793635292337,
-"ref_slot_ms": 67.66392206667054
+"corr": 0.9994469626399901,
+"ref_slot_ms": 93.4166624833324
 }
 ],
 "torch_equals_numpy": true
@@ -293,9 +294,9 @@ for B in sizes:
     print("speed", row)
 res["speed"] = dict(rows=speed, reference_slot_ms_per_drop=round(float(np.mean([e["ref_slot_ms"] for e in eq])), 2),
                     cpu_cores=4, gpu=False)</code></pre>
-<pre class="out">speed {'drops': 1, 'users': 285, 'numpy_slot_ms': 15.15, 'numpy_user_slots_per_s': 18818, 'torch_slot_ms': 11.4, 'torch_user_slots_per_s': 24994}
-speed {'drops': 2, 'users': 570, 'numpy_slot_ms': 26.52, 'numpy_user_slots_per_s': 21495, 'torch_slot_ms': 17.38, 'torch_user_slots_per_s': 32790}
-speed {'drops': 4, 'users': 1140, 'numpy_slot_ms': 62.91, 'numpy_user_slots_per_s': 18122, 'torch_slot_ms': 32.76, 'torch_user_slots_per_s': 34794}</pre>
+<pre class="out">speed {'drops': 1, 'users': 285, 'numpy_slot_ms': 13.79, 'numpy_user_slots_per_s': 20665, 'torch_slot_ms': 213.51, 'torch_user_slots_per_s': 1335}
+speed {'drops': 2, 'users': 570, 'numpy_slot_ms': 26.45, 'numpy_user_slots_per_s': 21547, 'torch_slot_ms': 452.42, 'torch_user_slots_per_s': 1260}
+speed {'drops': 4, 'users': 1140, 'numpy_slot_ms': 50.53, 'numpy_user_slots_per_s': 22560, 'torch_slot_ms': 763.22, 'torch_user_slots_per_s': 1494}</pre>
 <h2 id="step-4">4. Ray-traced city network</h2>
 <pre><code class="language-python">sc = pg.city_grid(6, 6, seed=3)
 ant = AntennaArray(2, 2, "X", "3gpp")
@@ -346,8 +347,8 @@ res["map"] = dict(step_m=step, shape=list(X.shape), x=xs.tolist(), summary=nm.su
                   sinr_db=np.round(np.nan_to_num(nm.sinr_db, nan=-99.0), 1).tolist(),
                   serving=nm.serving.tolist())
 print("map", nm.summary())</code></pre>
-<pre class="out">rt network {"ray_traced": {"cell": 57.945, "mean": 11.589, "p5": 3.804, "p50": 7.5, "bler": 0.1335, "mcs": 25.3}, "stochastic_umi": {"cell": 52.69, "mean": 10.538, "p5": 3.065, "p50": 8.533, "bler": 0.1375, "mcs": 23.11}, "power_control": {"equal": {"cell": 58.303, "mean": 11.661, "p5": 3.769, "p50": 7.427, "bler": 0.1356, "mcs": 25.29}, "fair": {"cell": 55.789, "mean": 11.158, "p5": 4.351, "p50": 6.937, "bler": 0.139, "mcs": 25.92}}}
-map {'points': 265, 'coverage': 1.0, 'sinr_db_median': 5.4390548786026995, 'sinr_db_p5': -1.0337398858179123, 'se_mean': 2.4155249056603774, 'rate_mbps_median': 23.976385714285712, 'cells_serving': {0: 13, 1: 34, 2: 27, 3: 32, 4: 27, 5: 22, 6: 39, 7: 45, 8: 26}}</pre>
+<pre class="out">rt network {"ray_traced": {"cell": 56.628, "mean": 11.326, "p5": 3.838, "p50": 7.452, "bler": 0.1345, "mcs": 25.33}, "stochastic_umi": {"cell": 52.69, "mean": 10.538, "p5": 3.065, "p50": 8.533, "bler": 0.1375, "mcs": 23.11}, "power_control": {"equal": {"cell": 58.149, "mean": 11.63, "p5": 3.778, "p50": 7.414, "bler": 0.1336, "mcs": 25.26}, "fair": {"cell": 54.95, "mean": 10.99, "p5": 4.272, "p50": 7.072, "bler": 0.1402, "mcs": 25.76}}}
+map {'points': 265, 'coverage': 1.0, 'sinr_db_median': 6.521433912758746, 'sinr_db_p5': -1.1633594243571233, 'se_mean': 2.5085977358490563, 'rate_mbps_median': 27.070842857142853, 'cells_serving': {0: 13, 1: 32, 2: 28, 3: 35, 4: 29, 5: 23, 6: 38, 7: 45, 8: 22}}</pre>
 <h2 id="step-5">5. Moving users, re-traced</h2>
 <pre><code class="language-python">one = Network.from_sites([Site((0.0, 0.0, 25.0), 30.0, AntennaArray(4, 1, "V", "3gpp"), 45.0, 8.0, "bs")],
                          fc=fc, bandwidth=bw)
@@ -388,7 +389,7 @@ with np.errstate(all="ignore"):
                              positions=np.round(tr.positions[::k, :, :2], 1).tolist(),
                              summary=stats(rtj.results()[0].summary()))
 print("trajectory", res["trajectory"]["bler"], res["trajectory"]["summary"])</code></pre>
-<pre class="out">trajectory [0.085, 0.088, 0.0] {'cell': 35.282, 'mean': 11.761, 'p5': 3.867, 'p50': 5.577, 'bler': 0.0664, 'mcs': 15.02}</pre>
+<pre class="out">trajectory [0.093, 0.091, 0.0] {'cell': 32.724, 'mean': 10.908, 'p5': 3.21, 'p50': 3.753, 'bler': 0.0652, 'mcs': 13.52}</pre>
 <h2 id="step-6">6. Site placement by gradient ascent</h2>
 <pre><code class="language-python">if have_torch:
     sc4 = pg.city_grid(4, 4, seed=1)
@@ -407,8 +408,8 @@ print("trajectory", res["trajectory"]["bler"], res["trajectory"]["summary"])</co
 
 out.write_text(json.dumps(res, indent=None))
 print("wrote", out)</code></pre>
-<pre class="out">sites [330.1, 344.49, 363.28, 394.09, 403.33, 403.85, 404.39] 2.161 0.305
-wrote /tmp/tmpof0gez_c/repo/docs/system-gpu-rt.json</pre>
+<pre class="out">sites [325.84, 352.67, 397.86, 403.15, 418.58, 419.18, 424.29] 2.725 0.799
+wrote /tmp/tmpqbqf3lyg/repo/docs/system-gpu-rt.json</pre>
 <h2 id="next">Where to go next</h2>
 <ul>
 <li>The guide: <a href="../../system-gpu-rt/">GPU and ray-traced networks</a></li>

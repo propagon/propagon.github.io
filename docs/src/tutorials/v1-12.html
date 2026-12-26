@@ -2,7 +2,7 @@
 <p>Three-sector site on JuliaSpace's roof: ray-traced received power, best server, SINR and delay spread; then greedy placement of extra rooftop sites.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 9 s on a 4-core CPU without a GPU, with Propagon 2.13.0; every output on this page is what it printed.</p>
+<p>The code below ran in 9 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 <p>The script reads a map in <code>tests/data</code> of the repository: run it from a clone, <code>git clone https://github.com/propagon/propagon</code>.</p>
 </div>
 <h2 id="release">What v1.12 added</h2>
@@ -26,7 +26,7 @@ cov = pg.coverage_map(sites, x, x, fc=3.5e9, scene=scene, method="raytrace", ban
 print("ray traced:", {k: round(v, 3) if isinstance(v, float) else v for k, v in cov.summary(rx_dbm=-90).items()})
 cov3 = pg.coverage_map(sites, x, x, fc=3.5e9, scene=scene, method="3gpp", bandwidth=100e6)
 print("3GPP UMa: ", {k: round(v, 3) if isinstance(v, float) else v for k, v in cov3.summary(rx_dbm=-90).items()})</code></pre>
-<pre class="out">ray traced: {'method': 'raytrace', 'sites': 3, 'points': 666, 'coverage_rx': 0.676, 'coverage_sinr': 0.629, 'median_rx_dbm': -40.712, 'median_sinr_db': 8.453, 'sinr_5pct_db': -18.695, 'median_delay_spread_ns': 2.072, 'los_share': 0.772, 'noise_dbm': -87.0}
+<pre class="out">ray traced: {'method': 'raytrace', 'sites': 3, 'points': 666, 'coverage_rx': 0.659, 'coverage_sinr': 0.626, 'median_rx_dbm': -40.712, 'median_sinr_db': 8.451, 'sinr_5pct_db': -27.271, 'median_delay_spread_ns': 2.017, 'los_share': 0.772, 'noise_dbm': -87.0}
 3GPP UMa:  {'method': '3gpp', 'sites': 3, 'points': 666, 'coverage_rx': 1.0, 'coverage_sinr': 0.998, 'median_rx_dbm': -43.234, 'median_sinr_db': 17.895, 'sinr_5pct_db': 1.809, 'median_delay_spread_ns': nan, 'los_share': 0.614, 'noise_dbm': -87.0}</pre>
 <h2 id="step-4">4. Greedy rooftop planning at 28 GHz</h2>
 <p>Maximise the share of points above -70 dBm.</p>
