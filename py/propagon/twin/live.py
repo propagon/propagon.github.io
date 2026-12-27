@@ -5,7 +5,8 @@ the paths in it (:class:`~propagon.twin.LiveTracer`), what the network reports
 (feeds) and one :class:`~propagon.twin.Follower` per cell that learns where the
 prediction is off. Each :meth:`~LiveTwin.step`
 
-1. moves the vehicles (from their tracks, and by their speed in between),
+1. moves the vehicles (from their tracks, and by their speed in between, but
+   never through a wall),
 2. traces the paths of the phones that reported,
 3. compares prediction and measurement and learns the difference,
 4. notices when a cell no longer behaves as the twin knows it: silent, louder
@@ -20,12 +21,14 @@ the schedulers of Propagon System on the twin's own channels
 """
 from __future__ import annotations
 
+import math
 import time as _time
 from collections import deque
 from dataclasses import dataclass, field, replace
 
 import numpy as np
 
+from ..scene import points_in_polygon
 from .diffuse import Diffuse
 from .document import OBJECT_KINDS, SiteModel
 from .feed import Report, Track
@@ -35,6 +38,7 @@ from .livetracer import LiveTracer
 __all__ = ["LiveTwin", "Event", "Prediction", "WhatIf"]
 
 _SCS = 30e3
+_SIZES: dict = {}                                           # of the kinds of vehicles
 
 
 @dataclass
@@ -176,6 +180,7 @@ class LiveTwin:
         self.followers: dict[str, Follower] = {}
         self.phones: dict[str, _Phone] = {}
         self.last_reports: dict[str, Report] = {}
+        self._items: list = []                              # what the last step brought
         self.stats = dict(steps=0, reports=0, used=0, seconds=0.0)
         self.errors = deque(maxlen=5000)                    # (time, cell, measured - predicted before learning, its sd)
         self._recent: dict[str, deque] = {}                 # per cell: paths of the newest measurements
@@ -185,6 +190,7 @@ class LiveTwin:
         self._fresh: dict[str, dict] = {}                   # cells found changed just now: event, values before and after, measurements since
         self.revised = 0                                    # how often a change got a better explanation
         self._tracked: dict[str, float] = {}
+        self._walls = None
         self._rate = self._diffuse = None
 
     # ------------------------------------------------------------------ levels
@@ -364,7 +370,7 @@ class LiveTwin:
         computer's clock) and bring the twin up to date. Returns what it noticed."""
         t0 = _time.perf_counter()
         now = _time.time() if now is None else float(now)
-        items = [x for f in self.feeds for x in f.poll(now)]
+        items = self._items = [x for f in self.feeds for x in f.poll(now)]
         self._move([x for x in items if isinstance(x, Track)], now)
         self.now = now
         reports = [x for x in items if isinstance(x, Report)]
@@ -410,12 +416,12 @@ class LiveTwin:
             if tr.gone:
                 continue
             late = min(max(0.0, now - tr.time), self.track_time)
-            x = [a + late * b for a, b in zip(tr.position, tr.velocity)]
-            v = dict(position=x, velocity=list(tr.velocity))
+            kind = things[n]["kind"] if n in things else tr.kind if tr.kind in OBJECT_KINDS else "car"
+            x, speed = self._ahead(tr.position, tr.velocity, late, kind, things.get(n, {}).get("size"))
+            v = dict(position=x, velocity=speed)
             if tr.heading is not None:
                 v["heading"] = tr.heading
             if n not in things:
-                kind = tr.kind if tr.kind in OBJECT_KINDS else "car"
                 ops.append(dict(op="add", what="object", id=n, value=dict(v, kind=kind)))
             else:
                 ops.append(dict(op="set", what="object", id=n, value=v))
@@ -424,15 +430,53 @@ class LiveTwin:
         if dt:
             for n, o in things.items():
                 if n not in newest and n not in gone and any(o["velocity"]):
-                    x = [a + dt * b for a, b in zip(o["position"], o["velocity"])]
-                    o["position"] = x
+                    o["position"], o["velocity"] = self._ahead(o["position"], o["velocity"], dt, o["kind"], o["size"])
                     if n in scene.objects:
-                        scene.objects[n].position = x
+                        scene.objects[n].position, scene.objects[n].velocity = o["position"], o["velocity"]
         for op in ops:
             try:
                 self.site.apply(op, undoable=False)
             except ValueError:                              # a name that a building has, say
                 self._tracked.pop(op["id"], None)
+
+    def _ahead(self, position, velocity, seconds, kind, size=None):
+        """Position and velocity of a vehicle that went straight on for some
+        ``seconds``. Where a building is in its way, it waits in front of the
+        wall for its next track."""
+        there, velocity = [a + seconds * b for a, b in zip(position, velocity)], list(velocity)
+        far = seconds * math.hypot(*velocity[:2])
+        if far <= 0 or not self.site.scene.n_buildings:
+            return there, velocity
+        scene = self.site.scene
+        if self._walls is None or self._walls[0] is not scene or self._walls[1] != scene._static_version:
+            box = np.array([[*b.footprint.min(0), b.base, *b.footprint.max(0), b.top] for b in scene.buildings])
+            self._walls = (scene, scene._static_version, box)
+        length, _, height = size or self._size(kind)
+        p, u = np.array(position[:2]), np.array(velocity[:2]) * seconds / far
+        q, box = p + (far + length / 2) * u, self._walls[2]
+        low, high = np.r_[np.minimum(p, q), position[2]], np.r_[np.maximum(p, q), position[2] + height]
+        free = far + length / 2
+        for k in np.flatnonzero((box[:, :3] < high).all(1) & (box[:, 3:] > low).all(1)):
+            a = scene.buildings[k].footprint
+            if points_in_polygon(p[None], a)[0]:            # it was reported in there: the map or the position is wrong
+                continue
+            a, e = a - p, np.roll(a, -1, 0) - a
+            c = u[0] * e[:, 1] - u[1] * e[:, 0]             # where its way crosses the walls
+            with np.errstate(divide="ignore", invalid="ignore"):
+                s, w = (a[:, 0] * e[:, 1] - a[:, 1] * e[:, 0]) / c, (a[:, 0] * u[1] - a[:, 1] * u[0]) / c
+            free = min([free, *s[(s > 0) & (w >= 0) & (w <= 1)]])
+        if free >= far + length / 2:
+            return there, velocity
+        s = max(0.0, free - length / 2 - 0.3)
+        return [float(p[0] + s * u[0]), float(p[1] + s * u[1]), position[2]], [0.0, 0.0, 0.0]
+
+    @staticmethod
+    def _size(kind) -> tuple:
+        """Length, width and height of a kind of vehicle (m)."""
+        if kind not in _SIZES:
+            o = OBJECT_KINDS[kind]()
+            _SIZES[kind] = (*np.ptp(o.footprint, axis=0), o.height)
+        return _SIZES[kind]
 
     # ------------------------------------------------------------------ learning
     def _learn(self, reports) -> list[Event]:

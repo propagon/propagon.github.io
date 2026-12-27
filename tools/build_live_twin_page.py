@@ -3,8 +3,9 @@
 
     python3 tools/build_live_twin_page.py --src ../propagon
 
-cuts a piece of Chicago out of py/data/chicago_south_loop.geojson, puts three
-masts on its roofs and writes data/live-twin/site.json. What propagon.twin.Studio
+cuts a piece of Chicago out of py/data/chicago_south_loop.geojson, lays the
+streets of tools/chicago_south_loop_streets.json between the buildings, puts
+three masts on the roofs and writes data/live-twin/site.json. What propagon.twin.Studio
 answers to the first questions of the page goes to data/live-twin/start.json, so
 that the city and its map are there before Python has been loaded, and the paths
 that it traced for this go to data/live-twin/paths.npz, so that Python in the
@@ -25,12 +26,13 @@ MASTS = {"A": (72.4, -113.5, 28.9), "B": (-180.3, -33.3, 35.1), "C": (-90.0, -18
 
 
 def site():
+    from propagon.multimodal import streets_from_osm
     from propagon.scene import latlon_from_enu
     from propagon.twin import SiteModel
     whole = SiteModel.load(ROOT / "py/data/chicago_south_loop.geojson")
     origin = [round(float(v), 7) for v in latlon_from_enu(*CENTRE, whole.settings["origin"])]
     s = SiteModel(name="Chicago, South Loop", ground_material=whole.settings["ground_material"], origin=origin,
-                  credit=whole.settings["credit"])
+                  credit=whole.settings["credit"].replace("Buildings (c)", "Buildings and streets (c)"))
     n = 0
     for b in whole.things["building"].values():
         f = np.array(b["footprint"]) - CENTRE
@@ -38,6 +40,11 @@ def site():
             n += 1
             s.add("building", f"building {n}", footprint=np.round(f, 2).tolist(), height=round(b["height"], 1),
                   base=b["base"], material=b["material"])
+    (x0, y0, _), (x1, y1, _) = s.scene.bounds()             # vehicles come and go where the buildings end
+    net = streets_from_osm(ROOT / "tools/chicago_south_loop_streets.json", origin, (x0, y0, x1, y1))
+    for i, x in enumerate(net.streets, 1):
+        s.add("street", f"street {i}", name=x.name, line=np.round(x.line, 1).tolist(), lanes=[x.lanes_ab, x.lanes_ba],
+              lane_width=x.lane_width, sidewalk=x.sidewalk, speed=round(x.speed, 1))
     for name, at in MASTS.items():
         for i, azimuth in enumerate((30.0, 150.0, 270.0), 1):
             s.add("cell", f"{name}-{i}", position=list(at), power_dbm=46.0, azimuth_deg=azimuth, downtilt_deg=8.0, rows=8)

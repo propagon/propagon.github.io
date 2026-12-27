@@ -28,6 +28,7 @@ import tempfile
 import threading
 import time as _time
 import traceback
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
@@ -36,7 +37,7 @@ import numpy as np
 
 from ..backend import set_backend
 from .document import OBJECT_KINDS, SiteModel
-from .feed import Inbox, Recorder, Replay, _read_lines
+from .feed import Inbox, Recorder, Replay, Track, _read_lines
 from .live import LiveTwin
 
 __all__ = ["Studio"]
@@ -63,6 +64,18 @@ def _plain(x):
     if isinstance(x, (float, np.floating)):
         return float(x) if math.isfinite(x) else None
     return x
+
+
+def _ways(items) -> dict:
+    """Where phones (``"p phone 1"``) and vehicles (``"o car 2"``) were, by their
+    reports and tracks: ``[time, x, y, vx, vy, heading]`` each, in order."""
+    out = {}
+    for x in sorted(items, key=lambda x: x.time):
+        if x.position is not None and not getattr(x, "gone", False):
+            key, h = ("o " + x.name, x.heading) if isinstance(x, Track) else ("p " + x.phone, 0.0)
+            v = x.velocity or (0.0, 0.0)
+            out.setdefault(key, []).append([round(x.time, 3), *(round(float(q), 2) for q in (*x.position[:2], *v[:2])), h])
+    return out
 
 
 class Studio:
@@ -97,6 +110,7 @@ class Studio:
         self._thread = self._stop = self._last = None
         self.progress = self._server = None
         self._asked = _time.perf_counter()                  # when the page last asked for the state
+        self._ways = deque(maxlen=4)                        # of the last steps: a page that is late still gets every place
         self._snapshot = self._look_around()
 
     # ------------------------------------------------------------------ plumbing
@@ -168,12 +182,20 @@ class Studio:
                     materials={m: [round(float(x), 3) for x in _PALETTE.get("itu-" + m.removeprefix("itu-"), None)
                                    or _color(MATERIALS[m], "building")] for m in MATERIALS})
 
+    def _document(self) -> dict:
+        """The site without the vehicles that a feed brought."""
+        d = self.twin.site.to_dict()
+        things = {k: v for k, v in d.pop("object", {}).items() if k not in self.twin._tracked}
+        return dict(d, object=things) if things else d
+
     def site(self) -> dict:
-        """The whole document."""
+        """The whole document, and the kerbs of its streets."""
         with self._turn():
             s = self.twin.site
-            return dict(doc=s.to_dict(), edits=self.edits, undo=bool(s._undo), redo=bool(s._redo),
-                        file=self.path.name if self.path else None)
+            net = s.streets
+            return dict(doc=self._document(), edits=self.edits, undo=bool(s._undo), redo=bool(s._redo),
+                        file=self.path.name if self.path else None,
+                        kerbs=[np.round(k, 2) for k in net.kerbs()] if net is not None else [])
 
     def _edited(self, ops) -> dict:
         self.edits += 1
@@ -211,6 +233,7 @@ class Studio:
                                  phone_sd_db=t.phone_sd_db, load=t.load, noise_figure_db=t.noise_figure_db,
                                  track_time=t.track_time, phone_time=t.phone_time, diffuse_db=t.diffuse_db, **t._tracer_kw)
             self.path, self.edits, self._last = site.file, self.edits + 1, None
+            self._ways.clear()
             self._snapshot = self._look_around()
         return self.site()
 
@@ -260,11 +283,7 @@ class Studio:
     def document(self) -> dict:
         """The site as the text of its file. Vehicles that a feed brought are left out."""
         with self._turn():
-            d = self.twin.site.to_dict()
-            things = {k: v for k, v in d.get("object", {}).items() if k not in self.twin._tracked}
-            d.pop("object", None)
-            if things:
-                d["object"] = things
+            d = self._document()
             return dict(name=(d["settings"]["name"] or "site") + ".json", text=json.dumps(d, separators=(",", ":")))
 
     # ------------------------------------------------------------------ the clock
@@ -289,6 +308,7 @@ class Studio:
             now = t.now + self.speed * min(past, 10.0)
         self._last = wall
         t.step(now)
+        self._ways.append(_ways(t._items))
         self._snapshot = self._look_around()
         return not (t.feeds and all(getattr(f, "done", False) for f in t.feeds))
 
@@ -373,9 +393,10 @@ class Studio:
             return dict(kind="program" if f.port is None else "port", port=f.port, taken=f.received, unread=f.dropped)
         return dict(kind="recording" if isinstance(f, Replay) else "program", over=bool(getattr(f, "done", False)))
 
-    def state(self, events: int = 0, revised: int = 0) -> dict:
+    def state(self, events: int = 0, revised: int = 0, since: float | None = None) -> dict:
         """The twin now, with everything it noticed after the first ``events``
-        events (all of them when one was made more precise since ``revised``)."""
+        events (all of them when one was made more precise since ``revised``),
+        and in ``ways`` where phones and vehicles were after the time ``since``."""
         self._asked = _time.perf_counter()
         if not self.threaded and self.running:
             going = self._advance()
@@ -387,7 +408,13 @@ class Studio:
             events = 0
         new = [dict(i=i, time=e.time, kind=e.kind, cell=e.cell, text=e.text, since=e.since, old=e.old, new=e.new,
                     change=e.change, corrected=e.corrected) for i, e in enumerate(t.events[:s["events"]]) if i >= events]
-        return dict(s, new_events=new, progress=self.progress)
+        ways = {}
+        for w in list(self._ways) if since is not None and s["now"] is not None else ():
+            for k, places in w.items():
+                for p in places:
+                    if since < p[0] <= s["now"] + 1e-3:
+                        ways.setdefault(k, []).append(p)
+        return dict(s, new_events=new, ways=ways, progress=self.progress)
 
     # ------------------------------------------------------------------ questions
     def _spacing(self, points: int):
@@ -523,6 +550,7 @@ class Studio:
                                  t.noise_figure_db, t.track_time, t.phone_time, t.diffuse_db, **t._tracer_kw)
             self.twin.tracer = t.tracer                     # the same scene, and what is known of it
             self._last, self._asked = None, _time.perf_counter()
+            self._ways.clear()
         return self.run(bool(feeds))
 
     def _needs_a_cell(self):
