@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ..scene import points_in_polygon
+
 GROUND, ROAD, SIDEWALK, CROSSWALK = 1, 2, 3, 4
 
 # OSM highway classes that carry motor traffic: lanes per direction and speed limit (km/h)
@@ -80,17 +82,23 @@ class StreetNetwork:
     def ends(self, node: int) -> list:
         """Street ends at ``node``: ``(street index, True if the street starts here,
         heading (rad) out of the junction)``, sorted by heading."""
-        out = []
-        for i, s in enumerate(self.streets):
-            for start in ((True,) if s.a == node else ()) + ((False,) if s.b == node else ()):
-                d = s.line[1] - s.line[0] if start else s.line[-2] - s.line[-1]
-                out.append((i, start, math.atan2(d[1], d[0])))
-        return sorted(out, key=lambda e: e[2])
+        return self._ends([(i, s) for i, s in enumerate(self.streets) if node in (s.a, s.b)])[node]
+
+    def _ends(self, streets=None) -> list:
+        """:meth:`ends` of every node."""
+        out = [[] for _ in self.nodes]
+        for i, s in enumerate(self.streets) if streets is None else streets:
+            for node, d, start in ((s.a, s.line[1] - s.line[0], True), (s.b, s.line[-2] - s.line[-1], False)):
+                out[node].append((i, start, math.atan2(d[1], d[0])))
+        return [sorted(e, key=lambda x: x[2]) for e in out]
 
     def junction_radius(self, node: int) -> float:
         """Distance from the node at which lanes stop: where the kerbs of
         neighbouring streets meet, plus room for a crosswalk and turning."""
-        e = self.ends(node)
+        return self._radius(self.ends(node))
+
+    def _radius(self, e) -> float:
+        """The same from the street ends at the node."""
         if len(e) < 2:
             return 0.0
         r = 0.0
@@ -104,6 +112,14 @@ class StreetNetwork:
         w = max(self.streets[x[0]].half_width for x in e)
         r = r + 7.0 if len(e) > 2 else max(r, 1.0)
         return float(min(r, 4.0 * w + 10.0, 0.4 * min(self.streets[x[0]].length for x in e)))
+
+    def kerbs(self) -> list:
+        """The edges of the carriageways as polylines ``(K, 2)``, two per street and
+        open at the junctions. A street that lies within its junctions has none."""
+        from .traffic import _offset, _trim
+        r = [self._radius(e) if len(e) > 2 else 0.0 for e in self._ends()]
+        return [_trim(_offset(s.line, side * s.half_width), r[s.a], r[s.b]) for s in self.streets
+                if s.length > r[s.a] + r[s.b] + 2.0 for side in (1, -1)]
 
     # ------------------------------------------------------------------ #
     def ground_labels(self, xy) -> np.ndarray:
@@ -480,3 +496,181 @@ def fetch_streets(lat: float, lon: float, radius_m: float = 300.0, url: str | No
             Path(cache).write_text(text, encoding="utf-8")
     kw.setdefault("bbox", (-radius_m, -radius_m, radius_m, radius_m))
     return streets_from_osm(text, origin=(lat, lon), **kw)
+
+
+# --------------------------------------------------------------------------- #
+# Streets of a map that has none
+# --------------------------------------------------------------------------- #
+
+def find_streets(scene, area=None, gap: float = 11.0, lane_width: float = 3.25, sidewalk: float = 1.5,
+                 speed: float = 11.1, drive_on: str = "right") -> StreetNetwork:
+    """Streets for a map that has none: the lines halfway between its blocks.
+
+    A block is a group of buildings with less than ``gap`` metres between
+    neighbours. If the whole map is one block, a narrower gap is tried, then a
+    ring around it; without buildings, two streets cross in the middle. Every
+    street has one lane each way. ``area = ((x0, x1), (y0, y1))``: the part of
+    the map, by default all of it. This is a guess from the buildings alone:
+    use the real streets (:func:`streets_from_osm`) where you have them."""
+    lo, hi = scene.bounds()
+    (x0, x1), (y0, y1) = area if area is not None else ((lo[0], hi[0]), (lo[1], hi[1]))
+    kw = dict(lanes_ab=1, lanes_ba=1, lane_width=lane_width, sidewalk=sidewalk, speed=speed)
+    if min(x1 - x0, y1 - y0) < 60.0:
+        raise ValueError("the area is too small for streets (less than 60 m)")
+    h = max(1.5, math.sqrt((x1 - x0) * (y1 - y0) / 250_000))
+    nx, ny = int(math.ceil((x1 - x0) / h)), int(math.ceil((y1 - y0) / h))
+    X, Y = np.meshgrid(x0 + (np.arange(nx) + 0.5) * h, y0 + (np.arange(ny) + 0.5) * h)
+    own, at = _stands(scene, X, Y, h)
+    if not (own >= 0).any():
+        mx, my = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
+        ends = [(x0, my), (x1, my), (mx, y0), (mx, y1)]
+        return _assemble([(np.array([e, (mx, my)]), dict(kw)) for e in ends], drive_on)
+    near = _nearest(own >= 0, at, X, Y)
+    d = np.hypot(X - at[..., 0].ravel()[near], Y - at[..., 1].ravel()[near])
+    who = own.ravel()[near]
+    for g in (gap, 0.75 * gap):
+        block = _blocks(who, d, g)
+        if (block != block[0, 0]).any():
+            break
+    else:                                                 # one block: a ring halfway to the edge of the map
+        edge = np.minimum(np.minimum(X - x0, x1 - X), np.minimum(Y - y0, y1 - Y))
+        block = np.where(edge < d, -1, block)
+    net = _merge_junctions(_assemble([(line, dict(kw)) for line in _borders(block, x0, y0, h)], drive_on))
+    return net.largest_component()
+
+
+def _stands(scene, X, Y, h):
+    """What stands in each cell of a raster: ``own`` = number of the building (or
+    a number of its own for a cell with another shape in it), -1 for nothing,
+    and ``at`` = the point that counts for distances."""
+    own, at = np.full(X.shape, -1), np.stack([X, Y], -1)
+    x0, y0, (ny, nx) = X[0, 0] - h / 2, Y[0, 0] - h / 2, X.shape
+    for k, b in enumerate(scene.buildings):
+        if b.base > scene.floor(*b.footprint.mean(0)) + 4.5:
+            continue
+        q = np.asarray(b.footprint, float)
+        i0, j0 = np.maximum(((q.min(0) - (x0, y0)) / h).astype(int), 0)
+        i1, j1 = np.minimum(((q.max(0) - (x0, y0)) / h).astype(int) + 1, (nx, ny))
+        if i0 < i1 and j0 < j1:
+            box = (slice(j0, j1), slice(i0, i1))
+            m = points_in_polygon(np.c_[X[box].ravel(), Y[box].ravel()], q).reshape(j1 - j0, i1 - i0)
+            own[box] = np.where(m, k, own[box])
+        for p, r in zip(q, np.roll(q, -1, 0)):            # the walls, also of what is narrower than a cell
+            w = p + np.linspace(0, 1, int(np.hypot(*(r - p)) / (0.5 * h)) + 2)[:, None] * (r - p)
+            c = ((w - (x0, y0)) // h).astype(int)
+            ok = np.all((c >= 0) & (c < (nx, ny)), 1)
+            i, j = c[ok].T
+            free = own[j, i] < 0
+            own[j[free], i[free]] = k
+            at[j[free], i[free]] = w[ok][free]
+    if any(b["building"] < 0 for b in scene._all_blocks() if "obj" not in b):       # meshes: look down on them
+        top = scene.bounds()[1][2] + 1.0
+        P = np.c_[X.ravel(), Y.ravel(), np.full(X.size, top)]
+        t, _ = scene.cast(P, np.array([0.0, 0.0, -1.0]))
+        m = (top - t.reshape(X.shape) > scene.ground_z + 0.5) & (own < 0)
+        own[m] = len(scene.buildings) + np.arange(m.sum())
+    return own, at
+
+
+def _nearest(seed, at, X, Y):
+    """For every cell of a raster the (flat) number of the nearest ``seed`` cell:
+    jump flooding (Rong and Tan, Symposium on Interactive 3D Graphics, 2006)."""
+    ny, nx = seed.shape
+    best = np.where(seed, np.arange(seed.size).reshape(seed.shape), -1)
+    px, py = at[..., 0].ravel(), at[..., 1].ravel()
+
+    def far(b):
+        return np.where(b >= 0, np.hypot(X - px[b], Y - py[b]), np.inf)
+    d = far(best)
+    k = 1 << max(0, int(math.ceil(math.log2(max(nx, ny)))) - 1)
+    steps = [1]
+    while k:
+        steps.append(k)
+        k //= 2
+    for k in [*steps, 1]:
+        for dy in (-k, 0, k):
+            for dx in (-k, 0, k):
+                if (dy or dx) and abs(dy) < ny and abs(dx) < nx:
+                    c = np.full_like(best, -1)
+                    c[max(-dy, 0):ny - max(dy, 0), max(-dx, 0):nx - max(dx, 0)] = \
+                        best[max(dy, 0):ny + min(dy, 0), max(dx, 0):nx + min(dx, 0)]
+                    e = far(c)
+                    m = e < d
+                    best[m], d[m] = c[m], e[m]
+    return best
+
+
+def _blocks(who, d, gap):
+    """Join what stands less than ``gap`` metres apart: for every cell the number of its block."""
+    pairs = []
+    for a, b, da, db in ((who[:, 1:], who[:, :-1], d[:, 1:], d[:, :-1]), (who[1:], who[:-1], d[1:], d[:-1])):
+        m = (a != b) & (da + db < gap)
+        pairs.append(np.c_[np.minimum(a[m], b[m]), np.maximum(a[m], b[m])])
+    up = {}
+
+    def root(i):
+        while up.get(i, i) != i:
+            up[i] = i = up.get(up[i], up[i])
+        return i
+    for i, j in np.unique(np.concatenate(pairs), axis=0).tolist():
+        i, j = root(i), root(j)
+        up[max(i, j)] = min(i, j)
+    names, back = np.unique(who, return_inverse=True)
+    return np.array([root(i) for i in names.tolist()])[back].reshape(who.shape)
+
+
+def _borders(block, x0, y0, h) -> list:
+    """The lines along which the regions of a raster meet, smoothed: from where
+    three of them meet, or the edge of the raster, to the next such place."""
+    next_to: dict = {}
+
+    def join(a, b):
+        next_to.setdefault(a, []).append(b)
+        next_to.setdefault(b, []).append(a)
+    for j, i in zip(*(x.tolist() for x in np.nonzero(block[:, 1:] != block[:, :-1]))):
+        join((i + 1, j), (i + 1, j + 1))
+    for j, i in zip(*(x.tolist() for x in np.nonzero(block[1:] != block[:-1]))):
+        join((i, j + 1), (i + 1, j + 1))
+    used, chains = set(), []
+
+    def follow(a, b):
+        chain = [a, b]
+        used.add(frozenset((a, b)))
+        while len(next_to[chain[-1]]) == 2 and chain[-1] != chain[0]:
+            c = next(x for x in next_to[chain[-1]] if x != chain[-2])
+            used.add(frozenset((chain[-1], c)))
+            chain.append(c)
+        chains.append(chain)
+    for a in [a for a, to in next_to.items() if len(to) != 2] + list(next_to):        # rings have no such place
+        for b in next_to[a]:
+            if frozenset((a, b)) not in used:
+                follow(a, b)
+    out = []
+    for chain in chains:
+        p = np.array(chain, float)
+        p = np.vstack([p[:1], 0.5 * (p[1:] + p[:-1]), p[-1:]])
+        n = min(int(round(9.0 / h)), (len(p) - 1) // 2)              # the mean over 9 m to each side, less at the ends
+        c = np.vstack([np.zeros(2), np.cumsum(p, 0)])
+        i = np.arange(len(p))
+        w = np.minimum(np.minimum(i, len(p) - 1 - i), n)
+        p = (c[i + w + 1] - c[i - w]) / (2 * w + 1)[:, None]
+        out.append(_straighten(p * h + (x0, y0), 1.0))
+    return out
+
+
+def _straighten(p, tol):
+    """Fewer points for a line, none of the others more than ``tol`` metres away
+    from it (Douglas and Peucker, 1973)."""
+    keep, todo = {0, len(p) - 1}, [(0, len(p) - 1)]
+    if np.allclose(p[0], p[-1]):
+        todo = [(0, len(p) // 2), (len(p) // 2, len(p) - 1)]
+        keep.add(len(p) // 2)
+    while todo:
+        a, b = todo.pop()
+        if b - a > 1:
+            d = _distance(p[a + 1:b], p[[a, b]])[0]
+            k = int(np.argmax(d))
+            if d[k] > tol:
+                keep.add(a + 1 + k)
+                todo += [(a, a + 1 + k), (a + 1 + k, b)]
+    return p[sorted(keep)]

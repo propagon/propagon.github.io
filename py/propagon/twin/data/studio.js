@@ -77,7 +77,7 @@
   };
   const WHITE = [0.95, 0.96, 0.98], CELL = [0.1, 0.78, 0.64], SILENT = [1, 0.42, 0.42], OFF = [0.5, 0.54, 0.6], ACCENT = [0.36, 0.58, 1];
   const PATHS = { LOS: ["line of sight", [0.95, 0.96, 0.98]], reflection: ["reflection", [0.2, 0.55, 0.93]], diffraction: ["around an edge", [0.906, 0.4, 0.141]] };
-  const CAR = [0.78, 0.8, 0.84];
+  const CAR = [0.98, 0.76, 0.24];                              // not to be taken for a small building
 
   const TOOLS = [["select", "Select", "V"], ["building", "Building", "B"], ["cell", "Cell", "C"], ["vehicle", "Vehicle", "O"], ["look", "Look", "L"]];
   const HINTS = {
@@ -105,6 +105,19 @@
     for (const k in op.value) old[k] = v[k];
     all[op.id] = Object.assign({}, v, clone(op.value));
     return { op: "set", what: op.what, id: op.id, value: old };
+  }
+
+  // Where somebody was at the time t. `way` holds the known places in order, as
+  // {t, x, y, vx, vy, h}; between two of them runs a curve that has the speed of both ends.
+  function along(way, t) {
+    let i = way.length - 1;
+    while (i > 0 && way[i].t > t) i--;
+    const a = way[i], b = way[i + 1];
+    if (!b || t <= a.t) return a;                              // nothing newer is known: wait there
+    const T = b.t - a.t, u = (t - a.t) / T, far = Math.hypot(b.x - a.x, b.y - a.y);
+    const pull = p => T * Math.min(1, 3 * far / Math.max(1e-9, T * Math.hypot(p.vx, p.vy))), m = pull(a), n = pull(b);
+    const u2 = u * u, u3 = u2 * u, f = 2 * u3 - 3 * u2 + 1, g = u3 - 2 * u2 + u, k = u3 - u2;
+    return { x: f * a.x + g * m * a.vx + (1 - f) * b.x + k * n * b.vx, y: f * a.y + g * m * a.vy + (1 - f) * b.y + k * n * b.vy, h: a.h + u * wrap(b.h - a.h) };
   }
 
   class Studio {
@@ -221,8 +234,8 @@
     // -------------------------------------------------------------- the document
     async reload(first) {
       const s = await this.backend.call("site");
-      this.doc = Object.assign({ building: {}, object: {}, cell: {}, mesh: {} }, s.doc);
-      this.edits = s.edits; this.canUndo = s.undo; this.canRedo = s.redo; this.file = s.file;
+      this.doc = Object.assign({ building: {}, object: {}, cell: {}, mesh: {}, street: {} }, s.doc);
+      this.edits = s.edits; this.canUndo = s.undo; this.canRedo = s.redo; this.file = s.file; this.kerbs = s.kerbs || [];
       this.maps = null; this.trial = null;
       if (this.sel && !this._thing(this.sel)) this.sel = null;
       this._size();
@@ -249,11 +262,11 @@
       if (!s) return null;
       if (s.what === "place") return this.place;
       if (s.what === "phone") return this.tracks.get("p " + s.id) || null;
-      return this.doc[s.what] && this.doc[s.what][s.id] || null;
+      return (s.what === "object" ? this._objects() : this.doc[s.what] || {})[s.id] || null;
     }
 
     _newId(what) {
-      const all = ["building", "object", "cell", "mesh"].map(k => this.doc[k]);
+      const all = ["building", "object", "cell", "mesh", "street"].map(k => this.doc[k]);
       let n = Object.keys(this.doc[what]).length + 1;
       while (all.some(t => `${NOUN[what]} ${n}` in t)) n++;
       return `${NOUN[what]} ${n}`;
@@ -316,6 +329,8 @@
       const drag = this.drag && this.drag.what === "building" ? this.drag.id : null;
       this.view.setStatic(Object.entries(this.doc.building).filter(([id]) => id !== drag).map(([id, v]) => this._solid(id, v, tint)),
         Object.entries(this.doc.mesh).map(([id, v]) => ({ id, color: tint(v.material), tri: new Float32Array(v.faces.flatMap(f => f.flatMap(i => v.vertices[i]))) })));
+      const z = this.view.lift + 0.4, color = [...this.view.colors.edge, 0.55];
+      this.view.setLines("streets", this.kerbs.flatMap(k => k.slice(1).map((p, i) => ({ a: [...k[i], z], b: [...p, z], color, width: 1 }))));
     }
 
     _solid(id, v, tint = () => undefined) {
@@ -365,7 +380,7 @@
     }
 
     async poll() {
-      try { this._state(await this.backend.call("state", { events: this.events.length, revised: this.now ? this.now.revised : 0 })); this.lost = false; } catch (e) {
+      try { this._state(await this.backend.call("state", { events: this.events.length, revised: this.now ? this.now.revised : 0, since: this.now ? this.now.now : null })); this.lost = false; } catch (e) {
         if (!this.lost) this.say("The program behind this page does not answer any more. " + (e.message || ""), true);
         this.lost = true;
       }
@@ -375,17 +390,30 @@
       const before = this.now;
       if (s.edits < this.edits) return;                        // older than what was changed here meanwhile
       if (s.edits > this.edits && !this.pending && !this.trial) { this.reload(); }
-      this.now = s; this.at = performance.now();
-      const seen = new Set();
-      const track = (key, x, y, vx, vy, more) => {
-        seen.add(key);
-        const t = this.tracks.get(key) || { sx: x, sy: y };
-        Object.assign(t, { x, y, vx, vy }, more);
-        this.tracks.set(key, t);
+      this.now = s;
+      this._clock(s, before, performance.now());
+      const seen = new Set(), ways = s.ways || {};             // where everybody was since the last answer
+      const go = (q, places) => {
+        const way = q.way;
+        for (const [t, x, y, vx, vy, h] of places) {
+          const last = way[way.length - 1], p = { t, x, y, vx, vy, h: h == null ? last ? last.h : q.heading || 0 : h };
+          if (last && t < last.t + 0.05) { way[way.length - 1] = p; continue; }
+          if (last) { q.every = Math.min(10, Math.max(0.8 * q.every, t - last.t)); q.late = Math.max(q.late, this.time - last.t); }     // it waited there
+          way.push(p);
+        }
+        while (way.length > 2 && way[1].t <= this.time - q.late) way.shift();
       };
-      for (const [id, x, y, vx, vy, serving, level, age] of s.phones) track("p " + id, x + vx * age, y + vy * age, vx, vy, { id, serving, level, age });
-      for (const [id, kind, x, y, z, heading, vx, vy, size, live] of s.objects) track("o " + id, x, y, vx, vy, { id, kind, z, heading, size, live });
-      for (const k of this.tracks.keys()) if (!seen.has(k)) this.tracks.delete(k);
+      const track = (key, t, x, y, vx, vy, h, more) => {
+        seen.add(key);
+        const q = Object.assign(this.tracks.get(key) || { way: [], every: 0, late: 0 }, { x, y, vx, vy, gone: false }, more), last = q.way[q.way.length - 1];
+        if (last && t < last.t - 0.05) { q.way.length = 0; q.late = 0; }                         // another day
+        go(q, [...(ways[key] || []), [t, x, y, vx, vy, h]]);
+        this.tracks.set(key, q);
+      };
+      for (const [id, x, y, vx, vy, serving, level, age] of s.phones) track("p " + id, s.now - age, x, y, vx, vy, 0, { id, serving, level, age });
+      for (const [id, kind, x, y, z, heading, vx, vy, size, live] of s.objects) track("o " + id, s.now || 0, x, y, vx, vy, heading, { id, kind, z, heading, size, live });
+      for (const [k, q] of this.tracks) if (!seen.has(k)) { if (!q.gone && ways[k]) go(q, ways[k]); q.gone = true; }      // drawn until it gets there
+      this._catchUp();
       if (!this.trial && !this.pending) {                      // what the twin corrected by itself
         let other = false;
         for (const [id, c] of Object.entries(s.cells)) {
@@ -405,24 +433,43 @@
       if (s.error && (!before || before.error !== s.error)) this.say(s.error, true);
     }
 
-    // between two answers everything moves on as it did
+    // What moves is drawn a little late, `time` instead of `now.now`: so its way is
+    // known, also around a corner, and nobody is drawn where they never were.
+    // `gap`: how much of the network's time passes until the next answer.
+    _clock(s, before, wall) {
+      const past = (wall - this.at) / 1000 * s.speed;
+      if (before && s.now === before.now) return;              // the same moment again
+      if (!before || before.now == null || !s.running && !before.running || s.now < before.now || wall - this.at > 5000) { this.time = s.now; this.gap = 0; }
+      else this.gap = s.speed === before.speed ? Math.max(0.9 * this.gap, past, s.now - before.now) : past;
+      this.at = wall;
+    }
+
+    // put everybody where they are at the time that is drawn
+    _catchUp() {
+      for (const [k, q] of this.tracks) {
+        const t = this.time - q.late, last = q.way[q.way.length - 1], p = along(q.way, t);
+        q.sx = p.x; q.sy = p.y; q.sh = p.h;
+        q.coming = q.way[0].t > t + 1e-6;                      // has not driven into the map yet
+        if (q.gone && !(t >= q.way[0].t && t < last.t)) this.tracks.delete(k);
+      }
+    }
+
     _animate() {
-      if (this._moving || !this.now || !this.now.running || !this.tracks.size) return;
+      const s = () => this.now, due = () => s() && (s().running || this.time < s().now - 1e-3);
+      if (this._moving || !due() || !this.tracks.size) return;
       this._moving = true;
       let last = performance.now();
       const still = root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const step = t => {
-        if (!this.now || !this.now.running || !this.el.isConnected) { this._moving = false; this._things(); return; }
-        const dt = Math.min(0.1, (t - last) / 1000), ahead = Math.min((performance.now() - this.at) / 1000, 3) * this.now.speed;
-        if (dt >= 0.03 || still) {
+        if (!due() || !this.el.isConnected) { this._moving = false; this._things(); return; }
+        const dt = Math.min(0.1, (t - last) / 1000) * s().speed, gap = Math.max(this.gap, 0.2);
+        if (dt >= 0.03 * s().speed || still) {
           last = t;
-          const k = still ? 1 : 1 - Math.exp(-dt / 0.18);
-          for (const q of this.tracks.values()) {
-            const x = q.x + q.vx * ahead, y = q.y + q.vy * ahead;
-            q.sx += q.vx * dt * this.now.speed; q.sy += q.vy * dt * this.now.speed;
-            if (Math.hypot(x - q.sx, y - q.sy) > 60) { q.sx = x; q.sy = y; }
-            q.sx += k * (x - q.sx); q.sy += k * (y - q.sy);
-          }
+          const want = Math.min(s().now, s().now + (performance.now() - this.at) / 1000 * s().speed - 1.2 * gap), off = want - this.time;
+          this.time = still ? s().now : Math.abs(off) > 3 * gap + 1 ? want : Math.min(s().now, this.time + dt * Math.max(0.5, Math.min(1.5, 1 + off / (2 * gap))));
+          // a phone reports less often than the picture is renewed
+          for (const [k, q] of this.tracks) if (k[0] === "p") q.late = still ? 0 : q.late + Math.max(-0.5 * dt, Math.min(0.5 * dt, q.every + gap - q.late));
+          this._catchUp();
           this._things();
         }
         if (still) setTimeout(() => step(performance.now()), 500); else requestAnimationFrame(step);
@@ -431,17 +478,19 @@
     }
 
     _things() {
-      const boxes = [], phones = [], z = this.view.lift, sel = this.sel, run = this.now && this.now.running, preview = this.drag && this.drag.value;
-      const big = Math.min(2.4, Math.max(1, this.view.dist / 260));   // from far away a vehicle would be a speck
+      const boxes = [], phones = [], z = this.view.lift, sel = this.sel, preview = this.drag && this.drag.value;
+      const more = Math.min(0.9, Math.max(0, (this.view.dist - 150) / 400));    // metres around a vehicle, which would be a speck from far away
       for (const [id, v0] of Object.entries(this._objects())) {
         const t = this.tracks.get("o " + id), v = preview && this.drag.what === "object" && this.drag.id === id ? Object.assign({}, v0, preview) : v0;
-        const live = t && run && (t.live || t.vx || t.vy);
-        boxes.push({ id, x: live ? t.sx : v.position[0], y: live ? t.sy : v.position[1], z: v.position[2], heading: v.heading, size: (v.size || this.kinds && this.kinds[v.kind] || [4, 2, 2]).map(x => x * big),
+        const live = t && (t.live || t.vx || t.vy);
+        if (live && t.coming) continue;
+        const [l, w, tall] = v.size || this.kinds && this.kinds[v.kind] || [4, 2, 2];
+        boxes.push({ id, x: live ? t.sx : v.position[0], y: live ? t.sy : v.position[1], z: v.position[2], heading: live ? t.sh : v.heading, size: [l + 2 * more, w + 2 * more, tall + more],
           color: sel && sel.what === "object" && sel.id === id ? ACCENT : CAR });
       }
-      for (const [k, t] of this.tracks) if (k[0] === "p") {
+      for (const [k, t] of this.tracks) if (k[0] === "p" && !t.coming) {
         const on = sel && sel.what === "phone" && sel.id === t.id;
-        phones.push({ id: t.id, x: run ? t.sx : t.x, y: run ? t.sy : t.y, z: z + 1.5, color: on ? ACCENT : WHITE, size: on ? 11 : 7.5, alpha: t.age > 8 ? 0.35 : 1 });
+        phones.push({ id: t.id, x: t.sx, y: t.sy, z: z + 1.5, color: on ? ACCENT : WHITE, size: on ? 11 : 7.5, alpha: t.age > 8 ? 0.35 : 1, hidden: !on });
       }
       const cells = Object.entries(this.doc.cell).map(([id, v0]) => {
         const v = preview && this.drag.what === "cell" && this.drag.id === id ? Object.assign({}, v0, preview) : v0, on = sel && sel.what === "cell" && sel.id === id;
@@ -450,6 +499,7 @@
           alpha: 1, hollow: !v.on, strong: on, foot: this._floor(v.position[0], v.position[1], v.position[2]) };
       });
       this.view.setThings(boxes, phones, cells);
+      if (this.seen && sel && sel.what === "phone") this._showPaths();         // they end where the phone is drawn
     }
 
     // vehicles of the document, and those that the network reports
@@ -639,12 +689,12 @@
     }
 
     _showPaths() {
-      const r = this.seen, lines = [];
+      const r = this.seen, lines = [], q = this.sel && this.sel.what === "phone" && this._thing(this.sel);
       if (r) {
         const best = Math.max(...r.paths.map(p => p.level));
         for (const p of r.paths.slice().reverse()) {
-          const c = (PATHS[p.kind] || PATHS.reflection)[1], k = Math.max(0.25, 1 - (best - p.level) / 45);
-          for (let i = 1; i < p.points.length; i++) lines.push({ a: p.points[i - 1], b: p.points[i], color: [...c, k], width: p.level > best - 10 ? 2.6 : 1.7 });
+          const c = (PATHS[p.kind] || PATHS.reflection)[1], k = Math.max(0.25, 1 - (best - p.level) / 45), n = p.points.length - 1;
+          for (let i = 1; i <= n; i++) lines.push({ a: p.points[i - 1], b: q && i === n ? [q.sx, q.sy, p.points[n][2]] : p.points[i], color: [...c, k], width: p.level > best - 10 ? 2.6 : 1.7 });
         }
       }
       this.view.setLines("paths", lines);
@@ -1066,7 +1116,8 @@
         const stem = list.length > 1 && list.every(c => /-\d+$/.test(c.id)) ? list[0].id.replace(/-\d+$/, "") : null, name = chosen ? chosen.id : bad.length ? bad.map(c => c.id).join(", ") + " silent" : stem || list.map(c => c.id).slice(0, 2).join(", ");
         all.push({ name, rank: chosen ? 0 : bad.length ? 1 : 2, at: list[0].position, cls: chosen ? " ps-strong" : bad.length ? " ps-silent" : "" });
       }
-      if (sel && sel.what === "phone") { const t = this._thing(sel); if (t) all.push({ name: sel.id, rank: 0, at: [this.now.running ? t.sx : t.x, this.now.running ? t.sy : t.y, this.view.lift + 1.5], cls: " ps-strong" }); }
+      const t = sel && this.tracks.get(sel.what[0] + " " + sel.id);
+      if (t && !t.coming && (sel.what === "phone" || sel.what === "object" && t.live)) all.push({ name: sel.id, rank: 0, at: [t.sx, t.sy, this.view.lift + 1.5], cls: " ps-strong" });
       all.sort((a, b) => a.rank - b.rank);
       for (const t of all) {
         const p = P(t.at);
@@ -1201,7 +1252,7 @@
         const d = this.doc.settings, n = k => Object.keys(this.doc[k]).length;
         box.append(this._field("Name", "name", d), h("div.ps-two", {}, this._field("Carrier", "fc", d, { unit: "GHz", scale: 1e-9, min: 0.1, max: 1000, digits: 4 }), this._field("Bandwidth", "bandwidth", d, { unit: "MHz", scale: 1e-6, min: 0.1, max: 100000 })),
           this._field("Ground", "ground_material", d, { choices: this._materials() }),
-          h("p.ps-note", { style: "margin:0" }, `${n("building")} buildings, ${n("cell")} cells${n("object") ? `, ${n("object")} vehicles` : ""}${n("mesh") ? `, ${n("mesh")} other shapes` : ""}. ${n("building") || n("mesh") ? "Click one to change it." : "Draw a building, or open a map."}`), h("p.ps-note.ps-credit-too", {}, this._credit()));
+          h("p.ps-note", { style: "margin:0" }, `${n("building")} buildings, ${n("cell")} cells${n("object") ? `, ${n("object")} vehicles` : ""}${n("mesh") ? `, ${n("mesh")} other shapes` : ""}${n("street") ? `, ${n("street")} streets` : ""}. ${n("building") || n("mesh") ? "Click one to change it." : "Draw a building, or open a map."}`), h("p.ps-note.ps-credit-too", {}, this._credit()));
         if (!n("building") && !n("mesh")) box.append(h("div.ps-row", { style: "margin-top:10px" }, h("button", { type: "button", onclick: async () => { await this.call("new", { city: true }); await this.reload(true); this.setLayer("level"); } }, "Start with a sample city")));
         return;
       }

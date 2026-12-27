@@ -10,6 +10,8 @@
 <tr><td><a href="#IDM"><code>IDM</code></a></td><td>class · Intelligent driver model, Table I of Treiber et al. (2000). The desired speed is the street's limit. lateral (m/s^2, Propagon's choice) limits the speed in turns to sqrt(lateral * radius).</td></tr>
 <tr><td><a href="#SocialForce"><code>SocialForce</code></a></td><td>class · Social force model with the parameters of Helbing and Molnar (1995).</td></tr>
 <tr><td><a href="#Trajectories"><code>Trajectories</code></a></td><td>class · Motion of every road user: times (T,), position (T, N, 3) (centre of the footprint, on the ground), heading (T, N) in degrees (0 = +x, counter-clockwise) and speed (T, N) m/s. NaN where a road user is not in the area.</td></tr>
+<tr><td><a href="#RoadUser"><code>RoadUser</code></a></td><td>class · A road user at one moment: the middle of its footprint x, y (m), its heading in degrees (0 = +x, counter-clockwise) and speed (m/s).</td></tr>
+<tr><td><a href="#Traffic"><code>Traffic</code></a></td><td>class · Traffic step by step, for programs that need it as it happens (simulate_traffic records it, and explains the arguments).</td></tr>
 <tr><td><a href="#read_sumo_fcd"><code>read_sumo_fcd</code></a></td><td>Trajectories from SUMO floating-car data (sumo --fcd-output, XML or .gz). SUMO gives the middle of the front bumper of a vehicle and a compass heading; both are converted.</td></tr>
 <tr><td><a href="#simulate_traffic"><code>simulate_traffic</code></a></td><td>Drive vehicles and walk pedestrians on a street network.</td></tr>
 </tbody></table>
@@ -23,7 +25,7 @@
     gap: float = 2.0,
     lateral: float = 2.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/traffic.py#L39">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/traffic.py#L41">source</a></p>
 <p>Intelligent driver model, Table I of Treiber et al. (2000). The desired speed is the street's limit. <code>lateral</code> (m/s^2, Propagon's choice) limits the speed in turns to <code>sqrt(lateral * radius)</code>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="IDM.acceleration">acceleration</h3>
@@ -47,7 +49,7 @@
     sight_deg: float = 200.0,
     behind: float = 0.5
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/traffic.py#L63">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/traffic.py#L65">source</a></p>
 <p>Social force model with the parameters of Helbing and Molnar (1995).</p>
 <div class="api-meth">
 <h3 class="api-m" id="SocialForce.repulsion">repulsion</h3>
@@ -67,7 +69,7 @@
     speed: np.ndarray,
     info: dict = dict()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/traffic.py#L100">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/traffic.py#L102">source</a></p>
 <p>Motion of every road user: <code>times (T,)</code>, <code>position (T, N, 3)</code> (centre of the footprint, on the ground), <code>heading (T, N)</code> in degrees (0 = +x, counter-clockwise) and <code>speed (T, N)</code> m/s. NaN where a road user is not in the area. <code>dims (N, 3)</code> are length, width and height.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Trajectories.present"><span class="k">property</span>present</h3>
@@ -100,6 +102,48 @@
 </div>
 </div>
 <div class="api-obj">
+<h2 id="RoadUser" class="api-h"><span class="k">class</span>RoadUser</h2>
+<div class="api-sig"><b>RoadUser</b>(name: str, kind: str, x: float, y: float, heading: float, speed: float)</div>
+<p class="api-bases">Bases: <code>NamedTuple</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/traffic.py#L647">source</a></p>
+<p>A road user at one moment: the middle of its footprint <code>x</code>, <code>y</code> (m), its <code>heading</code> in degrees (0 = +x, counter-clockwise) and <code>speed</code> (m/s).</p>
+</div>
+<div class="api-obj">
+<h2 id="Traffic" class="api-h"><span class="k">class</span>Traffic</h2>
+<div class="api-sig"><b>Traffic</b>(
+    net: StreetNetwork,
+    vehicles: int = 20,
+    pedestrians: int = 0,
+    seed: int = 0,
+    mix: dict | None = None,
+    idm: IDM | None = None,
+    walking: SocialForce | None = None,
+    green: float = 15.0,
+    walk: float = 8.0,
+    children: float = 0.1,
+    scene=None,
+    step: float = 0.1,
+    signals: bool = True,
+    margin: float = 0.3
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/traffic.py#L659">source</a></p>
+<p>Traffic step by step, for programs that need it as it happens (<a href="#simulate_traffic"><code>simulate_traffic</code></a> records it, and explains the arguments).</p>
+<pre><code class="language-python">&gt;&gt;&gt; traffic = mm.Traffic(net, vehicles=12, scene=scene, seed=1)
+&gt;&gt;&gt; traffic.advance(30.0)                             # half a minute after the start
+&gt;&gt;&gt; for u in traffic.users:                           # RoadUser(name, kind, x, y, heading, speed)
+...     print(u.name, u.x, u.y)</code></pre>
+<p><code>time</code> counts the seconds from the start, when everybody stands still.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Traffic.rebuild">rebuild</h3>
+<div class="api-sig"><b>rebuild</b>(scene)</div>
+<p>The buildings of <code>scene</code> have changed: vehicles look for another way, and those in the middle of a way that is closed now are gone.</p>
+<h3 class="api-m" id="Traffic.users"><span class="k">property</span>users</h3>
+<p>Everybody in the area now, as <a href="#RoadUser"><code>RoadUser</code></a>.</p>
+<h3 class="api-m" id="Traffic.advance">advance</h3>
+<div class="api-sig"><b>advance</b>(until: float)</div>
+<p>Let the time go on to <code>until</code> (s).</p>
+</div>
+</div>
+<div class="api-obj">
 <h2 id="read_sumo_fcd" class="api-h"><span class="k">def</span>read_sumo_fcd</h2>
 <div class="api-sig"><b>read_sumo_fcd</b>(
     src,
@@ -110,7 +154,7 @@
     origin=None,
     every: int = 1
 ) -&gt; Trajectories</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/traffic.py#L271">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/traffic.py#L273">source</a></p>
 <p>Trajectories from SUMO floating-car data (<code>sumo --fcd-output</code>, XML or <code>.gz</code>). SUMO gives the middle of the front bumper of a vehicle and a compass heading; both are converted. <code>kinds</code> maps SUMO vehicle types to <code>car</code>, <code>van</code>, <code>bus</code>, <code>truck</code> (default by name), <code>dims</code> a kind or type to (length, width, height). <code>offset</code> (m) is added to the positions, e.g. minus netconvert's <code>netOffset</code>. With <code>geo=True</code> (<code>--fcd-output.geo</code>) x and y are longitude and latitude and <code>origin</code> the scene's (lat, lon).</p>
 </div>
 <div class="api-obj">
@@ -130,11 +174,13 @@
     walk: float = 8.0,
     children: float = 0.1,
     scene=None,
-    step: float = 0.1
+    step: float = 0.1,
+    signals: bool = True,
+    margin: float = 0.3
 ) -&gt; Trajectories</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/traffic.py#L546">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/multimodal/traffic.py#L886">source</a></p>
 <p>Drive <code>vehicles</code> and walk <code>pedestrians</code> on a street network.</p>
-<p>The number of vehicles is kept: one that leaves at an open street end is replaced by a new one at another entry as soon as there is room. <code>duration</code> seconds are recorded every <code>dt</code> seconds after <code>warmup</code> seconds. <code>mix</code>: shares of <code>car</code>, <code>van</code>, <code>bus</code> and <code>truck</code>. <code>green</code> and <code>walk</code>: seconds of each vehicle phase and of the pedestrian phase at signals. <code>children</code>: share of pedestrians of child size. <code>scene</code>: leave out sidewalks that run through its buildings. <code>step</code>: internal time step. The same seed gives the same traffic.</p>
+<p>The number of vehicles is kept: one that leaves at an open street end is replaced by a new one at another entry as soon as there is room. <code>duration</code> seconds are recorded every <code>dt</code> seconds after <code>warmup</code> seconds. <code>mix</code>: shares of <code>car</code>, <code>van</code>, <code>bus</code> and <code>truck</code>. <code>green</code> and <code>walk</code>: seconds of each vehicle phase and of the pedestrian phase at signals; with <code>signals=False</code> there are none, and who comes first goes first. <code>children</code>: share of pedestrians of child size. <code>scene</code>: keep clear of its buildings. A vehicle then takes only lanes and turns on which all of it stays <code>margin</code> metres away from their walls, and sidewalks that run through a building are left out. <code>step</code>: internal time step. The same seed gives the same traffic.</p>
 </div>
 <h2 id="constants">Constants</h2>
 <table class="api-list"><tbody>
@@ -142,4 +188,4 @@
 <tr id="VEHICLES"><td><code>VEHICLES</code></td><td><code>('car', 'van', 'bus', 'truck')</code></td></tr>
 <tr id="DEFAULT_MIX"><td><code>DEFAULT_MIX</code></td><td><code>{'car': 0.8, 'van': 0.12, 'bus': 0.04, 'truck': 0.04}</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.2.0 (354a369) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.2.0 (fc8c3e2) by <code>tools/build_api.py</code>.</p>

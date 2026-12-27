@@ -3,7 +3,7 @@
 <p>Runs on the CPU in about a minute; the site and a recording are written to the current folder.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 14 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
+<p>The code below ran in 10 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v6.0 added</h2>
 <p>Release 6.0 of the roadmap. The new package <code>propagon.twin</code> is a model of a real network that keeps up with it. Limits: the twin has not followed a commercial 5G network yet, it ignores diffuse scattering and phones indoors, and it was timed on processors only. Example <code>examples/73_live_twin.py</code>.</p>
@@ -44,8 +44,8 @@ print(f"first trace {1e3 * first:.0f} ms, an update {1e3 * live.stats['seconds']
 t = time.perf_counter()
 full = pg.RayTracer(streets.scene).trace([-80, 0, 32], phones, 3.5e9)
 print(f"the ray tracer needs {1e3 * (time.perf_counter() - t):.0f} ms for the same paths: {int(paths.valid.sum())} and {int(full.valid.sum())}")</code></pre>
-<pre class="out">first trace 328 ms, an update 7 ms: {'retraced': 0, 'kept': 1060, 'blocked': 6, 'on_objects': 4}
-the ray tracer needs 38 ms for the same paths: 1058 and 1058</pre>
+<pre class="out">first trace 200 ms, an update 4 ms: {'retraced': 0, 'kept': 1060, 'blocked': 6, 'on_objects': 4}
+the ray tracer needs 20 ms for the same paths: 1058 and 1058</pre>
 <h2 id="step-4">4. Follow a network</h2>
 <p>20 phones report every 2 seconds, vehicles send their tracks.</p>
 <pre><code class="language-python">network = PracticeNetwork(site, phones=20, vehicles=6, seed=1)
@@ -54,7 +54,7 @@ twin.run(until=60, interval=2)
 a = twin.accuracy(1000)
 print(f"after a minute: {twin.stats['used']} reports, {a['rms_db']:.1f} dB between forecast and measurement, "
       f"{a['within_2sd']:.0%} within two standard deviations; events: {len(twin.events)}")</code></pre>
-<pre class="out">after a minute: 620 reports, 2.9 dB between forecast and measurement, 98% within two standard deviations; events: 0</pre>
+<pre class="out">after a minute: 620 reports, 2.8 dB between forecast and measurement, 98% within two standard deviations; events: 0</pre>
 <h2 id="step-5">5. Change something and tell nobody</h2>
 <p>A storm turns one antenna, another cell falls silent.</p>
 <pre><code class="language-python">network.change("east-1", azimuth_deg=90.0)
@@ -63,7 +63,7 @@ twin.run(until=90, interval=2)
 for e in twin.events:
     print(f"  {e.time - 60:4.0f} s later: {e.text}")</code></pre>
 <pre class="out">     2 s later: east-1: antenna direction changed by about +60 degrees
-     4 s later: west-2 is silent: 12 reports in a row lack it where it should be strong</pre>
+     4 s later: west-2 is silent: 11 reports in a row lack it where it should be strong</pre>
 <h2 id="step-6">6. Ask the twin</h2>
 <p>Coverage now, all antennas 2 degrees lower before anybody climbs a mast, users with real schedulers.</p>
 <pre><code class="language-python">now = twin.map(spacing=10).summary()
@@ -74,14 +74,14 @@ for k, (before, after) in plan.table().items():
 users = [r.position for r in list(twin.last_reports.values())[:6]]
 served = twin.simulate(users, n_slots=200)
 print("six phones, everybody downloading:", np.round(served.throughput_bps() / 1e6, 0), "Mbit/s")</code></pre>
-<pre class="out">map: 97% of the streets above -100 dBm, median 207 Mbit/s for one user
-  covered          0.97 -&gt; 0.96
-  sinr_p5          0.66 -&gt; 1.13
-  sinr_p50        11.47 -&gt; 12.37
+<pre class="out">map: 96% of the streets above -100 dBm, median 201 Mbit/s for one user
+  covered          0.96 -&gt; 0.97
+  sinr_p5          1.26 -&gt; 1.27
+  sinr_p50        11.33 -&gt; 12.32
   rate_p5         57.36 -&gt; 57.36
-  rate_p50       206.88 -&gt; 233.51
-  rate_mean      243.60 -&gt; 249.98
-six phones, everybody downloading: [238. 369. 307. 369. 169. 171.] Mbit/s</pre>
+  rate_p50       200.78 -&gt; 231.67
+  rate_mean      240.59 -&gt; 248.26
+six phones, everybody downloading: [101. 201. 123. 122. 179. 179.] Mbit/s</pre>
 <h2 id="step-7">7. Real messages</h2>
 <p>An RRC MeasurementReport (TS 38.331) with the position of the phone in it (TS 37.355)</p>
 <pre><code class="language-python">home = (41.8757, -87.6243)
@@ -91,14 +91,14 @@ message = report_to_rrc(report, pci, origin=home)
 back = report_from_rrc(message, pci, time=report.time, phone=report.phone, origin=home)
 print(f"{len(message)} bytes on the air: {message[:12].hex()}...  serving {back.serving}, {len(back.levels)} cells, "
       f"position off by {np.hypot(*np.subtract(back.position, report.position[:2])):.1f} m")</code></pre>
-<pre class="out">37 bytes on the air: 00c000046552c9a34a93d1a9...  serving west-1, 5 cells, position off by 0.8 m</pre>
+<pre class="out">37 bytes on the air: 00c000046552b1a34a93919d...  serving west-1, 5 cells, position off by 0.6 m</pre>
 <h2 id="step-8">8. Play the recording again, as fast as the computer can</h2>
 <p>The same twin comes out.</p>
 <pre><code class="language-python">again = LiveTwin("sample-city.json", feeds=Replay(read_reports("monday.jsonl")))
 t = time.perf_counter()
 again.run(interval=2)
 print(f"{again.now:.0f} s of the network in {time.perf_counter() - t:.1f} s:", [e.text for e in again.events])</code></pre>
-<pre class="out">90 s of the network in 4.3 s: ['east-1: antenna direction changed by about +60 degrees', 'west-2 is silent: 12 reports in a row lack it where it should be strong']</pre>
+<pre class="out">90 s of the network in 3.1 s: ['east-1: antenna direction changed by about +60 degrees', 'west-2 is silent: 11 reports in a row lack it where it should be strong']</pre>
 <h2 id="step-9">9. The same in the browser</h2>
 <p>A 3D editor and the live view.</p>
 <pre><code class="language-python">print("try: propagon twin sample-city.json --replay monday.jsonl --speed 5")

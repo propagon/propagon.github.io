@@ -250,7 +250,8 @@
       this._fill(key + "-edges", "line", new Float32Array(E), 3, [["p", 3, 0]]);
     }
 
-    // boxes: [{id, x, y, z, heading, size, color}]; phones: [{id, x, y, z, color, size}]; cells: [{id, position, azimuth, tilt, width, color, alpha, foot}]
+    // boxes: [{id, x, y, z, heading, size, color}]; phones: [{id, x, y, z, color, size, hidden}],
+    // where hidden: true leaves out the pale dot of a phone behind a building; cells: [{id, position, azimuth, tilt, width, color, alpha, foot}]
     setThings(boxes, phones, cells) { this.boxes = boxes; this.phones = phones; this.cells = cells; this._things = true; this.draw(); }
 
     // map: {x0, y0, spacing, nx, ny, rgba: Uint8Array}
@@ -271,7 +272,7 @@
       this.draw();
     }
 
-    // lines: [{a, b, color: [r, g, b, a], width}], by name ("paths", "borders", "selection", "draft")
+    // lines: [{a, b, color: [r, g, b, a], width}], by name ("paths", "borders", "streets", "selection", "draft")
     setLines(name, lines) {
       this.lines = this.lines || {};
       this.lines[name] = lines && lines.length ? lines : null;
@@ -431,11 +432,11 @@
       return u;
     }
 
-    _show(key, mode, instanced) {
+    _show(key, mode, instanced, from = 0) {
       const gl = this.gl, b = this.buf[key];
       if (!b || !b.n) return;
       gl.bindVertexArray(b.vao);
-      if (instanced) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.n); else gl.drawArrays(mode, 0, b.n);
+      if (instanced) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.n); else gl.drawArrays(mode, from, b.n - from);
       gl.bindVertexArray(null);
     }
 
@@ -491,13 +492,14 @@
         gl.uniform2f(u.uV, w / 2, h / 2);
         const pass = (grow, tint) => { gl.uniform1f(u.uGrow, grow * dpr); gl.uniform4f(u.uT, ...tint); this._show("lines-" + name, 0, true); };
         if (dpr !== this._dpr || !lines.scaled) this._scaleLines(name, dpr);
-        if (name !== "borders") {
+        if (name !== "borders" && name !== "streets") {
           gl.depthFunc(gl.GREATER);
           gl.uniform1f(u.uGrow, 0); gl.uniform4f(u.uT, ...C.back, 0.62);
           this._show("lines-" + name, 0, true);
           gl.depthFunc(gl.LEQUAL);
         }
         if (name === "paths") pass(3, [...C.back, 0.9]);
+        if (name === "streets") pass(1.2, [...C.back, 0.4]);
         pass(0, [0, 0, 0, 0]);
       }
       this._dpr = dpr;
@@ -506,7 +508,7 @@
       if (this.buf.phones && this.buf.phones.n) {
         u = this._use("dots", cam);
         gl.uniform3fv(u.uR, C.surface); gl.uniform1f(u.uD, dpr);
-        gl.depthFunc(gl.GREATER); gl.uniform1f(u.uA, 0.35); this._show("phones", gl.POINTS);
+        gl.depthFunc(gl.GREATER); gl.uniform1f(u.uA, 0.35); this._show("phones", gl.POINTS, false, this._pale);
         gl.depthFunc(gl.LEQUAL); gl.uniform1f(u.uA, 1); this._show("phones", gl.POINTS);
       }
       gl.depthMask(true);
@@ -523,8 +525,9 @@
     _fillThings() {
       this._things = false;
       this._solid("boxes", this.boxes.map(b => ({ outline: boxOutline(b.x, b.y, b.heading, b.size), base: b.z, height: b.size[2], color: b.color })), []);
-      const v = new Float32Array(8 * this.phones.length);
-      this.phones.forEach((p, i) => v.set([p.x, p.y, p.z, ...p.color, p.alpha == null ? 1 : p.alpha, p.size || 8], 8 * i));
+      const v = new Float32Array(8 * this.phones.length), hidden = this.phones.filter(p => p.hidden);
+      this._pale = hidden.length;                              // the others come after them
+      hidden.concat(this.phones.filter(p => !p.hidden)).forEach((p, i) => v.set([p.x, p.y, p.z, ...p.color, p.alpha == null ? 1 : p.alpha, p.size || 8], 8 * i));
       this._fill("phones", "dots", v, 8, [["p", 3, 0], ["c", 4, 3], ["s", 1, 7]]);
     }
 

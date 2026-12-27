@@ -1,4 +1,4 @@
-"""A site you can edit (6.0): buildings, objects and cells as one document.
+"""A site you can edit (6.0): buildings, streets, objects and cells as one document.
 
 :class:`SiteModel` holds everything that describes a place and its network in
 plain values, so that the 3D editor, a file and your own program can work on
@@ -83,6 +83,19 @@ def _outline(v, name):
     return p.tolist()
 
 
+def _line(v, name):
+    if not isinstance(v, (list, tuple, np.ndarray)) or not 2 <= len(v) <= 5000:
+        raise ValueError(f"the {name} of a street has 2 to 5000 points")
+    return np.round([_vector(2)(x, name) for x in v], 3).tolist()
+
+
+def _lanes(v, name):
+    n = [_whole(0, 8)(x, name) for x in _vector(2)(v, name)]
+    if not sum(n):
+        raise ValueError("a street has at least one lane")
+    return n
+
+
 def _crosses(p) -> bool:
     """Whether two sides of a polygon that are not neighbours cross."""
     a = np.asarray(p, float)
@@ -119,6 +132,9 @@ KINDS = {
                  rows=(_whole(1, 64), 8), cols=(_whole(1, 64), 1), on=(lambda v, n: bool(v), True)),
     "mesh": dict(vertices=(lambda v, n: np.asarray(v, float).reshape(-1, 3).tolist(),),
                  faces=(lambda v, n: np.asarray(v, int).reshape(-1, 3).tolist(),), material=(_material, "concrete")),
+    # its middle line, and the lanes along the line and against it (0: a one-way street)
+    "street": dict(name=(_text, ""), line=(_line,), lanes=(_lanes, [1, 1]), lane_width=(_number(2, 10), 3.25),
+                   sidewalk=(_number(0, 100), 3.0), speed=(_number(0.5, 100), 13.9)),
 }
 _SETTINGS = dict(name=(_text, "site"), fc=(_number(1e8, 1e12), 3.5e9), bandwidth=(_number(1e5, 1e11), 100e6),
                  ground_z=(_number(), 0.0), ground_material=(_material, "medium-dry-ground"),
@@ -138,13 +154,24 @@ def _credit(path) -> str:
     return ("; ".join(map(str, said)) if isinstance(said, list) else str(said))[:1000]
 
 
+def _streets(path, scene):
+    """The streets of a map file, as far as its buildings reach."""
+    from ..multimodal.streets import streets_from_osm
+    lo, hi = scene.bounds()
+    try:
+        net = streets_from_osm(path, scene.origin, (lo[0], lo[1], hi[0], hi[1]))
+    except ValueError:                                      # it has none
+        return None
+    return net if net.streets else None
+
+
 class SiteModel:
     """A place and its network as an editable document.
 
     ``settings`` (name, carrier ``fc``, ``bandwidth``, ground, geographic
     ``origin``, and the ``credit`` that the maker of the map asks for), and
-    ``things``: ``{"building": {id: {...}}, "object": ..., "cell": ..., "mesh": ...}``. Read them freely; change them with
-    :meth:`apply` (or its shorthands :meth:`add`, :meth:`set`, :meth:`remove`).
+    ``things``: ``{"building": {id: {...}}, "object": ..., "cell": ..., "mesh": ..., "street": ...}``. Read them freely;
+    change them with :meth:`apply` (or its shorthands :meth:`add`, :meth:`set`, :meth:`remove`).
     ``version`` counts the changes."""
 
     def __init__(self, **settings):
@@ -359,6 +386,17 @@ class SiteModel:
             out[i] = Site(v["position"], v["power_dbm"], ant, v["azimuth_deg"], v["downtilt_deg"], i)
         return out
 
+    @property
+    def streets(self):
+        """The streets as a :class:`~propagon.multimodal.StreetNetwork` (``None``
+        without any). Streets meet where their ends are less than half a metre apart."""
+        from ..multimodal.streets import _assemble
+        if not self.things["street"]:
+            return None
+        return _assemble([(np.array(v["line"]), dict(lanes_ab=v["lanes"][0], lanes_ba=v["lanes"][1], lane_width=v["lane_width"],
+                                                     sidewalk=v["sidewalk"], speed=v["speed"], name=v["name"]))
+                          for v in self.things["street"].values()])
+
     def copy(self) -> SiteModel:
         """An independent copy (without the undo history)."""
         s = SiteModel()
@@ -399,8 +437,9 @@ class SiteModel:
     @classmethod
     def load(cls, path, **kw) -> SiteModel:
         """A saved site, whose ``file`` is then this path, or any scene file that
-        :func:`propagon.load_scene` reads (OpenStreetMap, GeoJSON, glTF, Mitsuba, OBJ, PLY, STL)."""
-        from ..sceneio import load_scene
+        :func:`propagon.load_scene` reads (OpenStreetMap, GeoJSON, glTF, Mitsuba, OBJ, PLY, STL).
+        The streets of an OpenStreetMap file come along."""
+        from ..sceneio import _is_osm, load_scene
         path = Path(path)
         try:
             if path.suffix.lower() == ".json":
@@ -409,7 +448,8 @@ class SiteModel:
                     s = cls.from_dict(d)
                     s.file = path
                     return s
-            s = cls.from_scene(load_scene(path, **kw))
+            scene = load_scene(path, **kw)
+            s = cls.from_scene(scene, streets=_streets(path, scene) if _is_osm(path) else None)
         except OSError:
             raise
         except Exception as e:                              # a file can be broken in any way
@@ -418,10 +458,10 @@ class SiteModel:
         return s
 
     @classmethod
-    def from_scene(cls, scene: Scene, cells=(), **settings) -> SiteModel:
-        """A document of an existing scene and its
-        :class:`~propagon.coverage.Site` cells. Names are kept; things without
-        a name, or with one that is taken, get one."""
+    def from_scene(cls, scene: Scene, cells=(), streets=None, **settings) -> SiteModel:
+        """A document of an existing scene, its :class:`~propagon.coverage.Site`
+        cells and its streets (a :class:`~propagon.multimodal.StreetNetwork`).
+        Names are kept; things without a name, or with one that is taken, get one."""
         own = _own_material
         kw = dict(ground_z=scene.ground_z, ground_material=own(scene.ground_material),
                   origin=list(scene.origin) if scene.origin else None)
@@ -467,6 +507,10 @@ class SiteModel:
                 position=c.position.tolist(), power_dbm=c.power_dbm, azimuth_deg=c.azimuth_deg,
                 downtilt_deg=tilt, element="omni" if a is None or a.element != "3gpp" else "3gpp",
                 rows=a.rows if column else 1, cols=a.cols if a is not None else 1)))
+        for x in streets.streets if streets is not None else ():
+            ops.append(dict(op="add", what="street", id=name(x.name, "street"), value=dict(
+                name=str(x.name)[:200], line=x.line, lanes=[int(x.lanes_ab), int(x.lanes_ba)], lane_width=float(x.lane_width),
+                sidewalk=float(x.sidewalk), speed=float(x.speed))))
         s.apply(*ops, undoable=False)
         s.version = 0
         return s
