@@ -286,6 +286,17 @@
    "tried": true
   },
   {
+   "id": "wall-ground",
+   "area": "Ray tracing and maps",
+   "kind": "limit",
+   "from": "1.13.0",
+   "fixed": null,
+   "title": "A path off a wall and the ground can depend on the users traced with it",
+   "effect": "With two reflections on a flat ground, a path off a wall and then the ground, or the ground and then the wall, is looked for at the walls that the launched rays find and at the walls that reflect once towards one of the users traced together. A low wall can give such a path without reflecting once towards that user. Traced alone, up to 3 % of the users in three places could miss such a path; traced with others, they find it. From 8.0.0 on, scenes of up to about 60 houses try every pair of faces. The city libraries trace the users in groups of 500: 1,800 links of three places of library 3, traced again with every wall, gave the same paths.",
+   "affects": "You trace a large scene on a flat ground with <code>max_depth=2</code> or more, one user or a few at a time, and compare the result with a trace of many users.",
+   "do": "Trace the users together, as <code>atlas.trace_scenario</code> does in groups of 500 (<code>rx_chunk</code>)."
+  },
+  {
    "id": "few-tiles",
    "area": "Ray tracing and maps",
    "kind": "limit",
@@ -729,6 +740,18 @@
    "title": "A place traced again did not get the same settings",
    "effect": "<code>Scenario.retrace</code> differed from <code>trace_scenario</code> in the links between base stations and in how weak paths are dropped.",
    "affects": "You compared stored and new channels of a place."
+  },
+  {
+   "id": "check-groups",
+   "area": "Dataset tools",
+   "kind": "wrong",
+   "from": "9.1.0",
+   "fixed": null,
+   "title": "The file check can call a right scenario file wrong",
+   "effect": "<code>propagon atlas check</code> traces some links of a file again and compares them with the file. <code>atlas.trace_scenario</code> traces the users in groups of 500, and a wall that reflects towards one user of a group is also tried with the ground for the others (<a href=\"#wall-ground\">this limit</a>). The check traced each chosen user alone, so it could miss such a path: in library 3, one of 50 links in Recife differed by 3.3 dB although the file was right.",
+   "affects": "You check scenario files with <code>propagon atlas check</code> or <code>atlas.check_upload</code>, for example before an upload to the community Atlas.",
+   "do": "From 9.3.1 on, the check traces each user with the walls of its group, and it checks files made with 9.3.0 or newer.",
+   "tried": true
   },
   {
    "id": "kbest-bits",
