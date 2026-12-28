@@ -162,7 +162,8 @@
       $.file = h("input", { type: "file", hidden: true, accept: ".json,.osm,.xml,.geojson,.glb,.gltf,.obj,.ply,.stl", onchange: () => this.openFile($.file) });
       $.speed = h("select", { title: "Speed", "aria-label": "Speed", onchange: () => this.call("run", { on: this.now.running, speed: +$.speed.value }) },
         [1, 2, 5, 10, 30].map(x => h("option", { value: x }, `${x} ×`)));
-      $.clock = h("div.ps-clock", { hidden: true }, $.dot = h("i.ps-dot"), $.time = h("span"), $.play = this._button("Pause", "pause", () => this.call("run", { on: !this.now.running }), ".ps-icon"), $.speed);
+      $.clock = h("div.ps-clock", { hidden: true }, $.dot = h("i.ps-dot"), $.time = h("span.ps-time"), $.play = this._button("Pause", "pause", () => this.call("run", { on: !this.now.running }), ".ps-icon"), $.speed,
+        $.pace = h("span.ps-pace", { hidden: true, title: "This computer cannot work out the network any faster. With fewer phones and vehicles it can." }));
       const bar = h("div.ps-bar", {},
         $.name = h("span.ps-name"),
         this.opts.app ? null : [                                // the program around this page opens and saves
@@ -382,8 +383,8 @@
     // -------------------------------------------------------------- the live twin
     async _loop() {
       while (this.el.isConnected && !this.closed) {
-        await wait(this.now && this.now.running ? (this.opts.pace || 400) : 1500);
-        if (document.hidden || this.pending || !this.el.getClientRects().length) continue;      // nobody looks
+        await wait(this.now && this.now.running ? this.now.hurry ? 50 : this.opts.pace || 400 : 1500);
+        if (document.hidden || this.pending || !this.el.getClientRects().length) { this.away = true; continue; }      // nobody looks
         await this.poll();
       }
     }
@@ -447,13 +448,29 @@
     // What moves is drawn a few seconds late, `time` instead of `now.now`: so its way
     // is known, also around a corner, and nobody is drawn where they never were. The
     // time is the same for all, or a vehicle would run into somebody who left long ago.
-    // `gap`: how much of the network's time passes until the next answer.
+    // It runs evenly, `pace` seconds in a second: the speed asked for, or what this
+    // computer can do. `beats`: when the last answers came, and how far the network was;
+    // `gap`: the longest time (s) until the next one came.
     _clock(s, before, wall) {
-      const past = (wall - this.at) / 1000 * s.speed;
       if (before && s.now === before.now) return false;        // the same moment again
-      const fresh = !before || before.now == null || !s.running && !before.running || s.now < before.now || wall - this.at > 5000;
-      this.gap = fresh ? 0 : s.speed === before.speed ? Math.max(0.9 * this.gap, past, s.now - before.now) : past;
-      this.at = wall;
+      const fresh = !before || before.now == null || !s.running && !before.running || s.now < before.now;
+      if (fresh) this.gap = 0;
+      if (fresh || this.away || !before.running || s.speed !== before.speed) this.beats = [];
+      this.away = false;
+      const B = this.beats, now = wall / 1000, speed = s.wall ? 1 : s.speed;
+      B.push([now, s.now]);
+      while (B.length > 3 && B[1][0] < now - (this.short ? 5 : 20)) B.shift();                 // it became slower: only the last ones count
+      this.short = false;
+      const past = now - B[0][0], far = t => {                                                 // how far the network was at a time
+        const i = Math.max(1, B.findIndex(b => b[0] >= t)), [[a, m], [b, n]] = [B[i - 1], B[i]];
+        return m + (n - m) * (t - a) / (b - a);
+      };
+      let gain = 0;                                          // from the first half of this time to the second, whatever part of its work it does now
+      for (let i = 0; past && i < 20; i++) gain += (i < 10 ? -0.2 : 0.2) * far(B[0][0] + (i + 0.5) / 20 * past);
+      const real = past ? (3 * this.pace + gain) / (3 + past) : 0.8 * (s.reach || 1e9);
+      this.pace = real < 0.9 * speed ? real : speed;
+      this.line = Math.max(...B.map(([t, n]) => n - this.pace * t));                           // the network's time is line + pace * t
+      this.gap = Math.max(0.98 * this.gap, ...B.slice(1).map(([t], i) => (this.line - B[i][1]) / this.pace + t));
       return fresh;
     }
 
@@ -483,11 +500,12 @@
       const still = root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const step = t => {
         if (!due() || !this.el.isConnected) { this._moving = false; this._things(); return; }
-        const dt = Math.min(0.1, (t - last) / 1000) * s().speed, gap = Math.max(this.gap, 0.2);
-        if (dt >= 0.03 * s().speed || still) {
+        if (t - last >= 30 || still) {
+          const dt = Math.min(0.1, (t - last) / 1000) * this.pace, until = this._known();
           last = t;
-          const until = this._known(), off = Math.min(s().now, s().now + (performance.now() - this.at) / 1000 * s().speed - 1.2 * gap - this.every) - this.time;
-          const go = still || off > 3 * gap + 1 ? off : dt * Math.max(0.5, Math.min(1.5, 1 + off / (2 * gap)));
+          const off = Math.min(s().now, this.line + this.pace * (performance.now() / 1000 - 1.05 * this.gap - 0.1) - this.every) - this.time;
+          const go = still || off > this.pace * (3 * this.gap + 3) ? off : dt * Math.max(0.5, Math.min(1.5, 1 + off / (2 * this.pace)));
+          this.short = this.short || this.time + go > until + dt;
           this.time = Math.max(this.time, Math.min(until, this.time + go));
           for (const q of this.tracks.values()) q.late = Math.max(0, q.late - 0.5 * dt);
           this._catchUp();
@@ -1211,6 +1229,9 @@
       const t = s.now, two = x => String(Math.floor(x)).padStart(2, "0");
       $.time.textContent = (s.running ? "Live " : "Paused ") + (t == null ? "" : t > 1e9 ? new Date(t * 1000).toLocaleTimeString() : `${two(t / 3600)}:${two(t / 60 % 60)}:${two(t % 60)}`);
       $.speed.hidden = s.wall;
+      $.pace.hidden = !s.running || s.wall || !(this.pace < ($.pace.hidden ? 0.85 : 1) * s.speed);          // slower than asked
+      $.clock.classList.toggle("slow", !$.pace.hidden);
+      if (!$.pace.hidden) $.pace.textContent = `runs at ${this.pace < 2 ? Math.max(this.pace, 0.1).toFixed(1) : Math.round(this.pace)} ×`;
       if (document.activeElement !== $.speed) { if (![...$.speed.options].some(o => +o.value === s.speed)) $.speed.append(h("option", { value: s.speed }, `${s.speed} ×`)); $.speed.value = s.speed; }
     }
 
