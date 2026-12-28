@@ -10,6 +10,14 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const mb = b => (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + ' MB';
   const pct = v => v == null ? '–' : Math.round(100 * v) + ' %';
+  // where the heights of a place's buildings come from (library 3 on): the share of each source, largest first
+  const SOURCES = { '': 'the map', unknown: 'the map', height: 'the map', levels: 'the map', 'eubucco-0.1': 'EUBUCCO',
+    'open-buildings-2023': 'Google Open Buildings', 'place-median': 'the median of the place', assumed: 'assumed 10 m' };
+  const heights = hs => {
+    const by = {};
+    Object.entries(hs || {}).forEach(([k, v]) => { const n = SOURCES[k] || (k.startsWith('plateau') ? 'PLATEAU' : k); by[n] = (by[n] || 0) + (+v || 0); });
+    return Object.entries(by).filter(([, v]) => v >= 0.005).sort((a, b) => b[1] - a[1]).map(([n, v]) => `${Math.round(100 * v)} % ${esc(n)}`).join(', ');
+  };
   const envName = e => ({ 'dense-urban': 'dense urban', 'indoor-office': 'indoor office', 'indoor-factory': 'indoor factory' }[e] || e || '');
   const person = n => { const m = /^([^,]+),\s*([^,]+)$/.exec(String(n || '')); return m ? m[2] + ' ' + m[1] : String(n || ''); };  // Zenodo writes "Last, First"
   const https = u => /^https:\/\//.test(String(u || '')) ? u : null;     // links from the indexes: web addresses only
@@ -104,7 +112,7 @@
       : le.map(([k, v]) => `${k.replace('GHz', ' GHz')}: ${pct(v)}`).join(', ');
     d.innerHTML = `<div><span class="cap">${s.library === 'community' ? 'community place · ' : ''}${esc(envName(s.environment))} · ${esc(s.continent)}</span><h3>${esc(s.city)}, ${esc(s.country)}</h3>
       <dl><dt>Name</dt><dd><code>${esc(s.name)}</code></dd><dt>Centre</dt><dd>${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}</dd>
-      <dt>Area</dt><dd>${s.radius_m ? (2 * s.radius_m) + ' m square' : ''}</dd><dt>Buildings</dt><dd>${s.n_buildings ?? ''} (${s.n_triangles ?? ''} triangles)</dd>
+      <dt>Area</dt><dd>${s.radius_m ? (2 * s.radius_m) + ' m square' : ''}</dd><dt>Buildings</dt><dd>${s.n_buildings ?? ''} (${s.n_triangles ?? ''} triangles)</dd>${s.height_sources ? `<dt>Heights</dt><dd>${heights(s.height_sources)} · <a href="../docs/scenario-library/#heights">sources</a></dd>` : ''}
       <dt>Devices</dt><dd>${Object.entries(s.tx_sets || {}).map(([k, v]) => v + ' ' + k).join(', ')} → ${Object.entries(s.rx_sets || {}).map(([k, v]) => v + ' ' + k).join(', ')}</dd>
       <dt>Carriers</dt><dd>${(s.carriers_ghz || []).join(', ')} GHz</dd><dt>Paths</dt><dd>${(s.n_paths || 0).toLocaleString()}</dd>
       <dt>Line of sight</dt><dd>${los}</dd><dt>File</dt><dd>${s.bytes ? mb(s.bytes) : ''}${https(s.url) ? ` · <a href="${esc(s.url)}" download>download</a>` : ''}</dd>
