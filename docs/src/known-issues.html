@@ -1,0 +1,412 @@
+<p class="lead-s">What each version of Propagon corrected, and which known errors are still in it, so that you can decide which one to install.</p>
+<div class="callout">
+<b>Which version should I install?</b>
+<p><b>The newest one, 9.3.0.</b> A new version corrects errors of the older ones, and we know of no error that only the newest one has. It has 3 known errors and 6 known limits, listed below.</p>
+<pre><code>python -m pip install --upgrade propagon</code></pre>
+<p><b>In the middle of a study?</b> Choose your version below. If nothing in the list concerns what you use, you can stay on it until you are done, so that your numbers stay comparable. If something does, update and compute those results again.</p>
+<p>This prints the version you have: <code>python -c "import propagon; print(propagon.__version__)"</code></p>
+</div>
+
+<h2 id="your-version">Known errors in your version</h2>
+<div class="ki-f" hidden><label for="ki-v">Your version</label> <select id="ki-v"><option value="39">9.3.0 (newest)</option><option value="38">9.2.0</option><option value="37">9.1.1</option><option value="36">9.1.0</option><option value="35">9.0.0</option><option value="34">8.0.0</option><option value="33">7.0.1</option><option value="32">7.0.0</option><option value="31">6.0.0</option><option value="30">5.0.0</option><option value="29">4.5.0</option><option value="28">4.4.0</option><option value="27">4.0.0</option><option value="26">3.3.0</option><option value="25">3.1.0</option><option value="24">2.24.0</option><option value="23">2.23.0</option><option value="22">2.22.0</option><option value="21">2.21.0</option><option value="20">2.19.0</option><option value="19">2.18.0</option><option value="18">2.17.0</option><option value="17">2.14.0</option><option value="16">2.13.1</option><option value="15">2.13.0</option><option value="14">2.9.0</option><option value="13">2.8.0</option><option value="12">2.7.0</option><option value="11">2.6.0</option><option value="10">2.5.0</option><option value="9">2.3.0</option><option value="8">2.2.0</option><option value="7">2.1.1</option><option value="6">2.1.0</option><option value="5">2.0.1</option><option value="4">1.13.0</option><option value="3">1.9.0</option><option value="2">1.3.0</option><option value="1">1.2.0</option><option value="0">1.0.0</option><option value="">All versions</option></select><p id="ki-n" role="status"></p></div>
+<p><b>Wrong results</b> means that numbers are wrong without a warning. A <b>limit</b> is something that a version leaves out or only approximates. Each entry says for whom it matters.</p>
+<div id="ki-list">
+<div class="ki" id="twin-vehicles" data-a="31" data-b="40" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Live twin and traffic · Since 6.0.0, still in 9.3.0</p>
+<h3>Practice vehicles of the live twin drive through buildings</h3>
+<p>The practice network knows no streets, so its vehicles go straight from one open place to the next. The practice view shows vehicles inside buildings, and the paths they block or reflect there are wrong.</p>
+<p><b>Matters if:</b> You use <code>propagon twin --practice</code> or <code>PracticeNetwork</code> with vehicles. In a twin that follows a real network or a recording, a vehicle can cross a wall only between two reports, when it is moved straight on.</p>
+<p><b>What to do:</b> Corrected on <a href="../../twin/">the live twin page</a> of this website already. In the package it is planned for 9.3.1.</p>
+</div>
+<div class="ki" id="traffic-truck" data-a="25" data-b="40" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Live twin and traffic · Since 3.1.0, still in 9.3.0</p>
+<h3>A long truck can block a street for ever</h3>
+<p>In simulated traffic, a long truck between two junctions that are close together can wait there without end, and everything behind it waits too.</p>
+<p><b>Matters if:</b> You use <code>multimodal.simulate_traffic</code> with trucks or buses on a street map with short blocks.</p>
+<p><b>What to do:</b> Planned for 9.3.1. Until then, look whether vehicles still move at the end of a long run.</p>
+</div>
+<div class="ki" id="set-height" data-a="4" data-b="40" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · Since 1.13.0, still in 9.3.0</p>
+<h3>Changing <code>Building.height</code> does not move the walls</h3>
+<p>Setting the height of a building that is already in a scene changes the number only. The ray tracer goes on with the old walls and roof.</p>
+<p><b>Matters if:</b> You change heights of buildings in a scene yourself.</p>
+<p><b>What to do:</b> Use <code>Scene.set_building_heights</code>, new in 9.3.0. In older versions, add the buildings with the right height.</p>
+</div>
+<div class="ki" id="assumed-heights" data-a="1" data-b="40" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 1.2.0, still in 9.3.0</p>
+<h3>Buildings without a height in the map become 10 m high</h3>
+<p>OpenStreetMap knows no height for many buildings. They get <code>default_height</code>, 10 m. Before 9.1.1 nothing told you so.</p>
+<p><b>Matters if:</b> You load real places with <code>from_osm</code>, <code>from_geojson</code> or the city pipeline.</p>
+<p><b>What to do:</b> From 9.1.1 on, <code>from_osm</code> and <code>from_geojson</code> say how many buildings it concerns, and <code>Building.height_source</code> marks each one. From 9.3.0 on, <code>atlas.heights.fill_heights</code> fills in heights from open data where there are any.</p>
+</div>
+<div class="ki" id="few-tiles" data-a="4" data-b="40" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 1.13.0, still in 9.3.0</p>
+<h3>Scattering from only 400 wall tiles by default</h3>
+<p>With <code>scattering=True</code> the ray tracer keeps the 400 strongest tiles of a transmitter. In cities, users deep in shadow can lack scattered power or have no path at all.</p>
+<p><b>Matters if:</b> You trace cities with <code>scattering=True</code> and look at users out of sight.</p>
+<p><b>What to do:</b> From 9.3.0 on, <code>RayTracer(tiles_per_user=400)</code> draws the tiles for each receiver. Before, raise <code>max_tiles</code>, which costs time.</p>
+</div>
+<div class="ki" id="large-towns" data-a="34" data-b="40" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 8.0.0, still in 9.3.0</p>
+<h3>A few paths are missed in towns with many houses</h3>
+<p>Up to about 25 houses, every corner is tried with every wall. In larger scenes 1 to 2 % of the paths over a corner and a wall are missed, and in a town of 250 houses 3 % of the links into houses lack more than 1 dB.</p>
+<p><b>Matters if:</b> You use <code>mixed=True</code> or <code>refraction=True</code> in large scenes.</p>
+<p><b>What to do:</b> Raise <code>n_rays</code>. With <code>n_rays=200_000</code> no link into a house was off by more than 1 dB. Versions before 8.0.0 miss more, see <a href="#indoor-paths">below</a>.</p>
+</div>
+<div class="ki" id="grazing-corners" data-a="34" data-b="40" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 8.0.0, still in 9.3.0</p>
+<h3>Waves that run close along a wall to its corner come out too strong</h3>
+<p>Within 7 degrees of the wall, the loss around the corner is 1 to 3 dB too low on average. At other angles it is 0.8 to 1.2 dB (rms) from an exact solution.</p>
+<p><b>Matters if:</b> Transmitter or receiver stand almost in line with a wall and the link bends around its corner.</p>
+</div>
+<div class="ki" id="landwave-slice" data-a="38" data-b="40" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Radar and full-wave · Since 9.2.0, still in 9.3.0</p>
+<h3>Waves over farm land follow one vertical slice</h3>
+<p>Waves around the side of a wood or a house, or along a street between houses, are left out. With many houses on the line the loss comes out too high.</p>
+<p><b>Matters if:</b> You use <code>fullwave.LandWave</code> over villages or towns. Use the ray tracer there.</p>
+</div>
+<div class="ki" id="calibration-gaps" data-a="0" data-b="40" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Channel models · Since 1.0.0, still in 9.3.0</p>
+<h3>Known differences from the 3GPP calibration curves</h3>
+<p>Some spreads lie beside the curves of the 3GPP companies: for example, the azimuth spreads indoors (InH) are 20 to 45 % smaller.</p>
+<p><b>Matters if:</b> You compare delay or angle spreads with 3GPP's calibration results. <a href="../calibration/#known-differences">Calibration</a> lists every difference and its reason where we know it.</p>
+</div>
+<div class="ki" id="equal-roofs" data-a="15" data-b="39" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Dataset tools · In 2.13.0 to 9.2.0, corrected in 9.3.0</p>
+<h3>Base stations on roofs of equal height differ from computer to computer</h3>
+<p>Which of several equal roofs got a base station could depend on the processor, so the same script could give another scenario elsewhere.</p>
+<p><b>Matters if:</b> You make city scenarios with <code>atlas.city_scenario</code> on more than one computer.</p>
+</div>
+<div class="ki" id="missed-corners" data-a="4" data-b="38" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 1.13.0 to 9.1.1, corrected in 9.2.0</p>
+<h3>A path around a corner was missed now and then</h3>
+<p>The ray tracer looked at an edge in five points only. In Chicago and Oakland, 1 in 3,000 links missed a path that matters (more than 0.1 dB).</p>
+<p><b>Matters if:</b> You trace large scenes with <code>diffraction=True</code>.</p>
+</div>
+<div class="ki" id="edge-uplink" data-a="16" data-b="38" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Propagon System · In 2.13.1 to 9.1.1, corrected in 9.2.0</p>
+<h3>Uplink rates to edge servers were too high</h3>
+<p><code>system.mec.uplink_rates</code> took the power for 10 resource blocks but the rate of the whole carrier. Users whose power is the limit got too much.</p>
+<p><b>Matters if:</b> You use <code>system.mec</code>: rates, waiting times and offloading plans change.</p>
+</div>
+<div class="ki" id="mixed-carriers-2" data-a="8" data-b="38" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Propagon System · In 2.2.0 to 9.1.1, corrected in 9.2.0</p>
+<h3>Networks with several carriers were computed as if they had one</h3>
+<p>Mobility, full duplex, ray-traced networks and the ns-3 export used the carrier of the first cell for all cells. Now they refuse such a network.</p>
+<p><b>Matters if:</b> Your network has cells on different carriers.</p>
+</div>
+<div class="ki" id="beam-direction" data-a="6" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>AI datasets · In 2.1.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>The transmit beams of the beam dataset pointed the wrong way</h3>
+<p>Beams were mirrored left to right and pointed above the horizon. The best beam was 4.5 to 6 dB too weak, and beam prediction looked easier than it is: 76 % instead of 67 % right.</p>
+<p><b>Matters if:</b> You use <code>ai.beam_dataset</code>, <code>propagon dataset beam</code> or edition 1 of the beam benchmarks. Make the data again and train again.</p>
+</div>
+<div class="ki" id="uplink-power" data-a="7" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Propagon System · In 2.1.1 to 9.1.0, corrected in 9.1.1</p>
+<h3>Uplink users could send with more than their maximum power</h3>
+<p>A user that repeated a block and sent a new one in the same slot got the full power for each, 28 instead of 23 dBm in our test. In a macro network of 57 cells the throughput changes little, but the weakest 5 % of the users lose 20 %.</p>
+<p><b>Matters if:</b> You use <code>SystemSimulation</code> with <code>direction="UL"</code>, or <code>DuplexSimulation</code>.</p>
+</div>
+<div class="ki" id="mixed-carriers" data-a="7" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Propagon System · In 2.1.1 to 9.1.0, corrected in 9.1.1</p>
+<h3>The system simulator used one carrier for all cells</h3>
+<p>In a network with different carriers or bandwidths, <code>SystemSimulation</code> and <code>DuplexSimulation</code> took those of the first cell for all. Now they refuse such a network.</p>
+<p><b>Matters if:</b> Your network has cells on different carriers.</p>
+</div>
+<div class="ki" id="terrain-rim" data-a="14" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 2.9.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>The rim of a terrain map bent waves</h3>
+<p>The edge of the map acted like the edge of a hill. Users without any path got a false, very weak one (near -137 dB in our test).</p>
+<p><b>Matters if:</b> You trace with a terrain map and <code>diffraction=True</code>.</p>
+</div>
+<div class="ki" id="raised-buildings" data-a="4" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 1.13.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>Buildings that hang in the air had no underside</h3>
+<p>Waves went into them from below without loss and reflected off the inside of the roof.</p>
+<p><b>Matters if:</b> Your scene has bridges, passages or upper parts of buildings (<code>base</code> above the ground).</p>
+</div>
+<div class="ki" id="heights-on-hills" data-a="4" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 1.13.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>Antenna heights on hills counted from sea level</h3>
+<p>Coverage maps with the 3GPP formulas and hybrid channels used the height above sea level instead of above the ground, up to 5 dB at 1 km in our test.</p>
+<p><b>Matters if:</b> You use coverage maps or hybrid channels with terrain.</p>
+</div>
+<div class="ki" id="hybrid-doppler" data-a="4" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 1.13.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>Hybrid channels lost the movement</h3>
+<p>Velocities, Doppler shifts and antenna turns were dropped.</p>
+<p><b>Matters if:</b> You use hybrid channels for moving users.</p>
+</div>
+<div class="ki" id="same-material" data-a="1" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 1.2.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>Two materials of the same name were mixed up</h3>
+<p>In one scene, the second material got the values of the first. In files, absorbers and the layers of a wall were lost.</p>
+<p><b>Matters if:</b> You define own materials and use a name twice, or save scenes to files.</p>
+</div>
+<div class="ki" id="double-buildings" data-a="1" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 1.2.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>Some OpenStreetMap buildings came in twice</h3>
+<p>Buildings that the map describes both as an outline and as a relation stood in the scene two times.</p>
+<p><b>Matters if:</b> You load scenes with <code>from_osm</code>.</p>
+</div>
+<div class="ki" id="radar-turning" data-a="14" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Radar and full-wave · In 2.9.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>The turning of a radar target was missing in its Doppler shift</h3>
+<p><code>radar_echoes</code> counted only its movement along a line.</p>
+<p><b>Matters if:</b> You simulate echoes of turning targets.</p>
+</div>
+<div class="ki" id="ris-delay" data-a="2" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Channel models · In 1.3.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>Delay of a RIS path without the direct path taken off</h3>
+<p>With <code>absolute_delays=False</code>, <code>run_ris</code> gave the whole delay of the way over the surface instead of the difference to the direct path.</p>
+<p><b>Matters if:</b> You use <code>run_ris</code> with <code>absolute_delays=False</code>.</p>
+</div>
+<div class="ki" id="delay-100ns" data-a="3" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Channel models · In 1.9.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>A delay spread of exactly 100 ns was ignored</h3>
+<p><code>TDL.from_3gpp</code> (EPA, EVA, ETU) and <code>CDL.from_3gpp</code> (V2X) kept the spread of the table. EVA stayed at 357 ns.</p>
+<p><b>Matters if:</b> You asked one of these profiles for exactly 100 ns.</p>
+</div>
+<div class="ki" id="satellites-below" data-a="3" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Channel models · In 1.9.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>Satellites below the horizon in a constellation</h3>
+<p><code>Constellation.tracks(min_elevation_deg=0.0)</code> returned all satellites, 144 instead of 8 in our test.</p>
+<p><b>Matters if:</b> You called it with exactly 0. Other limits were right.</p>
+</div>
+<div class="ki" id="numpy-seeds" data-a="0" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Channel models · In 1.0.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>The same seed gave other channels with NumPy 1 than with NumPy 2</h3>
+<p>Both are valid channels, but not the same ones. Now NumPy 1 gives those of NumPy 2.</p>
+<p><b>Matters if:</b> You compare runs with a fixed seed from computers with different NumPy versions.</p>
+</div>
+<div class="ki" id="foreign-files" data-a="14" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Files and setups · In 2.9.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>Some OBJ, PLY and glTF files were read wrongly</h3>
+<p>Walls with a door were filled in, some PLY files were misread, glTF files with quantized coordinates came out thousands of metres large, and those with Draco compression empty.</p>
+<p><b>Matters if:</b> You load scenes made by other programs. Look at them with <code>pg.show</code>.</p>
+</div>
+<div class="ki" id="setup-files" data-a="5" data-b="37" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Files and setups · In 2.0.1 to 9.1.0, corrected in 9.1.1</p>
+<h3>Misspelled settings in setup files were ignored without a word</h3>
+<p>The run went on with the default. <code>formats = ["csv"]</code> wrote no or another file for the 3GPP model and coverage maps, and <code>summary.json</code> could hold <code>-Infinity</code>, which is not JSON.</p>
+<p><b>Matters if:</b> You use <code>propagon run</code> or <code>run_config</code>. <code>propagon check</code> of 9.1.1 or newer lists misspelled names.</p>
+</div>
+<div class="ki" id="windows-asia" data-a="9" data-b="37" data-kind="stops">
+<p class="ki-m"><span class="ki-k stops">Stops with an error</span>Files and setups · In 2.3.0 to 9.1.0, corrected in 9.1.1</p>
+<h3>Data files could not be read on Windows in Chinese, Japanese or Korean</h3>
+<p>The energy-saving study, the TR 38.843 reference results and some other data files stopped with an error.</p>
+<p><b>Matters if:</b> You use Windows in one of these languages.</p>
+</div>
+<div class="ki" id="strong-scattering" data-a="4" data-b="36" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 1.13.0 to 9.0.0, corrected in 9.1.0</p>
+<h3>Walls scattered too much power</h3>
+<p>A factor was missing, and scattered paths came out about 7 dB too strong (median in nine city places). Links in view change by less than 1 dB. Of the links out of sight, 2.5 to 4.5 % were more than 1 dB too strong, by 8 dB at most.</p>
+<p><b>Matters if:</b> You trace with <code>scattering=True</code>.</p>
+</div>
+<div class="ki" id="double-surfaces" data-a="4" data-b="36" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 1.13.0 to 9.0.0, corrected in 9.1.0</p>
+<h3>Surfaces that overlap counted twice</h3>
+<p>Where the outlines of two buildings lie in one plane, or a triangle is there twice, a reflection, a diffraction or a scattering tile counted for each of them.</p>
+<p><b>Matters if:</b> Your scene has buildings that touch or overlap, as many maps do.</p>
+</div>
+<div class="ki" id="scipy-missing" data-a="34" data-b="35" data-kind="stops">
+<p class="ki-m"><span class="ki-k stops">Stops with an error</span>Radar and full-wave · In 8.0.0, corrected in 9.0.0</p>
+<h3>Large metal bodies needed SciPy, but nothing said so</h3>
+<p><code>Model.solve</code> stopped above 6,000 unknowns, for example for a car, when SciPy was missing.</p>
+<p><b>Matters if:</b> You solve large bodies with <code>propagon.fullwave</code>.</p>
+<p><b>What to do:</b> Install SciPy yourself, or use 9.0.0 or newer with <code>pip install "propagon[fast]"</code>.</p>
+</div>
+<div class="ki" id="corner-angles" data-a="4" data-b="34" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 1.13.0 to 7.0.1, corrected in 8.0.0</p>
+<h3>Wrong loss around the corners of buildings</h3>
+<p>The angles at the two walls of a corner were mixed up. Around concrete the error was 0.5 to 2.5 dB, around metal up to 20 dB, and the way back could have another loss than the way there.</p>
+<p><b>Matters if:</b> You trace with <code>diffraction=True</code> and look at users out of sight.</p>
+</div>
+<div class="ki" id="indoor-paths" data-a="10" data-b="34" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 2.5.0 to 7.0.1, corrected in 8.0.0</p>
+<h3>Reflections inside and behind houses were missed</h3>
+<p>The search stopped at the first wall. Half of the links into a house lacked more than 0.1 dB, and 5 to 11 % lacked more than 1 dB.</p>
+<p><b>Matters if:</b> You trace into buildings with <code>refraction=True</code>.</p>
+</div>
+<div class="ki" id="radar-sign" data-a="14" data-b="34" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Radar and full-wave · In 2.9.0 to 7.0.1, corrected in 8.0.0</p>
+<h3>The phase of radar echoes was turned by 180 degrees</h3>
+<p>The strength was right, the sign was not.</p>
+<p><b>Matters if:</b> You add echoes to other paths or compare phases.</p>
+</div>
+<div class="ki" id="radar-far-side" data-a="14" data-b="34" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Radar and full-wave · In 2.9.0 to 7.0.1, corrected in 8.0.0</p>
+<h3>The far side of closed radar targets reflected too</h3>
+<p>The wave seemed to pass through the body: up to 12 dB for a round one, 3 dB for a car seen from the front.</p>
+<p><b>Matters if:</b> You use <code>radar.rcs</code> or <code>radar_echoes</code> with solid bodies.</p>
+</div>
+<div class="ki" id="hub-files" data-a="25" data-b="34" data-kind="stops">
+<p class="ki-m"><span class="ki-k stops">Stops with an error</span>AI datasets · In 3.1.0 to 7.0.1, corrected in 8.0.0</p>
+<h3>Saved neural radio maps and receivers could not be opened</h3>
+<p><code>ai.hub.load_file</code> knew only the CSI models.</p>
+<p><b>Matters if:</b> You load models that you saved yourself.</p>
+</div>
+<div class="ki" id="track-scenarios" data-a="3" data-b="32" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Channel models · In 1.9.0 to 6.0.0, corrected in 7.0.0</p>
+<h3>A scenario named on a track got the tables of another report</h3>
+<p>M.2412 UMa and UMi got Release 19 tables, and UMa, UMi and InH got older ones on a track of mmMAGIC or M.2412. With other models, such as TR 36.873 or V2X, the run stopped with "release must be ...".</p>
+<p><b>Matters if:</b> You name scenarios on a moving track (<code>Track.set_scenario</code>) outside TR 38.901.</p>
+</div>
+<div class="ki" id="mitsuba-names" data-a="14" data-b="26" data-kind="stops">
+<p class="ki-m"><span class="ki-k stops">Stops with an error</span>Files and setups · In 2.9.0 to 3.1.0, corrected in 3.3.0</p>
+<h3>Saved Mitsuba scenes could not be opened by Sionna RT</h3>
+<p>It stopped with "Found material with name ..." when a material had the name of an ITU material.</p>
+<p><b>Matters if:</b> You move scenes from Propagon to Sionna.</p>
+</div>
+<div class="ki" id="array-orientation" data-a="15" data-b="21" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Dataset tools · In 2.13.0 to 2.19.0, corrected in 2.21.0</p>
+<h3>A changed array orientation was ignored</h3>
+<p><code>Dataset.with_params</code> kept the old orientation. Channels made this way are wrong.</p>
+<p><b>Matters if:</b> You changed <code>orientation</code> with <code>with_params</code>. Make these channels again. Datasets that got it in <code>atlas.generate</code> are right.</p>
+</div>
+<div class="ki" id="time-series" data-a="15" data-b="21" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Dataset tools · In 2.13.0 to 2.19.0, corrected in 2.21.0</p>
+<h3>Datasets over time were cut and joined wrongly</h3>
+<p><code>select</code> and <code>merge</code> took the instants for transmitters, and <code>with_velocity</code> kept the old channels.</p>
+<p><b>Matters if:</b> You work with time series of the dataset generator.</p>
+</div>
+<div class="ki" id="indoor-zenith" data-a="0" data-b="20" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Channel models · In 1.0.0 to 2.18.0, corrected in 2.19.0</p>
+<h3>Zenith angles of indoor users</h3>
+<p>Indoor users of UMa and UMi whose building is in sight of the base station got the zenith spread and offset of those out of sight.</p>
+<p><b>Matters if:</b> You simulate indoor users of UMa or UMi, above all with antennas that steer up and down.</p>
+</div>
+<div class="ki" id="factory-los" data-a="0" data-b="16" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Channel models · In 1.0.0 to 2.13.0, corrected in 2.13.1</p>
+<h3>Too little line of sight in factories with a high base station</h3>
+<p>A ratio in the formula was upside down. In InF-SH, a user 10 m away was in sight in 5 % of the cases instead of 98 %.</p>
+<p><b>Matters if:</b> You use InF-SH or InF-DH.</p>
+</div>
+<div class="ki" id="retrace-settings" data-a="15" data-b="16" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Dataset tools · In 2.13.0, corrected in 2.13.1</p>
+<h3>A place traced again did not get the same settings</h3>
+<p><code>Scenario.retrace</code> differed from <code>trace_scenario</code> in the links between base stations and in how weak paths are dropped.</p>
+<p><b>Matters if:</b> You compared stored and new channels of a place.</p>
+</div>
+<div class="ki" id="kbest-bits" data-a="7" data-b="16" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Propagon Link · In 2.1.1 to 2.13.0, corrected in 2.13.1</p>
+<h3>K-best detection decided some bits at random</h3>
+<p>Bits on which all surviving paths agreed got no value. The error rate stopped falling at about 0.005 with 16 paths.</p>
+<p><b>Matters if:</b> You use <code>detect(..., "kbest")</code> or <code>run_coded</code> with it.</p>
+</div>
+<div class="ki" id="carrier-phase" data-a="4" data-b="8" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 1.13.0 to 2.1.1, corrected in 2.2.0</p>
+<h3>Ray-traced channels had no narrowband fading</h3>
+<p><code>Paths.to_channel</code> left out the phase that each path collects on its way, so paths in the same delay tap could not cancel or strengthen each other. Path powers, delay spreads and coverage maps were right.</p>
+<p><b>Matters if:</b> You turn traced paths into channels with <code>to_channel</code>, or use hybrid channels.</p>
+</div>
+<div class="ki" id="angle-spread" data-a="0" data-b="7" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Channel models · In 1.0.0 to 2.1.0, corrected in 2.1.1</p>
+<h3>Calibration reports showed angle spreads that are too wide</h3>
+<p>The largest azimuth spreads came out about 10 degrees too high, because another definition was used. The channels themselves were right.</p>
+<p><b>Matters if:</b> You use the angle spreads of <code>run_calibration</code>.</p>
+</div>
+</div>
+
+<h2 id="versions">Every version</h2>
+<p>All versions on PyPI, newest first. Install one of them with its number, for example <code>pip install propagon==9.3.0</code>. Smaller corrections are in the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">changelog</a>.</p>
+<table class="ki-t"><thead><tr><th>Version</th><th>What is new, and which errors it corrected</th><th>Known errors in it</th></tr></thead><tbody>
+<tr><td><b>9.3.0</b><br><span class="ki-d">27 Dec 2026</span></td><td>Real building heights, and the tools to make the city libraries again<p class="ki-c">Corrected:</p><ul><li><a href="#equal-roofs">Base stations on roofs of equal height differ from computer to computer</a></li></ul></td><td><a href="?v=9.3.0#your-version" data-v="39">3 errors</a></td></tr>
+<tr><td><b>9.2.0</b><br><span class="ki-d">26 Dec 2026</span></td><td>Every module checked, and farm land<p class="ki-c">Corrected:</p><ul><li><a href="#missed-corners">A path around a corner was missed now and then</a></li><li><a href="#edge-uplink">Uplink rates to edge servers were too high</a></li><li><a href="#mixed-carriers-2">Networks with several carriers were computed as if they had one</a></li></ul></td><td><a href="?v=9.2.0#your-version" data-v="38">4 errors</a></td></tr>
+<tr><td><b>9.1.1</b><br><span class="ki-d">25 Dec 2026</span></td><td>Corrected errors in models, files and setups<p class="ki-c">Corrected:</p><ul><li><a href="#beam-direction">The transmit beams of the beam dataset pointed the wrong way</a></li><li><a href="#uplink-power">Uplink users could send with more than their maximum power</a></li><li><a href="#mixed-carriers">The system simulator used one carrier for all cells</a></li><li><a href="#terrain-rim">The rim of a terrain map bent waves</a></li><li><a href="#raised-buildings">Buildings that hang in the air had no underside</a></li><li><a href="#heights-on-hills">Antenna heights on hills counted from sea level</a></li><li><a href="#hybrid-doppler">Hybrid channels lost the movement</a></li><li><a href="#same-material">Two materials of the same name were mixed up</a></li><li><a href="#double-buildings">Some OpenStreetMap buildings came in twice</a></li><li><a href="#radar-turning">The turning of a radar target was missing in its Doppler shift</a></li><li><a href="#ris-delay">Delay of a RIS path without the direct path taken off</a></li><li><a href="#delay-100ns">A delay spread of exactly 100 ns was ignored</a></li><li><a href="#satellites-below">Satellites below the horizon in a constellation</a></li><li><a href="#numpy-seeds">The same seed gave other channels with NumPy 1 than with NumPy 2</a></li><li><a href="#foreign-files">Some OBJ, PLY and glTF files were read wrongly</a></li><li><a href="#setup-files">Misspelled settings in setup files were ignored without a word</a></li><li><a href="#windows-asia">Data files could not be read on Windows in Chinese, Japanese or Korean</a></li><li><a href="#security">Security corrections</a></li></ul></td><td><a href="?v=9.1.1#your-version" data-v="37">7 errors</a></td></tr>
+<tr><td><b>9.1.0</b><br><span class="ki-d">25 Dec 2026</span></td><td>Community places and corrected scattering<p class="ki-c">Corrected:</p><ul><li><a href="#strong-scattering">Walls scattered too much power</a></li><li><a href="#double-surfaces">Surfaces that overlap counted twice</a></li></ul></td><td><a href="?v=9.1.0#your-version" data-v="36">24 errors</a></td></tr>
+<tr><td><b>9.0.0</b><br><span class="ki-d">24 Dec 2026</span></td><td>The 6G (IMT-2030) evaluation toolkit<p class="ki-c">Corrected:</p><ul><li><a href="#scipy-missing">Large metal bodies needed SciPy, but nothing said so</a></li></ul></td><td><a href="?v=9.0.0#your-version" data-v="35">26 errors</a></td></tr>
+<tr><td><b>8.0.0</b><br><span class="ki-d">24 Dec 2026</span></td><td>Full-wave accuracy<p class="ki-c">Corrected:</p><ul><li><a href="#corner-angles">Wrong loss around the corners of buildings</a></li><li><a href="#indoor-paths">Reflections inside and behind houses were missed</a></li><li><a href="#radar-sign">The phase of radar echoes was turned by 180 degrees</a></li><li><a href="#radar-far-side">The far side of closed radar targets reflected too</a></li><li><a href="#hub-files">Saved neural radio maps and receivers could not be opened</a></li></ul></td><td><a href="?v=8.0.0#your-version" data-v="34">27 errors</a></td></tr>
+<tr><td><b>7.0.1</b><br><span class="ki-d">24 Dec 2026</span></td><td>Scenario library, part 2: 508 places in 136 countries</td><td><a href="?v=7.0.1#your-version" data-v="33">31 errors</a></td></tr>
+<tr><td><b>7.0.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>Hardware in the loop<p class="ki-c">Corrected:</p><ul><li><a href="#track-scenarios">A scenario named on a track got the tables of another report</a></li></ul></td><td><a href="?v=7.0.0#your-version" data-v="32">31 errors</a></td></tr>
+<tr><td><b>6.0.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>A live digital twin and a 3D scene editor</td><td><a href="?v=6.0.0#your-version" data-v="31">32 errors</a></td></tr>
+<tr><td><b>5.0.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>The network stack: together with ns-3, OMNeT++ and other simulators</td><td><a href="?v=5.0.0#your-version" data-v="30">31 errors</a></td></tr>
+</tbody></table>
+<details class="ki-old"><summary>30 older versions</summary>
+<table class="ki-t"><thead><tr><th>Version</th><th>What is new, and which errors it corrected</th><th>Known errors in it</th></tr></thead><tbody>
+<tr><td><b>4.5.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>The network stack: two base stations, direct links and servers at the edge</td><td><a href="?v=4.5.0#your-version" data-v="29">31 errors</a></td></tr>
+<tr><td><b>4.4.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>The network stack: protocols, connections, applications and O-RAN</td><td><a href="?v=4.4.0#your-version" data-v="28">31 errors</a></td></tr>
+<tr><td><b>4.0.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Cross-tool validation and the feature checklist</td><td><a href="?v=4.0.0#your-version" data-v="27">31 errors</a></td></tr>
+<tr><td><b>3.3.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Other ray tracers and link simulators<p class="ki-c">Corrected:</p><ul><li><a href="#mitsuba-names">Saved Mitsuba scenes could not be opened by Sionna RT</a></li></ul></td><td><a href="?v=3.3.0#your-version" data-v="26">31 errors</a></td></tr>
+<tr><td><b>3.1.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Every scenario, every modality</td><td><a href="?v=3.1.0#your-version" data-v="25">32 errors</a></td></tr>
+<tr><td><b>2.24.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>CSI compression and prediction</td><td><a href="?v=2.24.0#your-version" data-v="24">30 errors</a></td></tr>
+<tr><td><b>2.23.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Learned calibration</td><td><a href="?v=2.23.0#your-version" data-v="23">30 errors</a></td></tr>
+<tr><td><b>2.22.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Benchmarks for AI channel models</td><td><a href="?v=2.22.0#your-version" data-v="22">30 errors</a></td></tr>
+<tr><td><b>2.21.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Every other channel model<p class="ki-c">Corrected:</p><ul><li><a href="#array-orientation">A changed array orientation was ignored</a></li><li><a href="#time-series">Datasets over time were cut and joined wrongly</a></li></ul></td><td><a href="?v=2.21.0#your-version" data-v="21">30 errors</a></td></tr>
+<tr><td><b>2.19.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>QuaDRiGa complete, calibration gaps closed<p class="ki-c">Corrected:</p><ul><li><a href="#indoor-zenith">Zenith angles of indoor users</a></li></ul></td><td><a href="?v=2.19.0#your-version" data-v="20">32 errors</a></td></tr>
+<tr><td><b>2.18.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Neural radio maps</td><td><a href="?v=2.18.0#your-version" data-v="19">33 errors</a></td></tr>
+<tr><td><b>2.17.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Editable builders and spatial consistency at both ends</td><td><a href="?v=2.17.0#your-version" data-v="18">33 errors</a></td></tr>
+<tr><td><b>2.14.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Scenario library, part 1: 100 cities</td><td><a href="?v=2.14.0#your-version" data-v="17">33 errors</a></td></tr>
+<tr><td><b>2.13.1</b><br><span class="ki-d">22 Dec 2026</span></td><td>The last Sionna RT gaps<p class="ki-c">Corrected:</p><ul><li><a href="#factory-los">Too little line of sight in factories with a high base station</a></li><li><a href="#retrace-settings">A place traced again did not get the same settings</a></li><li><a href="#kbest-bits">K-best detection decided some bits at random</a></li></ul></td><td><a href="?v=2.13.1#your-version" data-v="16">33 errors</a></td></tr>
+<tr><td><b>2.13.0</b><br><span class="ki-d">21 Dec 2026</span></td><td>City pipeline</td><td><a href="?v=2.13.0#your-version" data-v="15">35 errors</a></td></tr>
+<tr><td><b>2.9.0</b><br><span class="ki-d">21 Dec 2026</span></td><td>Scene files, 3D viewer and radar targets</td><td><a href="?v=2.9.0#your-version" data-v="14">31 errors</a></td></tr>
+<tr><td><b>2.8.0</b><br><span class="ki-d">21 Dec 2026</span></td><td>Gradients through the ray tracer</td><td><a href="?v=2.8.0#your-version" data-v="13">25 errors</a></td></tr>
+<tr><td><b>2.7.0</b><br><span class="ki-d">21 Dec 2026</span></td><td>Radio maps 2.0</td><td><a href="?v=2.7.0#your-version" data-v="12">25 errors</a></td></tr>
+<tr><td><b>2.6.0</b><br><span class="ki-d">21 Dec 2026</span></td><td>Moving scenes</td><td><a href="?v=2.6.0#your-version" data-v="11">25 errors</a></td></tr>
+<tr><td><b>2.5.0</b><br><span class="ki-d">21 Dec 2026</span></td><td>Full interaction physics</td><td><a href="?v=2.5.0#your-version" data-v="10">25 errors</a></td></tr>
+<tr><td><b>2.3.0</b><br><span class="ki-d">20 Dec 2026</span></td><td>Generative channel models</td><td><a href="?v=2.3.0#your-version" data-v="9">24 errors</a></td></tr>
+<tr><td><b>2.2.0</b><br><span class="ki-d">19 Dec 2026</span></td><td>Differentiable channel<p class="ki-c">Corrected:</p><ul><li><a href="#carrier-phase">Ray-traced channels had no narrowband fading</a></li></ul></td><td><a href="?v=2.2.0#your-version" data-v="8">23 errors</a></td></tr>
+<tr><td><b>2.1.1</b><br><span class="ki-d">18 Dec 2026</span></td><td>Calibration angle spreads per TR 25.996, release version check<p class="ki-c">Corrected:</p><ul><li><a href="#angle-spread">Calibration reports showed angle spreads that are too wide</a></li></ul></td><td><a href="?v=2.1.1#your-version" data-v="7">23 errors</a></td></tr>
+<tr><td><b>2.1.0</b><br><span class="ki-d">18 Dec 2026</span></td><td>AI/ML datasets</td><td><a href="?v=2.1.0#your-version" data-v="6">21 errors</a></td></tr>
+<tr><td><b>2.0.1</b><br><span class="ki-d">17 Dec 2026</span></td><td>Statistical model: delay-spread calibration and FR3 indoor angles</td><td><a href="?v=2.0.1#your-version" data-v="5">20 errors</a></td></tr>
+<tr><td><b>1.13.0</b><br><span class="ki-d">17 Dec 2026</span></td><td>Hybrid channels</td><td><a href="?v=1.13.0#your-version" data-v="4">19 errors</a></td></tr>
+<tr><td><b>1.9.0</b><br><span class="ki-d">12 Dec 2026</span></td><td>Satellites, meshes, analysis and calibrations</td><td><a href="?v=1.9.0#your-version" data-v="3">10 errors</a></td></tr>
+<tr><td><b>1.3.0</b><br><span class="ki-d">12 Dec 2026</span></td><td>Parameter tables</td><td><a href="?v=1.3.0#your-version" data-v="2">7 errors</a></td></tr>
+<tr><td><b>1.2.0</b><br><span class="ki-d">12 Dec 2026</span></td><td>Whole-Earth site maps</td><td><a href="?v=1.2.0#your-version" data-v="1">6 errors</a></td></tr>
+<tr><td><b>1.0.0</b><br><span class="ki-d">12 Dec 2026</span></td><td>GPU backends and PyPI packaging</td><td><a href="?v=1.0.0#your-version" data-v="0">4 errors</a></td></tr>
+</tbody></table>
+</details>
+<p>Two releases on GitHub hold another version than their name says: <b>v2.0.0</b> holds 1.13.0, and <b>v2.4.0</b> holds 2.5.0. Neither 2.0.0 nor 2.4.0 is on PyPI. Numbers that are missing in the table, such as 2.10.0, came out together with the next version.</p>
+
+<h2 id="libraries">The city libraries</h2>
+<p>The two <a href="../../atlas/">scenario libraries</a> hold channels that were traced once. A newer version of Propagon does not change these files. Both libraries have the same three known errors:</p>
+<ul>
+<li><b>Guessed building heights.</b> Where the map has no height, a building is 10 m high: 60 % of the buildings in library 1 and 89 % in library 2. <a href="../scenario-library-2/#heights">What this means, and the share for each place</a>.</li>
+<li><b>Old corners.</b> They were traced before <a href="#corner-angles">8.0.0</a>. Links in view stay the same. Out of sight, 2 to 26 % of the links change by more than 1 dB in the three cities we traced again.</li>
+<li><b>Scattering that is too strong.</b> They were traced before <a href="#strong-scattering">9.1.0</a>. Together with the corners, 11 to 13 % of the links out of sight change by more than 1 dB.</li>
+</ul>
+<p>Both libraries are being made again with these errors corrected, and will come out as new versions. Until then, <code>sc.retrace(fc)</code> with 9.1.0 or newer traces a place again with corrected corners and scattering, and <code>atlas.remake_scenario</code> of 9.3.0 also fills in heights where open data has them.</p>
+
+<h2 id="security">Security</h2>
+<p>Versions before 9.1.1 lack security corrections in the parts that receive data from outside or show it in a page. Update to 9.1.1 or newer, above all if you use the live twin, hardware in the loop, or 3D views of scenes that you got from others.</p>
+
+<h2 id="corrections-to-notes">A correction to the release notes</h2>
+<p>The notes of 9.2.0 say that <code>LandWave</code> agrees with the exact field over flat metal "within 0.07 dB". The number is right, the unit is not: 0.07 is the largest difference of the field itself, as a plain number. The code is not affected.</p>
+
+<h2 id="report">Found an error?</h2>
+<p>Please <a href="https://github.com/propagon/propagon/issues">open an issue</a> with your version and the shortest script that shows it. If it could be misused against others, leave the details out and ask for a private way to send them. We add confirmed errors to this page.</p>
+<script>
+(() => {
+  const versions = ["1.0.0", "1.2.0", "1.3.0", "1.9.0", "1.13.0", "2.0.1", "2.1.0", "2.1.1", "2.2.0", "2.3.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0", "2.9.0", "2.13.0", "2.13.1", "2.14.0", "2.17.0", "2.18.0", "2.19.0", "2.21.0", "2.22.0", "2.23.0", "2.24.0", "3.1.0", "3.3.0", "4.0.0", "4.4.0", "4.5.0", "5.0.0", "6.0.0", "7.0.0", "7.0.1", "8.0.0", "9.0.0", "9.1.0", "9.1.1", "9.2.0", "9.3.0"], secure = 37, last = versions.length - 1;
+  const sel = document.getElementById('ki-v'), note = document.getElementById('ki-n'), all = [...document.querySelectorAll('.ki')];
+  const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  const show = v => {
+    sel.value = v;
+    let errors = 0, limits = 0;
+    for (const k of all) {
+      k.hidden = v !== '' && !(+k.dataset.a <= +v && +v < +k.dataset.b);
+      if (!k.hidden) k.dataset.kind === 'limit' ? limits++ : errors++;
+    }
+    note.textContent = (v === '' ? 'All versions: ' : versions[v] + ' has ') + count(errors, 'known error', 'known errors') + ' and ' + count(limits, 'known limit', 'known limits') + '.'
+      + (v !== '' && +v < secure ? ' It also lacks the security corrections of ' + versions[secure] + '.' : '')
+      + (v !== '' && +v < last ? ' The newest version is ' + versions[last] + '.' : '');
+  };
+  const put = v => { show(v); const u = new URL(location.href); u.searchParams.set('v', v === '' ? 'all' : versions[v]); history.replaceState(null, '', u); };
+  // a link to one entry shows it, whatever version is chosen
+  const target = () => {
+    const k = all.find(x => '#' + x.id === location.hash);
+    if (k) { if (k.hidden) show(''); k.scrollIntoView({ behavior: 'instant' }); }
+  };
+  const asked = new URLSearchParams(location.search).get('v');
+  document.querySelector('.ki-f').hidden = false;
+  show(asked === 'all' ? '' : String(versions.includes(asked) ? versions.indexOf(asked) : last));
+  sel.addEventListener('change', () => put(sel.value));
+  for (const a of document.querySelectorAll('.ki-t a[data-v]')) a.addEventListener('click', e => {
+    e.preventDefault(); put(a.dataset.v); document.getElementById('your-version').scrollIntoView();
+  });
+  for (const a of document.querySelectorAll('a[href^="#"]')) a.addEventListener('click', () => setTimeout(target));
+  addEventListener('hashchange', target);
+  target();
+  if (location.hash) addEventListener('load', () => document.fonts.ready.then(target));      // the fonts move the page
+})();
+</script>

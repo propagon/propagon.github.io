@@ -32,6 +32,10 @@ domain's DNS at GitHub Pages (CNAME record to `<user>.github.io`).
   `docs/src/system-*.html`, folding groups in the sidebar). `/link/` and `/system/` keep the
   live demos; their old guide anchors (`link/#use-coding`, `system/#mobility`, ...) redirect to
   the docs pages through `data-redirects` (handled by `assets/chrome.js`).
+- "Which version?" (`docs/known-issues/`) is made from `data/known-issues.json` by `tools/build_known_issues.py` (run by
+  `build_docs.py`): the versions on PyPI, what each corrected and which known errors are still in it. After a simulator
+  release, add the version there, set `fixed` of the issues it corrects and add new ones. The build stops until the
+  version in `docs/nav.json` is in that file.
 - Navigation has one source. The top-bar menus are in `docs/menu.json`; `tools/build_menu.py` (run by
   `build_docs.py`) writes them to `assets/menu.json`, updates the header of the hand-written pages and
   fails on a dead link. The tabs of the docs are `sections` in `docs/nav.json`; each page group names
