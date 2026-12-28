@@ -1,12 +1,16 @@
 """Scenario library: search the published scenarios and download them by name.
 
 Library 1 (``atlas-1``, 2.14): 100 cities. Library 2 (``atlas-2``, 7.0.1): 508
-places in 136 countries, with urban cores, suburbs and rural towns.
+places in 136 countries, with urban cores, suburbs and rural towns. A newer
+library that holds a place of the same name takes its place in searches and
+when the place is opened by name; the earlier files stay where they were, as
+``library="atlas-2"`` or ``"atlas-2/<name>"``.
 
 >>> from propagon import atlas
 >>> atlas.search(continent="Africa", environment="urban")
 >>> atlas.search(library="atlas-2", environment="rural")
 >>> sc = atlas.load("nairobi-cbd")          # downloads once, then opens from the cache
+>>> old = atlas.load("atlas-1/nairobi-cbd") # the file of library 1 itself
 >>> atlas.search(library="community")       # places that Propagon users published (9.1)
 
 The index of every library scenario (place, carriers, sizes, SHA-256 checksums,
@@ -22,6 +26,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import urllib.request
 from importlib import resources
 from pathlib import Path
@@ -41,17 +46,25 @@ def cache_dir() -> Path:
     return d
 
 
+def _order(name) -> list:
+    """Sort key of a library name or file in number order: ``atlas-2`` before ``atlas-10``."""
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", str(name))]
+
+
 def _bundled_indexes() -> list[dict]:
     out = []
     root = resources.files("propagon.atlas").joinpath("data")
-    for f in sorted(root.iterdir(), key=lambda p: p.name):
+    for f in sorted(root.iterdir(), key=lambda p: _order(p.name)):
         if f.name.startswith("library_") and f.name.endswith(".json"):
             out.append(json.loads(f.read_text(encoding="utf-8")))
     return out
 
 
 def library_index(refresh: bool = False, url: str | None = None) -> dict:
-    """All library scenarios: ``{"libraries": [...], "scenarios": {name: entry}}``.
+    """All library scenarios: ``{"libraries": [...], "scenarios": {name: entry},
+    "by_library": {library: {name: entry}}}``. A place that several libraries
+    hold is listed under ``scenarios`` from the newest of them (``atlas-3``
+    before ``atlas-2``); ``by_library`` keeps every library whole.
     ``refresh=True`` downloads the newest index (from ``url`` or the URL in the
     bundled index) and caches it."""
     global _INDEX
@@ -71,17 +84,34 @@ def library_index(refresh: bool = False, url: str | None = None) -> dict:
             docs.append(json.loads(cached.read_text(encoding="utf-8")))
         except ValueError:
             pass
-    merged = {"libraries": [], "scenarios": {}}
-    libs = {}                                  # one entry per library: a later index replaces an earlier one
+    libs, by_lib = {}, {}                      # one entry per library: a later index replaces an earlier one
     for d in docs:
-        lib = {k: v for k, v in d.items() if k != "scenarios"}
-        libs[d.get("library") or f"index-{len(libs)}"] = lib
-        for name, e in d.get("scenarios", {}).items():
-            e = dict(e, library=d.get("library"), base_url=d.get("base_url"))
-            merged["scenarios"][name] = e
-    merged["libraries"] = list(libs.values())
+        key = d.get("library") or f"index-{len(libs)}"
+        libs[key] = {k: v for k, v in d.items() if k != "scenarios"}
+        by_lib[key] = {name: dict(e, library=d.get("library"), base_url=d.get("base_url"))
+                       for name, e in d.get("scenarios", {}).items()}
+    merged = {"libraries": list(libs.values()), "scenarios": {}, "by_library": by_lib}
+    for key in sorted(by_lib, key=_order):     # the newest library that holds a place gives its entry
+        merged["scenarios"].update(by_lib[key])
     _INDEX = merged
     return merged
+
+
+def _entry(name: str, library: str | None = None) -> tuple[str, dict]:
+    """``(name, index entry)`` of a library place: from ``library``, from a
+    ``<library>/<name>`` prefix, or else from the newest library that holds it."""
+    idx = library_index()
+    lib, sep, rest = str(name).partition("/")
+    if library is None and sep and lib in idx["by_library"]:
+        library, name = lib, rest
+    pool = idx["scenarios"] if library is None else idx["by_library"].get(library)
+    if pool is None:
+        raise KeyError(f"no library {library!r}: one of {', '.join(sorted(idx['by_library'], key=_order))}")
+    if name not in pool:
+        near = [n for n in pool if str(name).lower() in n]
+        hint = f"; did you mean {', '.join(near[:5])}?" if near else ""
+        raise KeyError(f"no library scenario {name!r}{hint}")
+    return name, pool[name]
 
 
 def _dist_km(lat1, lon1, lat2, lon2):
@@ -101,10 +131,11 @@ def search(text: str | None = None, city=None, country=None, continent=None, env
     ``bbox=(south, west, north, east)``; ``min_los`` / ``max_los``: share of
     users in line of sight at ``carrier`` (or at any carrier);
     ``bs_to_bs=True``: with paths between base stations; ``max_bytes``: file size;
-    ``library``: ``"atlas-1"``, ``"atlas-2"`` or ``"community"`` (places that
-    Propagon users published, named ``community/<name>``; ``community=True``
-    adds them to the libraries); ``sort``: ``"name"``, ``"distance"`` (with
-    ``near``), ``"size"`` or ``"los"``."""
+    ``library``: ``"atlas-1"``, ``"atlas-2"``, ``"atlas-3"`` or ``"community"``
+    (places that Propagon users published, named ``community/<name>``;
+    ``community=True`` adds them to the libraries); without it, a place that
+    several libraries hold comes from the newest. ``sort``: ``"name"``,
+    ``"distance"`` (with ``near``), ``"size"`` or ``"los"``."""
     def low(v):
         return None if v is None else str(v).lower()
 
@@ -116,13 +147,17 @@ def search(text: str | None = None, city=None, country=None, continent=None, env
         return low(field) == low(want)
 
     fc = None if carrier is None else (float(carrier) * 1e9 if float(carrier) < 1e3 else float(carrier))
-    entries = dict(library_index()["scenarios"])
+    idx = library_index()
     libs = {low(x) for x in library} if isinstance(library, (list, tuple, set)) else {low(library)}
+    if library is None:
+        entries = list(idx["scenarios"].items())
+    else:                                       # every place of the libraries asked for, also those a newer one holds
+        entries = [(n, e) for key, pool in idx["by_library"].items() if low(key) in libs for n, e in pool.items()]
     if community or "community" in libs:
         from .community import community_entries
-        entries.update(community_entries())
+        entries += list(community_entries().items())
     out = []
-    for name, e in entries.items():
+    for name, e in entries:
         if text and not all(w in f"{name} {e.get('city', '')} {e.get('country', '')}".lower()
                             for w in text.lower().split()):
             continue
@@ -170,9 +205,10 @@ def search(text: str | None = None, city=None, country=None, continent=None, env
     return sorted(out, key=key)
 
 
-def scenario_url(name: str) -> str:
-    """Download URL of the library scenario ``name`` (the index entry's base URL, or ``$PROPAGON_ATLAS_URL``, plus its file name)."""
-    e = library_index()["scenarios"][name]
+def scenario_url(name: str, library: str | None = None) -> str:
+    """Download URL of the library scenario ``name`` (the index entry's base URL, or ``$PROPAGON_ATLAS_URL``, plus its
+    file name). ``library`` (or a ``<library>/<name>`` name) takes it from that library instead of the newest."""
+    name, e = _entry(name, library)
     base = os.environ.get(ENV_URL) or e.get("base_url")
     if not base:
         raise ValueError(f"{name}: the index gives no download location")
@@ -214,30 +250,37 @@ def fetch_file(url: str, path, sha256: str | None, total: int | None = None, for
     raise IOError(f"{path.name}: checksum does not match after download")
 
 
-def download(name: str, force: bool = False, progress=None, chunk: int = 1 << 20) -> str:
+def download(name: str, force: bool = False, progress=None, chunk: int = 1 << 20, library: str | None = None) -> str:
     """Download a library scenario (or a community place, ``community/<name>``)
     into the cache, resuming a partial file, and check its SHA-256 checksum.
+    A place that several libraries hold comes from the newest, unless
+    ``library`` or a ``<library>/<name>`` name (``"atlas-2/havana"``) says which.
     Returns the local path."""
     if str(name).startswith("community/"):
         from . import community
         return community.download(name, force=force, progress=progress)
-    idx = library_index()["scenarios"]
-    if name not in idx:
-        near = [n for n in idx if name.lower() in n]
-        hint = f"; did you mean {', '.join(near[:5])}?" if near else ""
-        raise KeyError(f"no library scenario {name!r}{hint}")
-    e = idx[name]
+    name, e = _entry(name, library)
+    lib = e.get("library")
+    # each library's files in a folder of its own: the remade places keep the names of the earlier ones
+    folder = cache_dir() if lib in (None, "atlas-1", "atlas-2") else cache_dir() / lib
+    folder.mkdir(parents=True, exist_ok=True)
     try:
-        return fetch_file(scenario_url(name), cache_dir() / e.get("file", name + ".pgs"), e.get("sha256"),
+        return fetch_file(scenario_url(name, lib), folder / e.get("file", name + ".pgs"), e.get("sha256"),
                           e.get("bytes"), force=force, progress=progress, chunk=chunk)
     except IOError as exc:
         raise IOError(f"{name}: checksum does not match after download") from exc
 
 
 def is_library_name(name) -> bool:
-    """A bare name (no file of that name, no folder, no ``.pgs``) means a library scenario."""
+    """A bare name (no file of that name, no folder, no ``.pgs``) means a library scenario, and so does
+    ``<library>/<name>`` for a library that Propagon knows (``"atlas-2/havana"``)."""
     s = os.fspath(name) if isinstance(name, os.PathLike) else str(name)
-    return not os.path.exists(s) and "/" not in s and os.sep not in s and not s.endswith(".pgs")
+    if os.path.exists(s) or s.endswith(".pgs"):
+        return False
+    if "/" not in s and os.sep not in s:
+        return True
+    lib, _, rest = s.partition("/")
+    return bool(rest) and "/" not in rest and os.sep not in rest and lib in library_index()["by_library"]
 
 
 def make_library_index(build_indexes, library: str, base_url: str, out=None, index_url: str | None = None,

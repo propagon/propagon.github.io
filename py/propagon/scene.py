@@ -518,6 +518,22 @@ class Scene:
             self._blocks, self.buildings = blocks, keep
         self._touch(static=bool(drop_b))
 
+    def set_building_heights(self, heights: dict):
+        """Change the heights of buildings, ``{index: height}`` (m above their base):
+        their walls and roofs are made again. Setting ``Building.height`` alone
+        leaves the triangles that the ray tracer sees as they were."""
+        if not heights:
+            return
+        blocks = {blk["building"]: blk for blk in self._blocks if blk["building"] >= 0}
+        for i, h in heights.items():
+            b = self.buildings[int(i)]
+            b.height = float(h)
+            tris, kinds = b.triangles()
+            blk = blocks[int(i)]
+            mw, mr = self._mat(b.material), self._mat(b.roof_material or b.material)
+            blk.update(tris=tris, kinds=kinds, mats=np.where(kinds == 1, mr, mw))
+        self._touch()
+
     def edit(self, add=(), remove=()):
         """Add and remove several things in one change: ``add`` objects (or
         ``(footprint, height)`` building tuples / :class:`Building`), ``remove``
@@ -1285,6 +1301,28 @@ def overture_releases(url: str = OVERTURE_S3):
     return sorted(re.findall(r"<Prefix>release/([^/<]+)/</Prefix>", text))
 
 
+def _read_url(req, timeout: float = 120.0, tries: int = 4) -> bytes:
+    """``urlopen(req).read()``, tried again after a dropped connection or a server error
+    (5xx), waiting 1, 2 and 4 s. Other HTTP errors (a missing file) are raised at once."""
+    import http.client
+    import time
+    import urllib.error
+    import urllib.request
+
+    for k in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or k + 1 == tries:
+                raise
+        except (OSError, http.client.HTTPException):
+            if k + 1 == tries:
+                raise
+        time.sleep(2 ** k)
+    raise AssertionError("not reached")
+
+
 class _HTTPRange:
     """Seekable read-only file over HTTP range requests (for parquet footers and row groups)."""
 
@@ -1307,8 +1345,7 @@ class _HTTPRange:
         if n <= 0:
             return b""
         req = urllib.request.Request(self.url, headers={"Range": f"bytes={self.pos}-{self.pos + n - 1}"})
-        with urllib.request.urlopen(req, timeout=120) as r:
-            data = r.read()
+        data = _read_url(req)
         self.pos += len(data)
         return data
 

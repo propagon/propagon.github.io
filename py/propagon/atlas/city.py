@@ -26,6 +26,7 @@ import math
 import os
 import time
 import warnings
+from pathlib import Path
 
 import numpy as np
 
@@ -36,7 +37,7 @@ LIBRARY_CARRIERS = (3.5e9, 7e9, 15e9, 28e9, 60e9, 140e9)
 # default tracer for library scenarios
 LIBRARY_TRACER = dict(max_depth=2, los=True, reflection=True, diffraction=True, scattering=True,
                       n_rays=20000, wall_model="slab", refraction=False, mixed=False, max_tiles=400,
-                      tile_size=4.0, engine="bvh")
+                      tile_size=4.0, engine="bvh", tiles_per_user=400)
 
 ATTRIBUTION = {
     "overture": "Buildings: Overture Maps Foundation (ODbL 1.0, includes OpenStreetMap contributors)",
@@ -118,7 +119,8 @@ def place_base_stations(scene, n: int = 3, method: str = "roof", mast: float = 3
             score.append(-abs(b.height - target_height))
         if cand:
             cand, score = np.array(cand), np.array(score)
-            order = np.argsort(-score)[:max(4 * n, int(0.3 * len(score)))]
+            # stable: roofs of equal height keep the map's order, so every computer picks the same ones
+            order = np.argsort(-score, kind="stable")[:max(4 * n, int(0.3 * len(score)))]
             sel = order[_spread(cand[order], n, score[order])]
             out = list(cand[sel])
     if len(out) < n:
@@ -206,9 +208,14 @@ def ground_from_dsm(terrain, footprints, buffer_m: float = 20.0, open_m: float =
 
 
 def city_scene(lat: float, lon: float, radius_m: float = 250.0, source: str = "overture", terrain: bool = True,
-               geojson=None, glass_height: float | None = 40.0, cache_dir=None, overture_release=None):
+               geojson=None, glass_height: float | None = 40.0, cache_dir=None, overture_release=None,
+               heights=None):
     """The :class:`~propagon.scene.Scene` of a square of half-side ``radius_m``
-    around ``(lat, lon)`` (origin at the centre) and the attribution list."""
+    around ``(lat, lon)`` (origin at the centre) and the attribution list.
+    ``heights``: open data sets for the buildings that the map gives no height,
+    in order (see :mod:`propagon.atlas.heights`; the libraries use
+    :data:`~propagon.atlas.heights.LIBRARY_HEIGHTS`). Without it they stay at
+    the importer's 10 m, marked ``"assumed"``."""
     from .. import scene as _scene
     from ..terrain import fetch_dem
     s, w, n, e = bbox_around(lat, lon, radius_m)
@@ -260,7 +267,11 @@ def city_scene(lat: float, lon: float, radius_m: float = 250.0, source: str = "o
         else:
             sc = build(ter)                  # buildings stand on the cleaned ground
             ter.add_to(sc)
-    assign_materials(sc, glass_height)
+    if heights:
+        from . import heights as _heights
+        _heights.fill_heights(sc, heights, cache_dir=Path(cache_dir) / "heights" if cache_dir else None)
+        attrib += _heights.attribution(sc)
+    assign_materials(sc, glass_height)        # after the heights: glass goes on the tall buildings
     return sc, attrib
 
 
@@ -351,7 +362,7 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
                   geojson=None, glass_height: float | None = 40.0, tracer: dict | None = None,
                   meta: dict | None = None, out: str | None = None, progress=None, cache_dir=None,
                   scene=None, max_paths: int | None = 32, threshold_db: float | None = None,
-                  variants=()) -> Scenario:
+                  variants=(), heights=None) -> Scenario:
     """Map area to finished scenario in one call (see the module notes).
 
     ``tracer`` overrides :data:`LIBRARY_TRACER`. ``meta`` adds fields such as
@@ -362,11 +373,13 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
     (grids at 30, 60 and 120 m), ``"vehicle"`` (a straight drive through the
     area with velocities and times), ``"traffic"`` (moving cars and buses along
     that road, with their Doppler), ``"satellite"`` (LEO satellites at 30, 60 and
-    90 degrees elevation to the street grid)."""
+    90 degrees elevation to the street grid). ``heights``: open data for the
+    buildings without a height in the map, as in :func:`city_scene`."""
     t0 = time.time()
     attrib = []
     if scene is None:
-        scene, attrib = city_scene(lat, lon, radius_m, source, terrain, geojson, glass_height, cache_dir)
+        scene, attrib = city_scene(lat, lon, radius_m, source, terrain, geojson, glass_height, cache_dir,
+                                   heights=heights)
     bs = place_base_stations(scene, n_bs, bs_method, mast, half_size=radius_m)
     grid = user_grid(scene, radius_m, grid_spacing, rx_height, center=(0.0, 0.0))
     settings = dict(LIBRARY_TRACER, **(tracer or {}))
@@ -405,12 +418,85 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
                         n_bs=n_bs, bs_method=bs_method, mast=mast, grid_spacing=grid_spacing, rx_height=rx_height,
                         bs_to_bs=bs_to_bs, source=source if geojson is None else "geojson", terrain=terrain,
                         glass_height=glass_height, tracer=settings, max_paths=max_paths,
-                        threshold_db=threshold_db, variants=list(variants)))
+                        threshold_db=threshold_db, variants=list(variants),
+                        heights=list(heights) if heights else None))
     from .format import trace_scenario
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message=".*extrapolated.*")
         sc = trace_scenario(name, scene, transmitters, receivers, carriers, tracer=rt, pairs=pairs, meta=m,
                             progress=progress, max_paths=max_paths, threshold_db=threshold_db)
+    sc.tracer = tracer_settings(rt)
+    sc.meta["trace_seconds"] = round(time.time() - t0, 1)
+    if out:
+        sc.save(out)
+    return sc
+
+
+#: Fields of a stored scenario's ``meta`` that :func:`remake_scenario` writes again.
+_REMAKE_SETS = ("setup", "height_sources", "trace_seconds", "retraced", "remade", "pruning", "attribution")
+
+
+def remake_scenario(old: Scenario, heights=None, tracer: dict | None = None, cache_dir=None, fetch=None,
+                    progress=None, out: str | None = None) -> Scenario:
+    """A stored library place made again with the pipeline of this version.
+
+    The buildings keep their footprints, and the terrain and the user grid stay
+    as stored. Buildings without a height in the map (``"assumed"``; in files
+    made before the heights were recorded, those exactly 10 m high) get one from
+    ``heights`` (default :data:`~propagon.atlas.heights.LIBRARY_HEIGHTS`, empty
+    for none), the materials are set again (glass on the tall buildings), the
+    base stations are placed again on the roofs, and every pair is traced at the
+    stored carriers with :data:`LIBRARY_TRACER` (``tracer`` overrides) and the
+    stored pruning. ``fetch`` replaces the readers of the data sets (see
+    :func:`~propagon.atlas.heights.fill_heights`). ``meta["remade"]`` records
+    the version, the height sources and the share of guessed heights before,
+    how many buildings each source gave a height and where the base stations
+    stood before."""
+    from .. import __version__
+    from ..raytrace import RayTracer
+    from . import heights as _heights
+    from .format import trace_scenario
+    t0 = time.time()
+    setup = dict(old.meta.get("setup") or {})
+    missing = [k for k in ("lat", "lon", "radius_m", "n_bs", "bs_method", "mast", "bs_to_bs", "glass_height",
+                           "max_paths") if k not in setup]
+    if missing:
+        raise ValueError(f"{old.name}: the file does not say how it was made ({', '.join(missing)} missing "
+                         "from meta['setup'])")
+    if setup.get("variants"):
+        raise ValueError(f"{old.name}: places with variants ({', '.join(setup['variants'])}) cannot be remade yet")
+    if "bs" not in old.tx_sets or "grid" not in old.rx_sets:
+        raise ValueError(f"{old.name}: a library place has the transmitters 'bs' and the receivers 'grid'")
+    heights = _heights.LIBRARY_HEIGHTS if heights is None else tuple(heights)
+    scene = old.scene()
+    before = height_sources(scene)
+    marked = _heights.mark_assumed(scene)
+    assumed = round(sum(b.height_source == "assumed" for b in scene.buildings) / max(scene.n_buildings, 1), 4)
+    filled = {}
+    if heights:
+        filled = _heights.fill_heights(scene, heights, cache_dir=cache_dir, fetch=fetch)
+    assign_materials(scene, setup["glass_height"])        # glass goes on the buildings that are tall now
+    bs = place_base_stations(scene, int(setup["n_bs"]), setup["bs_method"], setup["mast"],
+                             half_size=setup["radius_m"])
+    tx = DeviceSet("bs", bs, "bs")
+    receivers, pairs = {"grid": old.rx_sets["grid"]}, [("bs", "grid")]
+    if setup["bs_to_bs"] and len(bs) > 1:
+        receivers["bs"] = tx
+        pairs.append(("bs", "bs"))
+    settings = dict(LIBRARY_TRACER, **(tracer or {}))
+    rt = RayTracer(scene, **settings)
+    attrib = list(old.meta.get("attribution", []))
+    attrib += [a for a in _heights.attribution(scene) if a not in attrib]
+    m = {k: v for k, v in old.meta.items() if k not in _REMAKE_SETS}
+    m.update(attribution=attrib, height_sources=height_sources(scene),
+             setup=dict(setup, tracer=settings, heights=list(heights) or None),
+             remade=dict(by=f"propagon {__version__}", height_sources_before=before, marked_assumed=marked,
+                         assumed_before=assumed, heights=filled,
+                         bs_before=np.round(old.tx_sets["bs"].positions, 2).tolist()))
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=".*extrapolated.*")
+        sc = trace_scenario(old.name, scene, {"bs": tx}, receivers, old.carriers, tracer=rt, pairs=pairs, meta=m,
+                            progress=progress, max_paths=setup["max_paths"], threshold_db=setup.get("threshold_db"))
     sc.tracer = tracer_settings(rt)
     sc.meta["trace_seconds"] = round(time.time() - t0, 1)
     if out:

@@ -41,7 +41,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .scene import _default_cache, enu_from_latlon, latlon_from_enu
+from .scene import _default_cache, _read_url, enu_from_latlon, latlon_from_enu
 
 ATTRIBUTION = ("produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and "
                "Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved")
@@ -125,8 +125,7 @@ class _Source:
 
         req = urllib.request.Request(self.src, headers={"Range": f"bytes={offset}-{offset + n - 1}",
                                                         "User-Agent": "propagon"})
-        with urllib.request.urlopen(req, timeout=120) as r:
-            return r.read()
+        return _read_url(req)
 
     def close(self):
         if self._fh:
@@ -266,16 +265,23 @@ def _read_block(s: _Source, info, offset: int, count: int, w: int, h: int):
     return _undo_predictor(raw, w, h, info["dtype"], info["predictor"], info["end"])
 
 
-def read_window(src, r0: int, r1: int, c0: int, c1: int, info=None, cache_dir=None, threads: int = 16, spans=None):
+def read_window(src, r0: int, r1: int, c0: int, c1: int, info=None, cache_dir=None, threads: int = 16, spans=None,
+                band: int = 0):
     """Samples of rows ``r0`` to ``r1`` and columns ``c0`` to ``c1`` (ends not
     included) as floats, NaN without data. What was read is kept in ``cache_dir``. Of
     uncompressed strips only the columns needed are read, on several connections.
     ``spans (rows, 2)``: read only these columns of each row, for a line across a
-    large map; the rest stays NaN."""
+    large map; the rest stays NaN. ``band``: which band of a tiled file that keeps
+    its bands one after another (PlanarConfiguration 2), counted from 0."""
     info = info or geotiff_info(src)
     W, H, tags = info["width"], info["height"], info["tags"]
     if not (0 <= r0 < r1 <= H and 0 <= c0 < c1 <= W):
         raise ValueError("the window is outside the raster")
+    bands = tags.get(277, (1,))[0]
+    if not 0 <= band < bands:
+        raise ValueError(f"band {band} of a file with {bands}")
+    if bands > 1 and (tags.get(284, (1,))[0] != 2 or not info["tile"]):
+        raise NotImplementedError("files with several bands are read only when tiled with the bands one after another")
     out = np.full((r1 - r0, c1 - c0), np.nan, dtype=float if spans is None else np.float32)
     spans = np.tile([c0, c1], (r1 - r0, 1)) if spans is None else np.asarray(spans, int)
     cache = Path(cache_dir) if cache_dir else None
@@ -311,9 +317,10 @@ def read_window(src, r0: int, r1: int, c0: int, c1: int, info=None, cache_dir=No
             tw, th = info["tile"]
             nx_t = math.ceil(W / tw)
             offsets, counts = tags[324], tags[325]
+            first = band * nx_t * math.ceil(H / th)            # the tiles of band 0 come first, then band 1, ...
 
             def tile(ty, tx):
-                k = ty * nx_t + tx
+                k = first + ty * nx_t + tx
                 blk = kept(k, lambda: _read_block(s, info, offsets[k], counts[k], tw, th))
                 ya, yb = max(r0, ty * th), min(r1, (ty + 1) * th)
                 xa, xb = max(c0, tx * tw), min(c1, (tx + 1) * tw)

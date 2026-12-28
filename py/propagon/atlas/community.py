@@ -60,6 +60,8 @@ MAX_MANIFEST = 50_000_000
 MAX_INDEX = 20_000_000
 INDEX_MAX_AGE = 86400.0                     # seconds before the cached index is fetched again
 TOLERANCE_DB = 0.5
+SAME_PATHS = "9.3.0"                        # the ray tracer gives the same paths since: the check traces their files
+RX_GROUP = 500                              # receivers traced together when a file does not say (rx_chunk)
 LICENSES = {"ODbL-1.0": "odc-odbl", "CC-BY-4.0": "cc-by-4.0", "CC0-1.0": "cc0-1.0"}   # SPDX: Zenodo id
 SHARE_ALIKE = ("openstreetmap", "overture")  # map data under the ODbL: the scenario stays under it
 CONTINENTS = ("Africa", "Antarctica", "Asia", "Europe", "North America", "Oceania", "South America")
@@ -491,12 +493,16 @@ def _strong_kinds(pw, kind, tol_db):
     return frozenset(int(k) for k in kind[pw >= top * 10 ** (-tol_db / 10)])
 
 
+def _version(v: str) -> tuple:
+    return tuple(int(x) for x in re.match(r"(\d+)\.(\d+)\.(\d+)", v).groups())
+
+
 def _check_retrace(sc, rep, links=50, seed=None, tol_db=TOLERANCE_DB):
     from .. import __version__
-    from .format import flatten_paths, prune_paths
+    from .format import _pruning, flatten_paths, prune_paths
     want = f"propagon {__version__}"
-    if sc.created_by != want:
-        v = VERSION_RE.fullmatch(str(sc.created_by or ""))
+    v = VERSION_RE.fullmatch(str(sc.created_by or ""))
+    if sc.created_by != want and not (v and _version(SAME_PATHS) <= _version(v.group(1)) <= _version(__version__)):
         how = f"pip install propagon=={v.group(1)}" if v else "the Propagon version that made it"
         _add(rep, "Traced again", False, f"the file was made with {sc.created_by or 'an unnamed version'} and this is "
                                          f"{want}: run the check with that version ({how})")
@@ -525,18 +531,31 @@ def _check_retrace(sc, rep, links=50, seed=None, tol_db=TOLERANCE_DB):
         return
     t0 = time.time()
     rt = sc.make_tracer()
-    prune = sc.meta.get("pruning") or {}
+    prune = _pruning(sc.meta)
     rows, worst, same = [], 0.0, 0
-    by = {}
+    # A file is traced in groups of receivers, and a wall that reflects towards one receiver of a
+    # group is also tried with the ground for the others: each receiver is traced as in its group.
+    size = int(sc.meta.get("rx_chunk") or RX_GROUP)
+    walls = rt.use_reflection and ((rt.max_depth >= 2 and rt.use_ground) or
+                                   (rt.use_mixed and (rt.use_diffraction or rt.use_scattering)))
+    by, seen = {}, {}
     for g, t, r in sorted(picks):
-        by.setdefault((g, t), []).append(r)
-    for (g, t), rr in by.items():
+        by.setdefault((g, t, r // size), []).append(r)
+    for (g, t, c), rr in by.items():
         l, n_tx, n_rx = groups[g]
         tx, rx = sc.device_set(l["tx_set"]), sc.device_set(l["rx_set"])
         sel = np.array(sorted(rr), np.intp)
-        q = rt.trace(tx.positions[t], rx.positions[sel], float(l["fc"]), tx_velocity=tx.velocities[t],
-                     rx_velocity=rx.velocities[sel])
-        new = flatten_paths([prune_paths(q, prune.get("max_paths"), prune.get("threshold_db"))])
+        first = None
+        if walls:
+            key = (l["tx_set"], t, l["rx_set"], c)          # where paths go is the same at every carrier
+            if key not in seen:
+                grp = np.arange(c * size, min((c + 1) * size, n_rx))
+                grp = grp[grp != t] if l["tx_set"] == l["rx_set"] else grp
+                seen[key] = rt._reflecting_faces(tx.positions[t], rx.positions[grp], float(l["fc"]))
+            first = seen[key]
+        q = rt._with_doppler(rt._trace_one(tx.positions[t], rx.positions[sel], float(l["fc"]), first_faces=first),
+                             tx.velocities[t], rx.velocities[sel], tx.positions[t], rx.positions[sel])
+        new = flatten_paths([prune_paths(q, **prune)])
         old = sc.link_arrays(l["tx_set"], l["rx_set"], l["fc"])
         pw_old, pw_new = _power(old["a"]), _power(new["a"])
         o1, o2 = np.asarray(old["offsets"], np.int64), np.asarray(new["offsets"], np.int64)
