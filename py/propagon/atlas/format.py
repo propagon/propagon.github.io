@@ -49,7 +49,8 @@ FACE_KINDS = {0: "wall", 1: "roof", 2: "mesh", 3: "terrain", 4: "object"}
 TRACER_KEYS = ("max_depth", "los", "reflection", "diffraction", "penetration", "ground", "n_rays",
                "roughness", "max_edge_distance", "scattering", "scattering_coefficient", "tile_size",
                "max_tiles", "seed", "wall_model", "engine", "refraction", "max_transmissions", "mixed",
-               "diffraction_lit_region", "scattering_pattern", "scattering_xpd", "mixed_rays", "mixed_band")
+               "diffraction_lit_region", "scattering_pattern", "scattering_xpd", "mixed_rays", "mixed_band",
+               "tiles_per_user")
 
 _TRACER_ATTR = {"los": "use_los", "reflection": "use_reflection", "diffraction": "use_diffraction",
                 "penetration": "use_penetration", "ground": "use_ground", "scattering": "use_scattering",
@@ -350,22 +351,53 @@ PATH_FIELDS = ("a", "delay", "dod", "doa", "doppler", "kind", "order", "interact
                "faces", "transmissions")
 
 
-def prune_paths(p, max_paths: int | None = None, threshold_db: float | None = None):
+def prune_paths(p, max_paths: int | None = None, threshold_db: float | None = None,
+                keep_scattered_power: bool = False):
     """Keep, per receiver, the ``max_paths`` strongest paths and those within
     ``threshold_db`` of the strongest (power of both polarizations), in delay
-    order. Returns ``p`` changed in place."""
+    order. Returns ``p`` changed in place.
+
+    ``keep_scattered_power`` (for tiles drawn per receiver, ``RayTracer(tiles_per_user=...)``):
+    the kept scattering paths of a receiver are scaled up to the power of all its scattering
+    paths, as each drawn path stands for a share of it. When none would be kept, the scattering
+    paths together take the place of the weakest kept path if they are stronger than it (their
+    strongest one stays, scaled up)."""
     if max_paths is None and threshold_db is None:
         return p
     pw = np.where(p.valid, 0.5 * np.sum(np.abs(p.a) ** 2, axis=(-2, -1)), -1.0)
     keep = p.valid.copy()
+    ref = pw.max(1, keepdims=True) if pw.shape[1] else None
     if threshold_db is not None and pw.shape[1]:
-        ref = pw.max(1, keepdims=True)
         keep &= pw >= ref * 10 ** (-threshold_db / 10)
     if max_paths is not None and pw.shape[1] > max_paths:
         rank = np.argsort(np.argsort(-np.where(keep, pw, -1.0), axis=1), axis=1)
         keep &= rank < max_paths
+    if keep_scattered_power and pw.shape[1]:
+        from ..raytrace import KIND_SCATTERING
+        scat = p.valid & (p.kind == KIND_SCATTERING)
+        total = np.where(scat, pw, 0.0).sum(1)
+        for r in np.flatnonzero((total > 0) & ~np.any(scat & keep, 1)):
+            if threshold_db is not None and total[r] < ref[r, 0] * 10 ** (-threshold_db / 10):
+                continue
+            kept = np.flatnonzero(keep[r])
+            if max_paths is not None and len(kept) >= max_paths:
+                weakest = kept[np.argmin(pw[r, kept])]
+                if pw[r, weakest] >= total[r]:
+                    continue
+                keep[r, weakest] = False
+            keep[r, np.argmax(np.where(scat[r], pw[r], -1.0))] = True
+        held = np.where(scat & keep, pw, 0.0).sum(1)
+        gain = np.sqrt(np.divide(total, held, out=np.ones_like(total), where=held > 0))
+        p.a = np.where((scat & keep)[..., None, None], p.a * gain[:, None, None, None], p.a).astype(p.a.dtype, copy=False)
     p.valid = keep
     return p
+
+
+def _pruning(meta) -> dict:
+    """The keyword arguments of :func:`prune_paths` stored in a scenario's ``meta``."""
+    got = (meta or {}).get("pruning") or {}
+    return dict(max_paths=got.get("max_paths"), threshold_db=got.get("threshold_db"),
+                keep_scattered_power=bool(got.get("keep_scattered_power", False)))
 
 
 def _insert_receiver(p, j, pos, vel):
@@ -634,16 +666,19 @@ class Scenario:
         return unflatten_paths(flat, tx.positions[tx_index], rx.positions, fc, int(tx_index), rx_index,
                                tx.velocities[tx_index], rx.velocities)
 
-    def retrace(self, fc: float, tx_set: str | None = None, rx_set: str | None = None, **tracer_override):
-        """Trace (again) with the stored scene and settings, at any carrier, and
-        store the result. Without sets, every stored pair is traced."""
+    def retrace(self, fc, tx_set: str | None = None, rx_set: str | None = None, **tracer_override):
+        """Trace (again) with the stored scene and settings, at any carrier or a list of
+        carriers (traced together, sharing the geometry), and store the result. Without
+        sets, every stored pair is traced."""
         pairs = sorted({(l["tx_set"], l["rx_set"]) for l in self.links}) if tx_set is None else [(tx_set, rx_set)]
         rt = self.make_tracer(**tracer_override)
-        prune = self.meta.get("pruning", {})
-        for ts, rs in pairs:
-            # the same tracing as trace_scenario: no self links within one set, same pruning
-            self.add_flat(ts, rs, float(fc), _trace_pair(self, rt, ts, rs, float(fc), prune.get("max_paths"),
-                                                         prune.get("threshold_db")))
+        prune = _pruning(self.meta)
+        fcs = [float(f) for f in np.atleast_1d(np.asarray(fc, float))]
+        # the same tracing as trace_scenario: no self links within one set, same pruning
+        got = {(ts, rs): _trace_pair(self, rt, ts, rs, fcs, prune) for ts, rs in pairs}
+        for f in fcs:                                    # links stored in the order of one carrier at a time
+            for ts, rs in pairs:
+                self.add_flat(ts, rs, f, got[ts, rs][f])
         return self
 
     def set_object_velocities(self, velocities: dict):
@@ -868,8 +903,10 @@ class Scenario:
 def load(path, verify: bool = True) -> Scenario:
     """Open a scenario file (arrays are read when first used), a library
     scenario by name (2.14: downloaded once into the cache, see
-    :func:`propagon.atlas.search`), or a community place, ``community/<name>``
-    (from its uploader's Zenodo record, see :mod:`propagon.atlas.community`)."""
+    :func:`propagon.atlas.search`; a place that several libraries hold opens
+    from the newest, ``"atlas-2/havana"`` from the one named), or a community
+    place, ``community/<name>`` (from its uploader's Zenodo record, see
+    :mod:`propagon.atlas.community`)."""
     from . import community, library
     if community.is_community_name(path):
         path = community.download(str(path))
@@ -890,50 +927,76 @@ def trace_scenario(name: str, scene, transmitters: dict, receivers: dict, carrie
     every transmitter set to every receiver set; add ``("bs", "bs")`` with the
     BS set also among the receivers for base-station to base-station paths).
     ``max_paths`` / ``threshold_db`` keep only the strongest paths per link
-    (see :func:`prune_paths`; recorded in the manifest). Receivers are traced
-    ``rx_chunk`` at a time to bound memory.
+    (see :func:`prune_paths`; recorded in the manifest). With tiles drawn for each
+    receiver (``tiles_per_user``), pruning keeps the scattered power. Receivers are traced
+    ``rx_chunk`` at a time to bound memory, each group for all ``carriers`` at once: the
+    geometry is the same at every carrier, so its answers are kept between them. A wall that
+    reflects towards one receiver of a group is also tried together with the ground for the
+    others, so the paths of a receiver can depend on its group: ``rx_chunk`` is recorded in the
+    manifest (``meta["rx_chunk"]``, 9.3.1), and the file check traces receivers again in theirs.
     ``progress(i, n, text)`` is called after each trace."""
     from ..raytrace import RayTracer
     sc = Scenario(name, meta)
+    rt = tracer or RayTracer(scene, **tracer_kw)
+    sc.meta["rx_chunk"] = int(rx_chunk)             # the groups: the check of the file traces them so (9.3.1)
     if max_paths is not None or threshold_db is not None:
         sc.meta["pruning"] = dict(max_paths=max_paths, threshold_db=threshold_db)
+        if getattr(rt, "tiles_per_user", None):
+            sc.meta["pruning"]["keep_scattered_power"] = True
     sc.set_scene(scene)
     for k, v in transmitters.items():
         sc.add_transmitters(k, v) if not isinstance(v, DeviceSet) else sc.add_transmitters(k, v)
     for k, v in receivers.items():
         sc.add_receivers(k, v) if not isinstance(v, DeviceSet) else sc.add_receivers(k, v)
-    rt = tracer or RayTracer(scene, **tracer_kw)
     sc.tracer = tracer_settings(rt)
     pairs = pairs or [(t, r) for t in sc.tx_sets for r in sc.rx_sets]
-    fcs = np.atleast_1d(np.asarray(carriers, float))
+    fcs = [float(f) for f in np.atleast_1d(np.asarray(carriers, float))]
     n_total = len(fcs) * sum(len(sc.device_set(t)) for t, _ in pairs)
     i = 0
-    for fc in fcs:
+    prune = _pruning(sc.meta)
+    flats = {}
+    for ts, rs in pairs:
+        def step(j, fc, ts=ts, rs=rs):
+            nonlocal i
+            i += 1
+            if progress:
+                progress(i, n_total, f"{ts}[{j}] -> {rs} at {fc_key(fc)}")
+        flats[ts, rs] = _trace_pair(sc, rt, ts, rs, fcs, prune, rx_chunk, step)
+    for fc in fcs:                                   # stored in the order of 9.1: carrier, then pair
         for ts, rs in pairs:
-            def step(j, ts=ts, rs=rs, fc=fc):
-                nonlocal i
-                i += 1
-                if progress:
-                    progress(i, n_total, f"{ts}[{j}] -> {rs} at {fc_key(fc)}")
-            sc.add_flat(ts, rs, float(fc), _trace_pair(sc, rt, ts, rs, float(fc), max_paths, threshold_db, rx_chunk, step))
+            sc.add_flat(ts, rs, fc, flats[ts, rs][fc])
     return sc
 
 
-def _trace_pair(sc, rt, ts, rs, fc, max_paths=None, threshold_db=None, rx_chunk=500, step=None):
-    """Flat paths from every device of set ``ts`` to every device of set ``rs``."""
+def _trace_pair(sc, rt, ts, rs, fcs, prune=None, rx_chunk=500, step=None):
+    """Flat paths from every device of set ``ts`` to every device of set ``rs``, ``{carrier: flat}``.
+
+    Each transmitter and group of receivers is traced at all carriers ``fcs`` in turn, with the
+    answers of the geometry queries kept between them (as :meth:`~propagon.RayTracer.trace_band`
+    does within a band): the paths are the same as tracing each carrier on its own."""
+    from ..wideband import _Memo
     tx, rx = sc.device_set(ts), sc.device_set(rs)
-    flats = []
+    prune = prune or {}
+    flats = {fc: [] for fc in fcs}
+    before = rt._memo
     for j in range(len(tx)):
         for lo in range(0, max(len(rx), 1), rx_chunk):
             sel = np.arange(lo, min(lo + rx_chunk, len(rx)))
             me = sel[sel == j] if ts == rs else sel[:0]
             others = sel[sel != j] if ts == rs else sel
-            # BS-BS: no self link (it would be a zero-length path)
-            q = rt.trace(tx.positions[j], rx.positions[others], fc, tx_velocity=tx.velocities[j],
-                         rx_velocity=rx.velocities[others])
-            if len(me):
-                q = _insert_receiver(q, int(np.searchsorted(others, j)), rx.positions[j], rx.velocities[j])
-            flats.append(flatten_paths([prune_paths(q, max_paths, threshold_db)]))
+            if len(fcs) > 1 and before is None:
+                rt._memo = _Memo()
+            try:
+                for fc in fcs:
+                    # BS-BS: no self link (it would be a zero-length path)
+                    q = rt.trace(tx.positions[j], rx.positions[others], fc, tx_velocity=tx.velocities[j],
+                                 rx_velocity=rx.velocities[others])
+                    if len(me):
+                        q = _insert_receiver(q, int(np.searchsorted(others, j)), rx.positions[j], rx.velocities[j])
+                    flats[fc].append(flatten_paths([prune_paths(q, **prune)]))
+            finally:
+                rt._memo = before
         if step:
-            step(j)
-    return merge_flat(flats)
+            for fc in fcs:
+                step(j, fc)
+    return {fc: merge_flat(v) for fc, v in flats.items()}

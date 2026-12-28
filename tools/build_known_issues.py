@@ -115,13 +115,13 @@ def page(d):
 <p>Two releases on GitHub hold another version than their name says: <b>v2.0.0</b> holds 1.13.0, and <b>v2.4.0</b> holds 2.5.0. Neither 2.0.0 nor 2.4.0 is on PyPI. Numbers that are missing in the table, such as 2.10.0, came out together with the next version.</p>
 
 <h2 id="libraries">The city libraries</h2>
-<p>The two <a href="../../atlas/">scenario libraries</a> hold channels that were traced once. A newer version of Propagon does not change these files. Both libraries have the same three known errors:</p>
+<p>The <a href="../../atlas/">scenario library</a> holds channels that were traced once, so a newer version of Propagon does not change its files. Library 3 (from 9.3.1) holds all 608 places, made again with 9.3.0: the corners of <a href="#corner-angles">8.0.0</a> and the scattering of <a href="#strong-scattering">9.1.0</a> are corrected in it, and building heights come from open data where there are any. What remains:</p>
 <ul>
-<li><b>Guessed building heights.</b> Where the map has no height, a building is 10 m high: 60 % of the buildings in library 1 and 89 % in library 2. <a href="../scenario-library-2/#heights">What this means, and the share for each place</a>.</li>
-<li><b>Old corners.</b> They were traced before <a href="#corner-angles">8.0.0</a>. Links in view stay the same. Out of sight, 2 to 26 % of the links change by more than 1 dB in the three cities we traced again.</li>
-<li><b>Scattering that is too strong.</b> They were traced before <a href="#strong-scattering">9.1.0</a>. Together with the corners, 11 to 13 % of the links out of sight change by more than 1 dB.</li>
+<li><b>Assumed heights.</b> 15 % of the buildings keep an assumed 10 m. In 150 places at least half of them do, most of them in China, Turkey, Iran and Russia, and in 79 places all of them. <a href="../scenario-library/#heights">The share for each place</a>.</li>
+<li><b>Users without any path.</b> With real heights, more users stand in deep shadow, and the tracer stops after two reflections. At 28 GHz the share of users without a path rose most in Osaka Umeda (0.4 to 31 %), Paris La Défense (4 to 14 %), Fez (4 to 10 %) and Yokohama (1 to 7 %).</li>
+<li><b>Paths off a wall and the ground</b> are looked for as <a href="#wall-ground">this limit</a> says. The library traces the users in groups of 500, and 1,800 of its links, traced again with every wall, gave the same paths.</li>
 </ul>
-<p>All 608 places are being made again with these errors corrected, and will come out as one new library. Until then, <code>sc.retrace(fc)</code> with 9.1.0 or newer traces a place again with corrected corners and scattering, and <code>atlas.remake_scenario</code> of 9.3.0 also fills in heights where open data has them.</p>
+<p>Libraries 1 and 2 stay as they were, so that results made with them can be checked. Their buildings without a height in the map are 10 m high (60 % of the buildings in library 1, 89 % in library 2), and they were traced before the corrections of 8.0.0 and 9.1.0: out of sight, 11 to 13 % of their links change by more than 1 dB with both. <a href="../scenario-library-2/">The earlier libraries</a>, and how to open their files.</p>
 
 <h2 id="security">Security</h2>
 <p>Versions before {SECURE} lack security corrections in the parts that receive data from outside or show it in a page. Update to {SECURE} or newer, above all if you use the live twin, hardware in the loop, or 3D views of scenes that you got from others.</p>

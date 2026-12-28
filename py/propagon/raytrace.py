@@ -73,6 +73,7 @@ interaction point and ``Paths.transmissions`` the walls crossed.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import math
 from dataclasses import dataclass, field
 
@@ -701,7 +702,8 @@ class Paths:
     crossings : (2.8) ``(N, P, D + 1, T)`` walls (face ids, -1 padded) each
         segment passes through, in order (refraction).
     scatter_phase : (2.8) ``(N, P, 2)`` random unit phases of the co- and
-        cross-polarized scattered field (1 for other paths).
+        cross-polarized scattered field (1 for other paths). With ``tiles_per_user``
+        they also carry the square root of each drawn path's weight.
     sway : (7.5) ``(N, P)`` part of ``doppler`` that comes from moving leaves,
         branches and drops (Hz), ``None`` without volumes.
     tx_axes, rx_axes : (7.7) ``(3, 3)`` and ``(N, 3, 3)`` turns of antennas that
@@ -940,6 +942,14 @@ class RayTracer:
     max_tiles : tiles kept per transmitter, the ones with the strongest
         incident power density. 400 leave users deep in shadow with too little
         scattered power; use several thousand when they matter (docs/model.md).
+        With ``tiles_per_user``, only paths that also reflect (``mixed``) use them.
+    tiles_per_user : draw this many tiles at random for each receiver among all the tiles
+        the transmitter lights, instead of keeping ``max_tiles`` for all receivers. A tile is
+        drawn the more often the more power a quick estimate gives it at that receiver, and each
+        drawn path is weighted so that the expected scattered power is that of all lit tiles.
+        The draw of a link depends only on the positions of its two ends and ``seed``: a link
+        gets the same tiles at every carrier, in every run and whichever receivers are traced with it.
+        400 keep users out of sight within 1 dB of all lit tiles on most links (docs/model.md).
     engine : ``"bvh"`` (default, 2.4: bounding volume hierarchy on the compute
         backend) or ``"brute"`` (2.3: every segment against every building box).
         Both give the same paths; ``"bvh"`` is faster, the more so the larger the
@@ -986,7 +996,7 @@ class RayTracer:
                  mixed: bool = False, diffraction_lit_region: bool = True,
                  scattering_pattern="lambertian", scattering_xpd: float = 0.0, mixed_rays: int = 96,
                  mixed_band: int = 360, volume_rays: int = 48, volume_walks: int = 4000, body_rays: int = 6,
-                 terrain_waves=False):
+                 terrain_waves=False, tiles_per_user: int | None = None):
         if not 0 <= max_depth <= 3:
             raise ValueError("max_depth must be between 0 and 3")
         self.scene = scene
@@ -1000,6 +1010,9 @@ class RayTracer:
         self.use_scattering = scattering
         self.scattering_coefficient = scattering_coefficient
         self.tile_size, self.max_tiles, self.seed = float(tile_size), int(max_tiles), seed
+        if tiles_per_user is not None and int(tiles_per_user) < 1:
+            raise ValueError("tiles_per_user is a whole number of at least 1, or None")
+        self.tiles_per_user = None if tiles_per_user is None else int(tiles_per_user)
         if wall_model not in ("half-space", "slab"):
             raise ValueError("wall_model is 'half-space' or 'slab'")
         self.wall_model = wall_model
@@ -1061,6 +1074,7 @@ class RayTracer:
             raise ValueError("this scene has a terrain without triangles: use RayTracer(scene, terrain_waves=True)")
         self._edge_fan_cache = None
         self._tile_cache = None
+        self._lit_cache = {}                                   # all lit tiles of the last transmitters (tiles_per_user)
         self._sides = {}
         self._scene_version = scene.version
 
@@ -1076,14 +1090,20 @@ class RayTracer:
             return self._memo("blocked", self._ask_blocked, np.atleast_2d(np.asarray(a, float)), np.atleast_2d(np.asarray(b, float)), margin)
         return self._ask_blocked(a, b, margin)
 
+    _SEGMENTS_AT_ONCE = 40_000                                 # visibility tests in pieces: all lit tiles of a city at once need gigabytes
+
     def _ask_blocked(self, a, b, margin):
-        if self.bvh is not None:
-            a = np.atleast_2d(np.asarray(a, float))
-            b = np.atleast_2d(np.asarray(b, float))
-            if len(a) == 0 or len(b) == 0:
-                return np.zeros(max(len(a), len(b)) if min(len(a), len(b)) else 0, bool)
-            return self.bvh.any_hit(a, b, margin)
-        return self.blocker.blocked(a, b, margin)
+        a = np.atleast_2d(np.asarray(a, float))
+        b = np.atleast_2d(np.asarray(b, float))
+        if len(a) == 0 or len(b) == 0:
+            return np.zeros(max(len(a), len(b)) if min(len(a), len(b)) else 0, bool)
+        ask = (lambda x, y: self.bvh.any_hit(x, y, margin)) if self.bvh is not None else \
+            (lambda x, y: self.blocker.blocked(x, y, margin))
+        n = self._SEGMENTS_AT_ONCE
+        if max(len(a), len(b)) <= n:
+            return ask(a, b)
+        a, b = np.broadcast_arrays(a, b)
+        return np.concatenate([np.asarray(ask(a[i:i + n], b[i:i + n]), bool) for i in range(0, len(a), n)])
 
     def _cast(self, o, d, t_max=None):
         """Closest hit ``(t, triangle)`` of rays (unit directions) closer than ``t_max``."""
@@ -1158,11 +1178,11 @@ class RayTracer:
         d20 = (w * v1).sum(-1)
         d21 = (w * v2).sum(-1)
         den = d00 * d11 - d01 ** 2
-        with np.errstate(divide="ignore", invalid="ignore"):
+        tol = -1e-6
+        with np.errstate(divide="ignore", invalid="ignore"):       # flat triangles (den 0) are left out below
             v = (d11 * d20 - d01 * d21) / den
             u = (d00 * d21 - d01 * d20) / den
-        tol = -1e-6
-        inside = (v >= tol) & (u >= tol) & (u + v <= 1 - tol) & (tri_idx >= 0) & (np.abs(den) > 1e-18)
+            inside = (v >= tol) & (u >= tol) & (u + v <= 1 - tol) & (tri_idx >= 0) & (np.abs(den) > 1e-18)
         ok[cand] = inside.any(1)
         return ok
 
@@ -2105,6 +2125,91 @@ class RayTracer:
         sel = cand[lit][: self.max_tiles]
         return keep[sel] if len(sel) else None
 
+    def _lit_tiles(self, tx):
+        """Every tile that scatters and that ``tx`` lights, as indices into :meth:`_tiles`
+        (``tiles_per_user``). Kept for the last few transmitters: finding them takes seconds in a city."""
+        key = np.asarray(tx, float).tobytes()
+        if key in self._lit_cache:
+            return self._lit_cache[key]
+        c, _, nrm, mat = self._tiles()
+        keep = np.nonzero(self._scat(mat) > 0)[0]
+        out = keep[:0]
+        if len(keep):
+            v = tx - c[keep]
+            ri = np.linalg.norm(v, axis=1)
+            cos_i = np.abs(np.sum(v * nrm[keep], 1)) / np.maximum(ri, 1e-9)
+            cand = keep[cos_i > 1e-3]
+            cand = cand[~self._tiles_covered(cand)]
+            n_tx = nrm[cand] * np.sign(np.sum((tx - c[cand]) * nrm[cand], 1))[:, None]
+            lit = ~self._blocked(np.repeat(np.asarray(tx, float)[None], len(cand), 0), c[cand] + 0.01 * n_tx)
+            out = cand[lit]
+        if len(self._lit_cache) >= 8:
+            self._lit_cache.pop(next(iter(self._lit_cache)))
+        self._lit_cache[key] = out
+        return out
+
+    def _draw_tiles(self, tx, rx):
+        """``tiles_per_user`` tiles drawn for each receiver among the lit tiles of ``tx``:
+        ``(tiles, receivers, weights)`` of the drawn pairs the receiver sees.
+
+        A tile ``i`` is drawn with probability ``p_i`` proportional to the estimate
+        ``S^2 A cos(theta_i) cos(theta_s) / (r_i^2 r_s^2)``, by systematic sampling (``K`` evenly
+        spaced points with one random offset per link, drawn from the positions of its two ends);
+        a tile drawn ``n`` times weighs ``n / (K p_i)``. The expected power of the drawn paths is that
+        of every lit tile; tiles the receiver does not see count zero, as they do there."""
+        tx = np.asarray(tx, float)
+        rx = np.atleast_2d(np.asarray(rx, float))
+        none = (np.zeros(0, int), np.zeros(0, int), np.zeros(0))
+        lit = self._lit_tiles(tx)
+        if not len(lit) or not len(rx):
+            return none
+        c, area, nrm, mat = self._tiles()
+        ct_, n_ = c[lit], nrm[lit]
+        v = tx - ct_
+        ri = np.linalg.norm(v, axis=1)
+        n_tx = n_ * np.sign(np.sum(v * n_, 1))[:, None]
+        dens = area[lit] * np.abs(np.sum(v * n_, 1)) / ri ** 3 * self._scat(mat[lit]) ** 2
+        K, T = self.tiles_per_user, len(lit)
+        # one offset per link from the positions of its two ends (as stored, in single precision) and the seed
+        salt = np.asarray(tx, np.float32).tobytes() + int(self.seed or 0).to_bytes(8, "little", signed=True) + K.to_bytes(4, "little")
+        off = np.array([int.from_bytes(hashlib.blake2b(salt + r.tobytes(), digest_size=8).digest(), "little") >> 11
+                        for r in rx.astype(np.float32)], float) / 2.0 ** 53
+        T_i, N_i, W_i = [], [], []
+        B = max(1, int(2_000_000 // T))                                  # receivers at a time: (T, B) estimates
+        for lo in range(0, len(rx), B):
+            w = rx[lo:lo + B][None] - ct_[:, None]
+            rs = np.linalg.norm(w, axis=-1)
+            cos_s = np.sum(w * n_tx[:, None], -1) / np.maximum(rs, 1e-9)
+            est = np.where(cos_s > 1e-3, dens[:, None] * cos_s / np.maximum(rs, 1e-9) ** 2, 0.0)
+            cdf = np.cumsum(est, 0)
+            tot = cdf[-1]
+            ok = np.flatnonzero(tot > 0)
+            last = T - 1 - np.argmax(est[::-1][:, ok] > 0, axis=0)          # the last tile each receiver can draw
+            steps = np.arange(K)
+            for col, end in zip(ok, last):
+                q = (off[lo + col] + steps) / K * tot[col]                    # K evenly spaced points, ascending
+                t = np.minimum(np.searchsorted(cdf[:, col], q, side="right"), end)
+                first = np.r_[True, t[1:] != t[:-1]]
+                t, cnt = t[first], np.diff(np.r_[np.flatnonzero(first), K])
+                T_i.append(t)
+                N_i.append(np.full(len(t), lo + col))
+                W_i.append(cnt / (K * est[t, col] / tot[col]))
+        if not T_i:
+            return none
+        t, n, wt = np.concatenate(T_i), np.concatenate(N_i), np.concatenate(W_i)
+        free = ~self._blocked(ct_[t] + 0.01 * n_tx[t], rx[n])
+        return lit[t[free]], n[free], wt[free]
+
+    def _drawn_scattering(self, tx, rx, fc):
+        """Diffuse scattering from the tiles drawn for each receiver (``tiles_per_user``)."""
+        args = (np.asarray(tx, float), np.atleast_2d(np.asarray(rx, float)))
+        tt, ni, wt = self._memo("draw", self._draw_tiles, *args) if self._memo is not None else self._draw_tiles(*args)
+        if not len(tt):
+            return None
+        c, _, nrm, _ = self._tiles()
+        n_tx = nrm[tt] * np.sign(np.sum((tx - c[tt]) * nrm[tt], 1))[:, None]
+        return self._scattered(tx, rx, fc, tt, ni, n_tx, np.sqrt(wt))
+
     def _pattern_of(self, mat):
         """Scattering pattern value function per path (by material)."""
         P = self.scattering_pattern
@@ -2149,10 +2254,12 @@ class RayTracer:
         return (out, ph) if return_phase else out
 
     def _scattering(self, tx, rx, fc):
+        if self.tiles_per_user:
+            return self._drawn_scattering(tx, rx, fc)
         sel_t = self._scatter_tiles(tx)
         if sel_t is None:
             return None
-        c, area, nrm, mat = self._tiles()
+        c, _, nrm, _ = self._tiles()
         n_tx = nrm[sel_t] * np.sign(np.sum((tx - c[sel_t]) * nrm[sel_t], 1))[:, None]
         ct = c[sel_t] + 0.01 * n_tx
         w = rx[None] - c[sel_t][:, None]                      # (T, N, 3)
@@ -2165,7 +2272,12 @@ class RayTracer:
         ti, ni = ti[free], ni[free]
         if not len(ti):
             return None
-        tt = sel_t[ti]
+        return self._scattered(tx, rx, fc, sel_t[ti], ni, n_tx[ti])
+
+    def _scattered(self, tx, rx, fc, tt, ni, n_tx, weight=None):
+        """The scattering record of tiles ``tt`` towards receivers ``ni`` (``n_tx``: tile normals towards
+        the transmitter); ``weight`` scales the field of each path (drawn tiles)."""
+        c, area, _, mat = self._tiles()
         kd = c[tt] - tx
         ri = np.linalg.norm(kd, axis=1)
         kd = kd / ri[:, None]
@@ -2174,10 +2286,12 @@ class RayTracer:
         ko = ko / rso[:, None]
         th, ph = angles_of(kd)
         M0 = np.stack([theta_hat(th, ph), phi_hat(ph)], -1)
-        Ms, sph = self._scatter_field(M0, kd, ko, n_tx[ti], area[tt], mat[tt], ri, rso, fc, return_phase=True)
+        Ms, sph = self._scatter_field(M0, kd, ko, n_tx, area[tt], mat[tt], ri, rso, fc, return_phase=True)
         th_r, ph_r = angles_of(-ko)
         Rb = np.stack([theta_hat(th_r, ph_r), phi_hat(ph_r)], 1)
         A = np.einsum("sri,sic->src", Rb, Ms)
+        if weight is not None:                                 # kept in the phases too: the differentiable tracer rebuilds from them
+            A, sph = A * weight[:, None, None], sph * weight[:, None]
         return dict(rx=ni, a=A, delay=(ri + rso) / SPEED_OF_LIGHT,
                     dod=kd, doa=-ko, kind=np.full(len(tt), KIND_SCATTERING), order=np.ones(len(tt), int),
                     points=c[tt][:, None], faces=np.full((len(tt), 1), -1), tiles=tt[:, None].copy(), sphase=sph)
@@ -2289,7 +2403,29 @@ class RayTracer:
             p.doppler = p.doppler + p.sway
         return p
 
-    def _trace_one(self, tx, rx, fc: float, launch=None) -> Paths:
+    def _single_reflections(self) -> np.ndarray:
+        """The faces a path can reflect off first, and the ground: ``(K, 1)`` sequences of one face."""
+        first = list(range(len(self.faces.normal))) if self._hills is None else np.nonzero(~self._ground_face)[0].tolist()
+        if self.use_ground:
+            first.append(GROUND)
+        return np.array(first, dtype=int).reshape(-1, 1)
+
+    def _reflecting_faces(self, tx, rx, fc: float) -> list:
+        """(9.3.1) The faces (and the ground) that reflect once from ``tx`` towards any receiver of ``rx``.
+
+        A trace also tries each wall among them together with the ground, so the paths of one
+        receiver depend on the receivers traced with it. Passed to :meth:`_trace_one` as
+        ``first_faces``, those of a group give a few of its receivers the paths of the whole group
+        (the check of a scenario file traces some receivers again as :func:`~propagon.atlas.trace_scenario`
+        traced them, in groups)."""
+        self.update()
+        rx = np.atleast_2d(np.asarray(rx, float))
+        if not self.use_reflection or not len(rx):
+            return []
+        r = self._trace_sequences(np.asarray(tx, float).reshape(3), rx, self._single_reflections(), fc)
+        return [] if r is None else [int(f) for f in np.unique(r["faces"][:, 0])]
+
+    def _trace_one(self, tx, rx, fc: float, launch=None, first_faces=None) -> Paths:
         self.update()
         tx = np.asarray(tx, float).reshape(3)
         rx = np.atleast_2d(np.asarray(rx, float))
@@ -2307,14 +2443,14 @@ class RayTracer:
                 recs.append(rec)
         n_seq = 0
         if self.use_reflection:
-            first = list(range(len(self.faces.normal))) if self._hills is None else np.nonzero(~self._ground_face)[0].tolist()
-            if self.use_ground:
-                first.append(GROUND)
-            r = self._trace_sequences(tx, rx, np.array(first, dtype=int).reshape(-1, 1), fc)
+            first = self._single_reflections()
+            r = self._trace_sequences(tx, rx, first, fc)
             valid_first = []
             if r is not None:
                 recs.append(r)
                 valid_first = [int(f) for f in np.unique(r["faces"][:, 0])]
+            if first_faces is not None:                     # those of the receivers traced with rx (9.3.1)
+                valid_first = sorted(set(valid_first).union(int(f) for f in first_faces))
             n_seq += len(first)
             if self.max_depth >= 2:
                 seqs = self._reflection_sequences(tx) if launch is None else set(launch)

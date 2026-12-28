@@ -11,7 +11,8 @@
 * 2.15 :mod:`propagon.atlas.special`: indoor offices, factory halls, drones,
   vehicle routes, moving traffic and satellites.
 * 2.13 :mod:`propagon.atlas.city`: any place on Earth to a finished scenario
-  (:func:`city_scenario`, :func:`build_cities`).
+  (:func:`city_scenario`, :func:`build_cities`); :func:`remake_scenario` makes a
+  stored place again with real building heights and the tracer of this version.
 * 9.1 :mod:`propagon.atlas.community`: places that Propagon users publish on
   Zenodo, checked and listed (:func:`check_upload`, :func:`community_entry`,
   ``load("community/<name>")``; commands ``propagon atlas check`` and
@@ -20,8 +21,8 @@
 from .format import (FACE_KINDS, FORMAT_VERSION, SUFFIX, DeviceSet, Scenario, fc_key, load,  # noqa: F401
                      trace_scenario, tracer_settings)
 from .city import (LIBRARY_CARRIERS, LIBRARY_TRACER, assign_materials, bbox_around, build_cities,  # noqa: F401
-                   building_centres, city_scenario, city_scene, place_base_stations, snap_to_buildings,
-                   user_grid)
+                   building_centres, city_scenario, city_scene, place_base_stations, remake_scenario,
+                   snap_to_buildings, user_grid)
 from .generator import DEFAULTS as GENERATOR_DEFAULTS, generate, read_params  # noqa: F401,E402
 from .dataset import Dataset, load_dataset, merge  # noqa: F401,E402
 from .library import download, library_index, make_library_index, search  # noqa: F401,E402
