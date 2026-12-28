@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
+from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -258,6 +259,7 @@ class LiveTracer:
         self.tracer.__init__(scene, max_depth=max_depth, **kw)
         self._still = {}                         # (transmitter position, carrier, group) -> kept paths and sequences
         self._still_version = scene._static_version
+        self._other = self._alike = self._lately = None      # another tracer to ask; whether its scene is like this one; what others may ask for
         self.stats = {}
 
     # ------------------------------------------------------------------ #
@@ -409,6 +411,47 @@ class LiveTracer:
         self._still_version = self.scene._static_version
         return True
 
+    def ask(self, other: LiveTracer | None):
+        """Take from ``other`` what it has just traced for the same transmitter
+        and receivers, as long as its scene is the same but for the objects:
+        two copies of a site then cost little more than one. ``None``: ask nobody."""
+        self._other, self._alike = other, None
+        if other is not None and other._lately is None:
+            other._lately = deque(maxlen=64)
+        return self
+
+    def _like(self, other) -> bool:
+        """Whether the still scene and the settings of another tracer are the same."""
+        a, b, mine, its = self.tracer, other.tracer, self.scene, other.scene
+        if (any(getattr(a, k) != getattr(b, k) for k in _SETTINGS) or not np.array_equal(a._still_tris, b._still_tris)
+                or (mine.ground_z, mine.ground_material) != (its.ground_z, its.ground_material)):
+            return False
+        at = np.array([its.materials.index(m) if m in its.materials else -1 for m in mine.materials] + [-1])    # they may come in another order
+        return all(np.array_equal(at[x], y) for x, y in ((a._still_faces.material, b._still_faces.material), (a._still_edges.mat0, b._still_edges.mat0),
+                                                         (a._still_edges.matn, b._still_edges.matn)))
+
+    def _ask_other(self, key, rx, moved, recs):
+        """Add to ``recs`` the paths that the other tracer knows for the receivers
+        ``moved``. Returns those that are left to trace."""
+        its = self._other
+        if its is None or its._still_version != its.scene._static_version:
+            return moved
+        versions = self._still_version, its._still_version
+        if self._alike is None or self._alike[0] != versions:
+            self._alike = versions, self._like(its)
+        for k, places, paths in reversed(its._lately) if self._alike[1] else ():
+            if k != key or not len(moved):
+                continue
+            who, row = np.nonzero((rx[moved][:, None] == places).all(2))
+            who, first = np.unique(who, return_index=True)
+            for r in paths:
+                i, j = np.nonzero(row[first][:, None] == r["rx"])
+                if len(j):
+                    n = len(r["rx"])
+                    recs.append({f: x[j] if isinstance(x, np.ndarray) and len(x) == n else x for f, x in r.items()} | dict(rx=moved[who[i]]))
+            moved = np.delete(moved, who)
+        return moved
+
     def _still_paths(self, key, tx, rx, fc):
         """The kept paths of the scene without objects, updated for the
         receivers that moved since the last call."""
@@ -424,14 +467,17 @@ class LiveTracer:
         same = np.zeros(max(len(old), len(rx)), bool)
         same[:n] = np.all(old[:n] == rx[:n], axis=1)
         moved = np.flatnonzero(~same[:len(rx)])
-        self.stats["retraced"] += len(moved)
         if len(moved) or len(old) != len(rx):
             recs = [_select(r, same[r["rx"]]) for r in e["recs"]]
+            moved = self._ask_other(key, rx, moved, recs)
             if len(moved):
                 for r in self._trace_still(tx, rx[moved], fc, e["seqs"]):
                     r["rx"] = moved[r["rx"]]
                     recs.append(r)
             e["recs"], e["rx"] = [r for r in recs if r is not None and len(r["rx"])], rx.copy()
+        self.stats["retraced"] += len(moved)
+        if self._lately is not None:
+            self._lately.append((key, e["rx"], e["recs"]))
         return e
 
     def _without_objects(self, f):

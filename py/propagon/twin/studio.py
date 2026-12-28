@@ -42,6 +42,8 @@ from .live import LiveTwin
 
 __all__ = ["Studio"]
 
+# a computer that cannot keep up works this long at a time (s); its speed is measured over so much of the network's time (s)
+_PIECE, _LATELY = 0.3, 10.0
 _CALLS = ("hello", "site", "apply", "undo", "redo", "open", "new", "save", "document", "state", "run", "map", "look",
           "what_if", "simulate", "reports", "connect", "practice", "practice_change")
 _SPACINGS = (2, 3, 4, 5, 8, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 300, 500, 1000)
@@ -110,7 +112,8 @@ class Studio:
         self._thread = self._stop = self._last = None
         self.progress = self._server = None
         self._asked = _time.perf_counter()                  # when the page last asked for the state
-        self._ways = deque(maxlen=4)                        # of the last steps: a page that is late still gets every place
+        self._ways = deque(maxlen=30)                       # when the last steps ended, and who was where: a page that is late gets every place
+        self._work, self._owed = (0.0, 0.0), 0.0            # seconds of work lately, and how many of the network they brought; those still to come
         self._snapshot = self._look_around()
 
     # ------------------------------------------------------------------ plumbing
@@ -297,21 +300,33 @@ class Studio:
         return any(isinstance(getattr(f, "feed", f), Inbox) for f in self.twin.feeds)
 
     def _advance(self) -> bool:
-        """Bring the twin up to date; ``False`` when a recording is over."""
-        t, wall = self.twin, _time.perf_counter()
+        """Bring the twin up to date; ``False`` when a recording is over. A computer
+        that cannot keep up with ``speed`` goes on in small pieces, as fast as it can.
+        With all that it missed at once, everybody would stand for seconds and then jump."""
+        t, wall, ahead = self.twin, _time.perf_counter(), 0.0
         if self._wall_clock():
             now = _time.time()
         elif t.now is None:
             starts = [f.start for f in t.feeds if getattr(f, "start", None) is not None]
             now = min(starts) if starts else 0.0
         else:
-            past = self.pause if self._last is None else wall - self._last
-            now = t.now + self.speed * min(past, 10.0)
+            past, self._owed = (self.pause, 0.0) if self._last is None else (min(wall - self._last, 10.0), self._owed)
+            ahead, (work, passed) = self._owed + self.speed * past, self._work
+            piece = _PIECE * passed / max(work, 1e-9) if passed else 2.0
+            ahead, self._owed = min(ahead, piece), min(max(ahead - piece, 0.0), self.speed)      # what is lost is lost
+            now = t.now + ahead
         self._last = wall
         t.step(now)
-        self._ways.append(_ways(t._items))
+        self._ways.append((now, _ways(t._items)))
         self._snapshot = self._look_around()
+        if ahead:
+            k = math.exp(-ahead / _LATELY)
+            self._work = (k * self._work[0] + _time.perf_counter() - wall, k * self._work[1] + ahead)
         return not (t.feeds and all(getattr(f, "done", False) for f in t.feeds))
+
+    def _busy(self) -> bool:
+        """Whether so much of the time goes into work that the pauses between the steps must be short."""
+        return self.speed * self._work[0] > 0.35 * self._work[1] and not self._wall_clock()
 
     def _loop(self, stop):
         while not stop.is_set():
@@ -329,7 +344,7 @@ class Studio:
                 self.running = False
                 self._snapshot = dict(self._snapshot, running=False, error=self.error)
                 return
-            stop.wait(max(0.01, self.pause - (_time.perf_counter() - t0)))
+            stop.wait(0.05 if self._busy() else max(0.01, self.pause - (_time.perf_counter() - t0)))
             while self._waiting and not stop.is_set():
                 _time.sleep(0.002)
 
@@ -397,7 +412,9 @@ class Studio:
     def state(self, events: int = 0, revised: int = 0, since: float | None = None) -> dict:
         """The twin now, with everything it noticed after the first ``events``
         events (all of them when one was made more precise since ``revised``),
-        and in ``ways`` where phones and vehicles were after the time ``since``."""
+        and in ``ways`` where phones and vehicles were after the time ``since``.
+        ``reach``: the speed that this computer could do without a pause, and ``hurry``:
+        ask again soon, as the twin only goes on when asked and needs most of the time."""
         self._asked = _time.perf_counter()
         if not self.threaded and self.running:
             going = self._advance()
@@ -410,12 +427,13 @@ class Studio:
         new = [dict(i=i, time=e.time, kind=e.kind, cell=e.cell, text=e.text, since=e.since, old=e.old, new=e.new,
                     change=e.change, corrected=e.corrected) for i, e in enumerate(t.events[:s["events"]]) if i >= events]
         ways = {}
-        for w in list(self._ways) if since is not None and s["now"] is not None else ():
+        for w in [w for at, w in list(self._ways) if at > since] if since is not None and s["now"] is not None else ():
             for k, places in w.items():
                 for p in places:
                     if since < p[0] <= s["now"] + 1e-3:
                         ways.setdefault(k, []).append(p)
-        return dict(s, new_events=new, ways=ways, progress=self.progress)
+        return dict(s, new_events=new, ways=ways, progress=self.progress, hurry=not self.threaded and self._busy(),
+                    reach=self._work[1] / self._work[0] if self._work[0] else None)
 
     # ------------------------------------------------------------------ questions
     def _spacing(self, points: int):
@@ -541,6 +559,7 @@ class Studio:
         with self._turn():
             t = self.twin
             t.feeds, self.net = [], None
+            t.tracer.ask(None)
             for n in list(t._tracked):
                 if n in t.site.things["object"]:
                     t.site.apply(dict(op="remove", what="object", id=n), undoable=False)
@@ -591,6 +610,7 @@ class Studio:
             self.net = PracticeNetwork(site, int(min(max(phones, 1), 500)), int(min(max(vehicles, 0), 200)), seed=int(seed),
                                        max_depth=self.twin._tracer_kw["max_depth"])
             self.net.tracer.take_over(tracer)
+            tracer.ask(self.net.tracer)                     # the phones are at the same places in both
             return self.net
         return self._follow(network)
 
