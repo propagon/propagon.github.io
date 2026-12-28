@@ -189,13 +189,14 @@ class Studio:
         return dict(d, object=things) if things else d
 
     def site(self) -> dict:
-        """The whole document, and the kerbs of its streets."""
+        """The whole document, and the kerbs and crosswalks of its streets."""
         with self._turn():
             s = self.twin.site
             net = s.streets
+            drawn = dict(kerbs=net.kerbs(), crosswalks=net.crosswalks()) if net is not None else dict(kerbs=[], crosswalks=[])
             return dict(doc=self._document(), edits=self.edits, undo=bool(s._undo), redo=bool(s._redo),
                         file=self.path.name if self.path else None,
-                        kerbs=[np.round(k, 2) for k in net.kerbs()] if net is not None else [])
+                        **{k: [np.round(x, 2) for x in v] for k, v in drawn.items()})
 
     def _edited(self, ops) -> dict:
         self.edits += 1

@@ -12,8 +12,9 @@ sidewalks and crosswalks. What the papers do not cover is Propagon's own and
 kept simple: fixed-time signals at junctions of three or more streets, one
 vehicle movement per conflict area at a time, turn choice at random (buses and
 trucks go straight on where they can), no lane changes, and sidewalk edges as
-hard limits. Buses and trucks are rigid, so in a tight turn their tail can cut
-a corner.
+hard limits. Vehicles and people wait for each other where their ways cross.
+Buses and trucks are rigid, so in a tight turn their tail can cut a corner, but
+not one on which people walk.
 
 For larger studies run SUMO and read its floating-car data with
 :func:`read_sumo_fcd`; :meth:`StreetNetwork.to_sumo` writes the same streets
@@ -455,14 +456,14 @@ def _build_lanes(net: StreetNetwork, idm: IDM):
     return lanes, by_node
 
 
-def _obstacles(scene) -> list:
-    """The outlines of the buildings that stand in the way of a vehicle: higher
-    than a kerb, and not so high above the street that a truck fits under them."""
+def _obstacles(scene, height: float = DIMENSIONS["truck"][2] + 0.5) -> list:
+    """The outlines of the buildings that stand in the way: higher than a kerb, and
+    not so far above the street that something of this ``height`` (m) fits under them."""
     terrain = getattr(scene, "terrain", None)
     out = []
     for b in scene.buildings:
         g = scene.ground_z if terrain is None else float(np.ravel(terrain.height(*np.mean(b.footprint, axis=0)))[0])
-        if b.base < g + DIMENSIONS["truck"][2] + 0.5 and b.top > g + 0.2:
+        if b.base < g + height and b.top > g + 0.2:
             out.append(np.asarray(b.footprint, float))
     return out
 
@@ -482,53 +483,119 @@ def _clearance(P, outlines, far: float) -> np.ndarray:
     return out
 
 
-def _room(lanes, moves, kinds, outlines, margin: float, ends) -> dict:
-    """``{kind: the lanes and movements it can take}``: its whole body stays
-    ``margin`` metres clear of the ``outlines`` there, and its way goes on
-    until one of the lanes ``ends``, where vehicles leave the network."""
-    into: dict = {}
-    for m in moves:
-        into.setdefault(m.target, []).append(m)
-    size = {k: DIMENSIONS[k][:2] for k in kinds}
-    longest = max((L for L, _ in size.values()), default=0.0)
+class _Sweeps:
+    """The ground that vehicles cover: ``at (M, 2)`` is the middle of a body and ``ahead``
+    its direction, about every metre and a half on each lane and through each junction,
+    for every kind of vehicle. ``group`` says for how many of them in a row they are
+    on the same way: ``(lane or movement, kind)``."""
 
-    def behind(p, need):
-        """The ways, each at least ``need`` metres long, that end where lane ``p`` ends."""
-        if p.length >= need or p not in into:
-            return [p.pts]
-        return [np.vstack([w, m.pts, p.pts]) for m in into[p] for w in behind(m.start, need - p.length - m.length)]
+    def __init__(self, lanes, moves, kinds):
+        self.lanes, self.moves, self.kinds = lanes, moves, kinds
+        into: dict = {}
+        for m in moves:
+            into.setdefault(m.target, []).append(m)
+        size = {k: DIMENSIONS[k][:2] for k in kinds}
+        longest = max((L for L, _ in size.values()), default=0.0)
 
-    P, group, radius = [], [], []                         # points along the middle of a body, whose, and its half width
+        def behind(p, need):
+            """The ways, each at least ``need`` metres long, that end where lane ``p`` ends."""
+            if p.length >= need or p not in into:
+                return [p.pts]
+            return [np.vstack([w, m.pts, p.pts]) for m in into[p] for w in behind(m.start, need - p.length - m.length)]
 
-    def sweep(owner, way, a, b, only=kinds):
-        """The bodies whose front moves along ``way`` from ``a`` to ``b`` metres."""
-        for k in only:
-            L, W = size[k]
-            first, last = a(L), b(L)
-            if last < first:
-                continue
-            s = np.linspace(first, last, int(math.ceil((last - first) / 1.5)) + 1)
-            f, r = _points(way, s), _points(way, s - L)
-            d = (f - r) / np.maximum(np.linalg.norm(f - r, axis=1, keepdims=True), 1e-9)
+        at, ahead, self.group = [], [], []
+
+        def sweep(owner, way, a, b, only=kinds):
+            """The bodies whose front moves along ``way`` from ``a`` to ``b`` metres."""
+            for k in only:
+                L = size[k][0]
+                first, last = a(L), b(L)
+                if last < first:
+                    continue
+                s = np.linspace(first, last, int(math.ceil((last - first) / 1.5)) + 1)
+                f, r = _points(way, s), _points(way, s - L)
+                ahead.append((f - r) / np.maximum(np.linalg.norm(f - r, axis=1, keepdims=True), 1e-9))
+                at.append(0.5 * (f + r))
+                self.group.append((owner, k))
+
+        for p in lanes:
+            sweep(p, p, lambda L: L if p in into else 0.0, lambda L: p.length + (0.0 if p.out else L))
+        for m in moves:
+            for w in behind(m.start, longest):
+                way = _Path(np.vstack([w, m.pts, m.target.pts]), 1.0)
+                end = way.length - m.target.length
+                sweep(m, way, lambda L: end - m.length, lambda L: end + min(L, m.target.length))
+        self.at, self.ahead = np.concatenate(at), np.concatenate(ahead)
+        self.count = np.array([len(x) for x in at])
+        self.size = np.repeat([size[k] for _, k in self.group], self.count, axis=0)
+
+    def near_walls(self, outlines, margin: float) -> set:
+        """The ``(way, kind)`` on which a body comes closer than ``margin`` to one of the ``outlines``."""
+        P, count, radius = [], [], []                     # points along the middle of a body, and its half width
+        for at, d, (_, k) in zip(*(np.split(x, np.cumsum(self.count)[:-1]) for x in (self.at, self.ahead)), self.group):
+            L, W = DIMENSIONS[k][:2]
             n = int(math.ceil(L / 1.5))
             u = ((np.arange(n) + 0.5) / n - 0.5) * L
-            P.append((0.5 * (f + r)[:, None] + u[:, None] * d[:, None]).reshape(-1, 2))
-            group.append((owner, k))
+            P.append((at[:, None] + u[:, None] * d[:, None]).reshape(-1, 2))
+            count.append(len(P[-1]))
             radius.append(math.hypot(W / 2, L / n / 2) + margin)
+        d = _clearance(np.concatenate(P), outlines, max(radius) + 0.1)
+        d = np.minimum.reduceat(d, np.r_[0, np.cumsum(count)[:-1]])
+        return {g for g, x, r in zip(self.group, d, radius) if x < r}
 
-    for p in lanes:
-        sweep(p, p, lambda L: L if p in into else 0.0, lambda L: p.length + (0.0 if p.out else L))
-    for m in moves:
-        for w in behind(m.start, longest):
-            way = _Path(np.vstack([w, m.pts, m.target.pts]), 1.0)
-            at = way.length - m.target.length
-            sweep(m, way, lambda L: at - m.length, lambda L: at + min(L, m.target.length))
-    d = _clearance(np.concatenate(P), outlines, max(radius) + 0.1)
-    d = np.minimum.reduceat(d, np.r_[0, np.cumsum([len(x) for x in P])[:-1]])
-    tight = {g for g, x, r in zip(group, d, radius) if x < r}
+    def near_lines(self, lines, room) -> list:
+        """For each of the ``lines`` (polylines) the ``(way, kind)`` on which a body comes
+        closer to it than its ``room`` metres."""
+        out = [set() for _ in lines]
+        if not out:
+            return out
+        owner, of = np.repeat(np.arange(len(self.group)), self.count), np.repeat(np.arange(len(lines)), [len(x) - 1 for x in lines])
+        P, Q, r = np.concatenate([x[:-1] for x in lines]), np.concatenate([x[1:] for x in lines]), np.asarray(room, float)[of]
+        far = (r + 0.5 * math.hypot(*self.size.max(0)))[:, None]
+        lo, hi = np.minimum(P, Q) - far, np.maximum(P, Q) + far
+        order = np.argsort(self.at[:, 0])
+        x = self.at[order, 0]
+        first = np.searchsorted(x, lo[:, 0])
+        n = np.searchsorted(x, hi[:, 0]) - first          # those from x to x of each straight line
+        k = 0
+        while k < len(n):
+            m = k + max(1, int(np.searchsorted(np.cumsum(n[k:]), 200_000)))                       # not too many at once
+            i = np.repeat(np.arange(k, m), n[k:m])
+            j = order[np.arange(len(i)) + np.repeat(first[k:m] + n[k:m] - np.cumsum(n[k:m]), n[k:m])]
+            near = (self.at[j, 1] > lo[i, 1]) & (self.at[j, 1] < hi[i, 1])
+            i, j = i[near], j[near]
+            hit = _apart(self.at[j], self.ahead[j], self.size[j], P[i], Q[i]) < r[i]
+            for line, g in np.unique(np.c_[of[i[hit]], owner[j[hit]]], axis=0).tolist():
+                out[line].add(self.group[g])
+            k = m
+        return out
+
+
+def _apart(at, ahead, size, p, q) -> np.ndarray:
+    """Distances ``(M,)`` between rectangles (middle, direction, length and width) and
+    the straight lines from ``p`` to ``q``, one for all or one for each: 0 where they touch."""
+    half = 0.5 * size
+    side = np.c_[-ahead[:, 1], ahead[:, 0]]
+    P, Q = (np.c_[np.sum((e - at) * ahead, 1), np.sum((e - at) * side, 1)] for e in (p, q))     # as each of them sees it
+    d = Q - P
+    best = np.minimum(*(np.linalg.norm(np.maximum(np.abs(e) - half, 0.0), axis=1) for e in (P, Q)))
+    for corner in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+        c = half * corner
+        t = np.clip(np.sum((c - P) * d, 1) / np.maximum(np.sum(d * d, 1), 1e-12), 0, 1)
+        best = np.minimum(best, np.linalg.norm(P + t[:, None] * d - c, axis=1))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        a, b = (-half - P) / d, (half - P) / d
+    inside = np.maximum(np.fmin(a, b).max(1), 0) <= np.minimum(np.fmax(a, b).min(1), 1)
+    return np.where(inside, 0.0, best)
+
+
+def _room(sweeps, tight: set, ends) -> dict:
+    """``{kind: the lanes and movements it can take}``: those that are not ``tight``
+    (pairs of way and kind), and whose way goes on until one of the lanes ``ends``,
+    where vehicles leave the network."""
     out = {}
-    for k in kinds:
-        out[k] = {w for w in (*lanes, *moves) if (w, k) not in tight}
+    for k in sweeps.kinds:
+        out[k] = {w for w in (*sweeps.lanes, *sweeps.moves) if (w, k) not in tight}
         while True:                                       # nor into a lane that does not go on
             stuck = {m for m in out[k] if m.target is not None and m.target not in out[k]}
             stuck |= {p for p in out[k] if p.target is None and p not in ends and not any(m in out[k] for m in p.out)}
@@ -570,15 +637,17 @@ class _Signals:
 
 
 class _Vehicle:
-    __slots__ = ("name", "kind", "L", "seg", "s", "v", "trail", "moves", "grants", "v0")
+    __slots__ = ("name", "kind", "L", "seg", "s", "v", "trail", "moves", "grants", "left", "v0", "since")
 
     def __init__(self, name, kind, seg, s, v, v0):
         self.name, self.kind, self.seg, self.s, self.v, self.v0 = name, kind, seg, s, v, v0
         self.L = DIMENSIONS[kind][0]
         self.trail, self.moves, self.grants = [], [], []             # behind it, ahead, and those it may drive
+        self.left: list = []                                         # movements on which only its tail is still
+        self.since = None                                            # when it began to wait for people
 
     def past(self, m) -> float:
-        """How far its front is beyond the end of the movement ``m``."""
+        """How far its front is beyond the end of the movement ``m``, which it drove last."""
         d = self.s
         for seg in reversed(self.trail):
             if seg is m:
@@ -592,13 +661,20 @@ class _Vehicle:
 # --------------------------------------------------------------------------- #
 
 class _Walkways:
-    """Sidewalks, corners and crosswalks as a graph of polylines."""
+    """Sidewalks, corners and crosswalks as a graph of polylines, or of straight
+    lines no longer than ``piece`` metres. ``edges``: from which to which of the
+    points ``pts``, the line, how far people keep from its middle at most, and
+    for a crosswalk the junction. With ``lateral=False`` everybody walks in the middle."""
 
-    def __init__(self, net, scene=None):
-        self.pts, self.edges, self.adj = [], [], {}
+    person = 0.4                                          # half the room that somebody takes (m), with a little air
+    median = 12.0                                         # what is narrower between two carriageways is no sidewalk (m)
+
+    def __init__(self, net, scene=None, piece: float | None = None, lateral: bool = True):
+        self.pts, self.edges, self.corners, self.lateral = [], [], {}, lateral
         corner = {}
         deg = net.degree
         ends = {n: net.ends(n) for n in range(len(net.nodes))}
+        sides = []
         for i, s in enumerate(net.streets):
             ra, rb = (max(net.junction_radius(n) - 2.0, 0.0) if deg[n] > 1 else 0.0 for n in (s.a, s.b))
             for sd in (1, -1):
@@ -606,38 +682,112 @@ class _Walkways:
                 a, b = self._node(line[0]), self._node(line[-1])
                 # sides named as seen when looking out of the junction: right = +1
                 corner[(i, True, sd)], corner[(i, False, -sd)] = a, b
-                self._edge(a, b, line, max(s.sidewalk / 2 - 0.35, 0.1), None, scene)
+                self._edge(a, b, line, max(s.sidewalk / 2 - 0.35, 0.1), None, piece)
+                sides += [sd] * (len(self.edges) - len(sides))
+        walls = _obstacles(scene, 2.0) if scene is not None else []
+        self.keep(~self._between_roads(net, sides, walls))
         for n, e in ends.items():
             if len(e) < 2:
                 continue
             for k in range(len(e)):
                 i, j = e[k], e[(k + 1) % len(e)]                      # j is next counter-clockwise: left of i, right of j
                 a, b = corner[(i[0], i[1], -1)], corner[(j[0], j[1], 1)]
-                self._edge(a, b, np.array([self.pts[a], self.pts[b]]), 0.5, None, scene)
+                self._edge(a, b, np.array([self.pts[a], self.pts[b]]), 0.5, None)
                 if deg[n] > 2:
                     a, b = corner[(i[0], i[1], 1)], corner[(i[0], i[1], -1)]
-                    self._edge(a, b, np.array([self.pts[a], self.pts[b]]), 1.0, n, scene)
+                    self._edge(a, b, np.array([self.pts[a], self.pts[b]]), 1.0, n)
+            self.corners[n] = np.array([self.pts[corner[(i[0], i[1], side)]] for i in e for side in (1, -1)])
+        self._join()
+        if walls and self.edges:
+            self._walls(walls)
 
     def _node(self, p):
         self.pts.append(np.asarray(p, float))
         return len(self.pts) - 1
 
-    def _edge(self, a, b, line, half, node, scene):
+    def _edge(self, a, b, line, half, node, piece=None):
         if np.linalg.norm(line[-1] - line[0]) < 1e-3:
             line = np.array([line[0], line[0] + [0.01, 0]])
-        p = _Path(line, 1.0)
-        if scene is not None and scene.n_buildings:
-            q = np.array([p.at(s) for s in np.linspace(0, p.length, max(2, int(p.length / 2)))])
-            if np.any(scene.inside(np.c_[q, np.full(len(q), 1.0)]) >= 0):
-                return
-        k = len(self.edges)
-        self.edges.append((a, b, p, half, node))
-        self.adj.setdefault(a, []).append(k)
-        self.adj.setdefault(b, []).append(k)
+        if piece is not None:
+            cut = [np.linspace(p, q, int(math.ceil(np.hypot(*(q - p)) / piece)) + 1)[1:] for p, q in zip(line[:-1], line[1:])]
+            line = np.vstack([line[:1], *cut])
+            k = [a, *(self._node(p) for p in line[1:-1]), b]
+            for i in range(len(line) - 1):
+                self._edge(k[i], k[i + 1], line[i:i + 2], half, node)
+            return
+        self.edges.append((a, b, _Path(line, 1.0), half, node))
+
+    def _between_roads(self, net, sides, walls) -> np.ndarray:
+        """Which edges, all of them sidewalks on the right (1) or left (-1) of their
+        street, lie on the narrow strip between two carriageways."""
+        at = [np.linspace(0, e[2].length, int(e[2].length / 10) + 3)[1:-1] for e in self.edges]
+        x = np.concatenate([_points(e[2], s) for e, s in zip(self.edges, at)])
+        d = np.concatenate([_points(e[2], s + 0.1) - _points(e[2], s - 0.1) for e, s in zip(self.edges, at)])
+        n = np.c_[d[:, 1], -d[:, 0]] * np.repeat(sides, [len(s) for s in at])[:, None]
+        far = np.arange(1.0, self.median)
+        X = (x[:, None] + far[:, None] * (n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9))[:, None]).reshape(-1, 2)
+
+        def first(shapes):
+            """How far it is to the first of them, seen from the street."""
+            hit = np.zeros(len(X), bool)
+            for q, on in shapes:
+                near = np.flatnonzero(np.all((X > q.min(0) - 20.0) & (X < q.max(0) + 20.0), axis=1))
+                hit[near] |= on(X[near])
+            hit = hit.reshape(len(x), -1)
+            return np.where(hit.any(1), hit.argmax(1), len(far))
+        road = first((s.line, lambda P, s=s: _distance(P, s.line)[0] < s.half_width) for s in net.streets)
+        wall = first((q, lambda P, q=q: points_in_polygon(P, q)) for q in walls)
+        return np.add.reduceat((road < wall).astype(float), np.r_[0, np.cumsum([len(s) for s in at])[:-1]]) > [0.5 * len(s) for s in at]
+
+    def _walls(self, outlines):
+        """Leave out what runs through a building or right along its wall, and let
+        people keep away from the walls elsewhere."""
+        P = [_points(p, np.linspace(0, p.length, int(p.length) + 2)) for _, _, p, *_ in self.edges]
+        free = _clearance(np.concatenate(P), outlines, max(e[3] for e in self.edges) + 0.3) - 0.3
+        free = np.minimum.reduceat(free, np.r_[0, np.cumsum([len(q) for q in P])[:-1]])
+        self.edges = [(a, b, p, min(half, float(f)), node) for (a, b, p, half, node), f in zip(self.edges, free)]
+        self.keep(free > 0)
+
+    def room(self, edge) -> float:
+        """How far from the middle of an edge people reach near its ends, where vehicles turn."""
+        return self.person + (min(edge[3], 0.5) if self.lateral else 0.0)
+
+    def _join(self):
+        self.adj = {}
+        for k, (a, b, *_) in enumerate(self.edges):
+            self.adj.setdefault(a, []).append(k)
+            self.adj.setdefault(b, []).append(k)
+
+    def keep(self, good):
+        """Only the edges that are ``good``."""
+        self.edges = [e for e, g in zip(self.edges, good) if g]
+        self._join()
+
+    def cut(self, which, piece: float):
+        """The edges with the numbers ``which`` in pieces."""
+        edges, self.edges = self.edges, []
+        for k, (a, b, p, half, node) in enumerate(edges):
+            if k in which:
+                self._edge(a, b, p.pts, half, node, piece)
+            else:
+                self.edges.append(edges[k])
+        self._join()
 
 
 class _Walker:
     __slots__ = ("name", "kind", "pos", "vel", "head", "v0", "edge", "fwd", "lat", "waiting")
+
+
+class _Zone:
+    """Ground that people and vehicles share, as a crosswalk: ``moves`` lead over it.
+    ``on``: who walks there now. ``asked``: until when somebody at the kerb keeps
+    further vehicles from it. ``closed``: until when nobody steps on it, because
+    a vehicle has waited long enough."""
+
+    __slots__ = ("moves", "on", "asked", "closed")
+
+    def __init__(self, moves):
+        self.moves, self.on, self.asked, self.closed = moves, set(), -np.inf, -np.inf
 
 
 # --------------------------------------------------------------------------- #
@@ -665,11 +815,14 @@ class Traffic:
     >>> for u in traffic.users:                           # RoadUser(name, kind, x, y, heading, speed)
     ...     print(u.name, u.x, u.y)
 
-    ``time`` counts the seconds from the start, when everybody stands still."""
+    ``time`` counts the seconds from the start, when everybody stands still.
+    ``closed``: the numbers of nodes at which a street ends, but vehicles
+    neither come nor go. They do not drive into such a street then."""
 
     def __init__(self, net: StreetNetwork, vehicles: int = 20, pedestrians: int = 0, seed: int = 0, mix: dict | None = None,
                  idm: IDM | None = None, walking: SocialForce | None = None, green: float = 15.0, walk: float = 8.0,
-                 children: float = 0.1, scene=None, step: float = 0.1, signals: bool = True, margin: float = 0.3):
+                 children: float = 0.1, scene=None, step: float = 0.1, signals: bool = True, margin: float = 0.3,
+                 closed=(), walkways: _Walkways | None = None):
         if not net.streets:
             raise ValueError("the street network is empty")
         if step <= 0:
@@ -690,16 +843,24 @@ class Traffic:
         self._on: dict = {}                               # path -> vehicles, front first
         self._crossing: dict = {}                         # junction -> people on its crosswalks
         self._free = None                                 # kind -> the lanes and turns it has room for
-        lanes = self._look(scene if vehicles else None)
+        self._closed, self._off = frozenset(closed), set()              # nodes, and what long vehicles leave to people
+        self._zones: list[_Zone] = []
+        self._over: dict = {}                             # movement -> the zones it leads over
+        self._ways = walkways or (_Walkways(net, scene) if pedestrians else None)
+        self._sweeps = None
+        if vehicles and (scene is not None or self._closed or self._ways is not None):
+            self._sweeps = _Sweeps(self._lanes, self._moves, [k for k, x in zip(self._kinds, self._share) if x > 0])
+        if self._sweeps is not None and self._ways is not None:
+            self._share_ground(self._ways)
+        lanes = self._look(scene)
         # first placement: random free places on the lanes
         slots = [(p, s) for p in lanes for s in np.arange(18.0, p.length - 2.0, 24.0)]
         for k in rng.permutation(len(slots))[:vehicles]:
             self._fleet.append(self._new(slots[k][0], slots[k][1], 0.0))
         for o in self._fleet:
             self._on.setdefault(o.seg, []).append(o)
-        self._ways = _Walkways(net, scene) if pedestrians else None
         self._people: list[_Walker] = []
-        if self._ways is not None and self._ways.edges:
+        if pedestrians and self._ways.edges:
             ways = self._ways
             L = np.array([e[2].length if e[4] is None else 0.0 for e in ways.edges])
             for k in range(pedestrians):
@@ -717,14 +878,51 @@ class Traffic:
     def _look(self, scene) -> list:
         """See which way is free between the buildings of ``scene``; returns the lanes in use."""
         lanes, deg = self._lanes, self.net.degree
-        if scene is not None:
-            used = [k for k, x in zip(self._kinds, self._share) if x > 0]
-            self._free = _room(lanes, self._moves, used, _obstacles(scene), self._margin, {p for p in lanes if deg[p.node] == 1})
-            lanes = [p for p in lanes if any(p in f for f in self._free.values())]
+        if self._sweeps is not None:
+            tight = self._off if scene is None else self._off | self._sweeps.near_walls(_obstacles(scene), self._margin)
+            self._free = _room(self._sweeps, tight, {p for p in lanes if deg[p.node] == 1 and p.node not in self._closed})
+            lanes = [p for p in lanes if any(p in f for f in self._free.values()) and p.start not in self._closed]
         self._entries = [p for p in lanes if deg[p.start] == 1]
         if not lanes:
             raise ValueError("no vehicle gets past the buildings on these streets")
         return lanes
+
+    def _share_ground(self, ways):
+        """See where vehicles cross the ``ways`` of people. Buses and trucks do not
+        cut a corner on which people walk. Where any other vehicle does, and on
+        every crosswalk, people and vehicles wait for each other: that is a zone
+        (``ways.zone`` has its number for every edge, or None)."""
+        small = {k for k in self._sweeps.kinds if DIMENSIONS[k][0] < 10} or set(self._sweeps.kinds)
+
+        def look():
+            return self._sweeps.near_lines([e[2].pts for e in ways.edges], [ways.room(e) for e in ways.edges])
+        touch = look()
+        long = {i for i, (e, t) in enumerate(zip(ways.edges, touch)) if e[4] is None and e[2].length > 5 and any(k in small for _, k in t)}
+        if long:                                          # so that little of a sidewalk is lost
+            ways.cut(long, 5.0)
+            touch = look()
+        good = [not any(w.target is None and k in small for w, k in t) for t in touch]              # not beside a lane without room
+        ways.keep(good)
+        touch = [t for t, g in zip(touch, good) if g]
+        self._off = {(w, k) for e, t in zip(ways.edges, touch) for w, k in t if k not in small and (e[4] is None or w.target is None)}
+        over = [{w for w, k in t if (w, k) not in self._off} for t in touch]
+        # where two such edges meet at a place at which nobody can wait, they are one zone
+        at = sorted({n for e, o in zip(ways.edges, over) if o for n in e[:2]})
+        busy = [n for n, t in zip(at, self._sweeps.near_lines([np.array([ways.pts[n]] * 2) for n in at], [ways.person] * len(at))) if t - self._off]
+        zone = list(range(len(ways.edges)))
+        for n in busy:
+            first, *others = {zone[k] for k in ways.adj[n]}
+            zone = [first if z in others else z for z in zone]
+        moves: dict = {}
+        for z, o in zip(zone, over):
+            moves.setdefault(z, set()).update(o)
+        number = {z: k for k, z in enumerate(z for z, o in moves.items() if o)}
+        ways.zone, ways.busy = [number.get(z) for z in zone], set(busy)
+        ways.edges = [(a, b, p, half, next(iter(o)).node if node is None and o else node) for (a, b, p, half, node), o in zip(ways.edges, over)]
+        self._zones = [_Zone(moves[z]) for z in number]
+        for z in self._zones:
+            for m in z.moves:
+                self._over.setdefault(m, []).append(z)
 
     def rebuild(self, scene):
         """The buildings of ``scene`` have changed: vehicles look for another
@@ -794,6 +992,41 @@ class Traffic:
             o.moves.append(m)
             seg = m.target
 
+    def _people_let(self, o, moves) -> bool:
+        """Whether nobody is on the way of a vehicle that has the right to drive ``moves``.
+        It also lets those at the kerb go first, but not for longer than ten seconds."""
+        zones = [z for m in moves for z in self._over.get(m, ())]
+        wait = 0.0 if o.since is None else self.time - o.since
+        if any(z.on or z.asked > self.time and wait < 10.0 for z in zones):
+            o.since = self.time - wait
+            if wait >= 10.0:
+                for z in zones:
+                    z.closed = self.time + 1.0
+            return False
+        o.since = None
+        return True
+
+    def step_on(self, zone: int, who: str) -> bool:
+        """Whether ``who`` can step on the ``zone`` now. Vehicles then wait until
+        :meth:`step_off`. For people that another program moves (``walkways``)."""
+        z = self._zones[zone]
+        if who in z.on:
+            return True
+        if z.closed > self.time:
+            return False
+        if any(m in z.moves for o in self._fleet for m in (*o.left, *o.grants)):
+            z.asked = self.time + 0.75                    # until they ask again
+            return False
+        z.on.add(who)
+        return True
+
+    def step_off(self, zone: int, who: str):
+        self._zones[zone].on.discard(who)
+
+    def clear_of_vehicles(self, lines, room: float) -> np.ndarray:
+        """Which of the ``lines (K, 2, 2)`` no vehicle ever comes closer to than ``room`` metres."""
+        return np.array([not t - self._off for t in self._sweeps.near_lines(lines, [room] * len(lines))], bool)
+
     def _go(self, h):
         """Everybody moves on by ``h`` seconds."""
         idm, fleet, on, signals, t = self.idm, self._fleet, self._on, self._signals, self.time
@@ -812,13 +1045,15 @@ class Traffic:
         def clear(m):
             return not self._crossing.get(m.node) and not any(g in m.conflicts for g in held.get(m.node, ()))
         for o in fleet:
+            for m in o.left:
+                held.setdefault(m.node, []).append(m)
             for m in o.grants:
                 grant(o, m, False)
         acc = np.zeros(len(fleet))
         for k, o in enumerate(fleet):
             self._plan(o)
             # permission to enter the next junction, and also those behind it where it could not stop between them
-            if not o.grants and o.moves and o.seg.target is None:
+            if not o.grants and not o.left and o.moves and o.seg.target is None:
                 d = o.seg.length - o.s
                 if d < o.v ** 2 / (2 * idm.decel) + 1.5 * o.v + 5.0 and _first(on, o):
                     n = next((i for i, m in enumerate(o.moves, 1) if self._stops(o, m.target)), len(o.moves))
@@ -830,6 +1065,8 @@ class Traffic:
                         last = min((p.s - p.L for p in on.get(lane, ())), default=np.inf)
                         free = min(last, lane.length) - promised.get(lane, 0.0)
                         ok = free >= o.L + idm.gap or (empty(lane) and lane.length < o.L + idm.gap)
+                    if ok and self._over:
+                        ok = self._people_let(o, o.moves[:n])
                     if ok:
                         o.grants = o.moves[:n]
                         for m in o.grants:
@@ -850,6 +1087,8 @@ class Traffic:
             while o.s > o.seg.length:
                 if o.seg.target is not None:
                     nxt = o.seg.target
+                    o.grants.remove(o.seg)
+                    o.left.append(o.seg)
                 elif o.moves and o.moves[0] in o.grants:
                     nxt = o.moves.pop(0)
                 elif not o.seg.out:
@@ -864,7 +1103,7 @@ class Traffic:
                 o.s -= o.seg.length
                 o.seg = nxt
                 on.setdefault(nxt, []).append(o)
-            o.grants = [m for m in o.grants if o.past(m) < o.L]
+            o.left = [m for m in o.left if o.past(m) < o.L]
         for o in gone:
             on[o.seg].remove(o)
             fleet.remove(o)
@@ -995,7 +1234,7 @@ def _walk(people, ways, model, signals, held, crossing, t, h, rng):
             else:
                 e = opts[int(rng.integers(len(opts)))]
                 nd = ways.edges[e][4]
-                if nd is not None:
+                if nd is not None and q.name not in crossing.get(nd, ()):
                     _, walk_left = signals.state(nd, t)
                     need = ways.edges[e][2].length / q.v0
                     if walk_left < min(need, signals.walk - 1.0) or held.get(nd):

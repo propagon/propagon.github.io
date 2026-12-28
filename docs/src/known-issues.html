@@ -1,7 +1,7 @@
 <p class="lead-s">What each version of Propagon corrected, and which known errors are still in it, so that you can decide which one to install.</p>
 <div class="callout">
 <b>Which version should I install?</b>
-<p><b>The newest one, 9.3.0.</b> A new version corrects errors of the older ones, and we know of no error that only the newest one has. It has 3 known errors and 6 known limits, listed below.</p>
+<p><b>The newest one, 9.3.0.</b> A new version corrects errors of the older ones, and we know of no error that only the newest one has. It has 6 known errors and 6 known limits, listed below.</p>
 <pre><code>python -m pip install --upgrade propagon</code></pre>
 <p><b>In the middle of a study?</b> Choose your version below. If nothing in the list concerns what you use, you can stay on it until you are done, so that your numbers stay comparable. If something does, update and compute those results again.</p>
 <p>This prints the version you have: <code>python -c "import propagon; print(propagon.__version__)"</code></p>
@@ -13,17 +13,31 @@
 <div id="ki-list">
 <div class="ki" id="twin-vehicles" data-a="31" data-b="40" data-kind="wrong">
 <p class="ki-m"><span class="ki-k wrong">Wrong results</span>Live twin and traffic · Since 6.0.0, still in 9.3.0</p>
-<h3>Practice vehicles of the live twin drive through buildings</h3>
-<p>The practice network knows no streets, so its vehicles go straight from one open place to the next. The practice view shows vehicles inside buildings, and the paths they block or reflect there are wrong.</p>
+<h3>Practice vehicles of the live twin drive through buildings and people</h3>
+<p>The practice network knows no streets. Its vehicles go straight from one open place to the next, and people with phones walk anywhere on open ground. The practice view shows vehicles inside buildings and on top of people, and the paths that vehicles block or reflect there are wrong.</p>
 <p><b>Matters if:</b> You use <code>propagon twin --practice</code> or <code>PracticeNetwork</code> with vehicles. In a twin that follows a real network or a recording, a vehicle can cross a wall only between two reports, when it is moved straight on.</p>
 <p><b>What to do:</b> Corrected on <a href="../../twin/">the live twin page</a> of this website already. In the package it is planned for 9.3.1.</p>
 </div>
 <div class="ki" id="traffic-truck" data-a="25" data-b="40" data-kind="wrong">
 <p class="ki-m"><span class="ki-k wrong">Wrong results</span>Live twin and traffic · Since 3.1.0, still in 9.3.0</p>
-<h3>A long truck can block a street for ever</h3>
-<p>In simulated traffic, a long truck between two junctions that are close together can wait there without end, and everything behind it waits too.</p>
-<p><b>Matters if:</b> You use <code>multimodal.simulate_traffic</code> with trucks or buses on a street map with short blocks.</p>
+<h3>Vehicles can block a street for ever</h3>
+<p>In simulated traffic, a long truck between two junctions that are close together can wait there without end. So can a vehicle that comes back around a small block to a junction it has just passed. Everything behind it waits too.</p>
+<p><b>Matters if:</b> You use <code>multimodal.simulate_traffic</code> on a street map with short blocks.</p>
 <p><b>What to do:</b> Planned for 9.3.1. Until then, look whether vehicles still move at the end of a long run.</p>
+</div>
+<div class="ki" id="traffic-people" data-a="25" data-b="40" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Live twin and traffic · Since 3.1.0, still in 9.3.0</p>
+<h3>Turning vehicles touch pedestrians where streets meet at a slant</h3>
+<p>In simulated traffic, a vehicle can cut the corner of a sidewalk on which people walk. In a try with 50 people and 14 vehicles, 9 to 16 pairs touched in a minute. Pictures and LiDAR points then show people inside a vehicle, and paths to them are blocked that should not be.</p>
+<p><b>Matters if:</b> You use <code>multimodal.simulate_traffic</code> with pedestrians on real street maps. Streets that meet at right angles, as in <code>grid_streets</code>, are not affected.</p>
+<p><b>What to do:</b> Planned for 9.3.1.</p>
+</div>
+<div class="ki" id="streets-clip" data-a="25" data-b="40" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Live twin and traffic · Since 3.1.0, still in 9.3.0</p>
+<h3>Cutting out a part of a street network can keep a street outside of it</h3>
+<p><code>StreetNetwork.clip</code> keeps streets beside the box when they run exactly parallel to one of its sides.</p>
+<p><b>Matters if:</b> You cut a part out of <code>grid_streets</code>. In real maps hardly any street is that straight.</p>
+<p><b>What to do:</b> Planned for 9.3.1.</p>
 </div>
 <div class="ki" id="set-height" data-a="4" data-b="40" data-kind="wrong">
 <p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · Since 1.13.0, still in 9.3.0</p>
@@ -31,6 +45,13 @@
 <p>Setting the height of a building that is already in a scene changes the number only. The ray tracer goes on with the old walls and roof.</p>
 <p><b>Matters if:</b> You change heights of buildings in a scene yourself.</p>
 <p><b>What to do:</b> Use <code>Scene.set_building_heights</code>, new in 9.3.0. In older versions, add the buildings with the right height.</p>
+</div>
+<div class="ki" id="twin-leaves" data-a="34" data-b="40" data-kind="stops">
+<p class="ki-m"><span class="ki-k stops">Stops with an error</span>Live twin and traffic · Since 8.0.0, still in 9.3.0</p>
+<h3>The live twin stops when a vehicle leaves a small map</h3>
+<p>After a vehicle has left, <code>LiveTwin</code> stops with an <code>IndexError</code> (index out of bounds).</p>
+<p><b>Matters if:</b> Your map has fewer than about 60 buildings, and vehicles come and go. The vehicles of the practice network never leave, so it does not happen there.</p>
+<p><b>What to do:</b> Planned for 9.3.1.</p>
 </div>
 <div class="ki" id="assumed-heights" data-a="1" data-b="40" data-kind="limit">
 <p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 1.2.0, still in 9.3.0</p>
@@ -311,24 +332,24 @@
 <h2 id="versions">Every version</h2>
 <p>All versions on PyPI, newest first. Install one of them with its number, for example <code>pip install propagon==9.3.0</code>. Smaller corrections are in the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">changelog</a>.</p>
 <table class="ki-t"><thead><tr><th>Version</th><th>What is new, and which errors it corrected</th><th>Known errors in it</th></tr></thead><tbody>
-<tr><td><b>9.3.0</b><br><span class="ki-d">27 Dec 2026</span></td><td>Real building heights, and the tools to make the city libraries again<p class="ki-c">Corrected:</p><ul><li><a href="#equal-roofs">Base stations on roofs of equal height differ from computer to computer</a></li></ul></td><td><a href="?v=9.3.0#your-version" data-v="39">3 errors</a></td></tr>
-<tr><td><b>9.2.0</b><br><span class="ki-d">26 Dec 2026</span></td><td>Every module checked, and farm land<p class="ki-c">Corrected:</p><ul><li><a href="#missed-corners">A path around a corner was missed now and then</a></li><li><a href="#edge-uplink">Uplink rates to edge servers were too high</a></li><li><a href="#mixed-carriers-2">Networks with several carriers were computed as if they had one</a></li></ul></td><td><a href="?v=9.2.0#your-version" data-v="38">4 errors</a></td></tr>
-<tr><td><b>9.1.1</b><br><span class="ki-d">25 Dec 2026</span></td><td>Corrected errors in models, files and setups<p class="ki-c">Corrected:</p><ul><li><a href="#beam-direction">The transmit beams of the beam dataset pointed the wrong way</a></li><li><a href="#uplink-power">Uplink users could send with more than their maximum power</a></li><li><a href="#mixed-carriers">The system simulator used one carrier for all cells</a></li><li><a href="#terrain-rim">The rim of a terrain map bent waves</a></li><li><a href="#raised-buildings">Buildings that hang in the air had no underside</a></li><li><a href="#heights-on-hills">Antenna heights on hills counted from sea level</a></li><li><a href="#hybrid-doppler">Hybrid channels lost the movement</a></li><li><a href="#same-material">Two materials of the same name were mixed up</a></li><li><a href="#double-buildings">Some OpenStreetMap buildings came in twice</a></li><li><a href="#radar-turning">The turning of a radar target was missing in its Doppler shift</a></li><li><a href="#ris-delay">Delay of a RIS path without the direct path taken off</a></li><li><a href="#delay-100ns">A delay spread of exactly 100 ns was ignored</a></li><li><a href="#satellites-below">Satellites below the horizon in a constellation</a></li><li><a href="#numpy-seeds">The same seed gave other channels with NumPy 1 than with NumPy 2</a></li><li><a href="#foreign-files">Some OBJ, PLY and glTF files were read wrongly</a></li><li><a href="#setup-files">Misspelled settings in setup files were ignored without a word</a></li><li><a href="#windows-asia">Data files could not be read on Windows in Chinese, Japanese or Korean</a></li><li><a href="#security">Security corrections</a></li></ul></td><td><a href="?v=9.1.1#your-version" data-v="37">7 errors</a></td></tr>
-<tr><td><b>9.1.0</b><br><span class="ki-d">25 Dec 2026</span></td><td>Community places and corrected scattering<p class="ki-c">Corrected:</p><ul><li><a href="#strong-scattering">Walls scattered too much power</a></li><li><a href="#double-surfaces">Surfaces that overlap counted twice</a></li></ul></td><td><a href="?v=9.1.0#your-version" data-v="36">24 errors</a></td></tr>
-<tr><td><b>9.0.0</b><br><span class="ki-d">24 Dec 2026</span></td><td>The 6G (IMT-2030) evaluation toolkit<p class="ki-c">Corrected:</p><ul><li><a href="#scipy-missing">Large metal bodies needed SciPy, but nothing said so</a></li></ul></td><td><a href="?v=9.0.0#your-version" data-v="35">26 errors</a></td></tr>
-<tr><td><b>8.0.0</b><br><span class="ki-d">24 Dec 2026</span></td><td>Full-wave accuracy<p class="ki-c">Corrected:</p><ul><li><a href="#corner-angles">Wrong loss around the corners of buildings</a></li><li><a href="#indoor-paths">Reflections inside and behind houses were missed</a></li><li><a href="#radar-sign">The phase of radar echoes was turned by 180 degrees</a></li><li><a href="#radar-far-side">The far side of closed radar targets reflected too</a></li><li><a href="#hub-files">Saved neural radio maps and receivers could not be opened</a></li></ul></td><td><a href="?v=8.0.0#your-version" data-v="34">27 errors</a></td></tr>
-<tr><td><b>7.0.1</b><br><span class="ki-d">24 Dec 2026</span></td><td>Scenario library, part 2: 508 places in 136 countries</td><td><a href="?v=7.0.1#your-version" data-v="33">31 errors</a></td></tr>
-<tr><td><b>7.0.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>Hardware in the loop<p class="ki-c">Corrected:</p><ul><li><a href="#track-scenarios">A scenario named on a track got the tables of another report</a></li></ul></td><td><a href="?v=7.0.0#your-version" data-v="32">31 errors</a></td></tr>
-<tr><td><b>6.0.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>A live digital twin and a 3D scene editor</td><td><a href="?v=6.0.0#your-version" data-v="31">32 errors</a></td></tr>
-<tr><td><b>5.0.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>The network stack: together with ns-3, OMNeT++ and other simulators</td><td><a href="?v=5.0.0#your-version" data-v="30">31 errors</a></td></tr>
+<tr><td><b>9.3.0</b><br><span class="ki-d">28 Dec 2026</span></td><td>Real building heights, and the tools to make the city libraries again<p class="ki-c">Corrected:</p><ul><li><a href="#equal-roofs">Base stations on roofs of equal height differ from computer to computer</a></li></ul></td><td><a href="?v=9.3.0#your-version" data-v="39">6 errors</a></td></tr>
+<tr><td><b>9.2.0</b><br><span class="ki-d">26 Dec 2026</span></td><td>Every module checked, and farm land<p class="ki-c">Corrected:</p><ul><li><a href="#missed-corners">A path around a corner was missed now and then</a></li><li><a href="#edge-uplink">Uplink rates to edge servers were too high</a></li><li><a href="#mixed-carriers-2">Networks with several carriers were computed as if they had one</a></li></ul></td><td><a href="?v=9.2.0#your-version" data-v="38">7 errors</a></td></tr>
+<tr><td><b>9.1.1</b><br><span class="ki-d">25 Dec 2026</span></td><td>Corrected errors in models, files and setups<p class="ki-c">Corrected:</p><ul><li><a href="#beam-direction">The transmit beams of the beam dataset pointed the wrong way</a></li><li><a href="#uplink-power">Uplink users could send with more than their maximum power</a></li><li><a href="#mixed-carriers">The system simulator used one carrier for all cells</a></li><li><a href="#terrain-rim">The rim of a terrain map bent waves</a></li><li><a href="#raised-buildings">Buildings that hang in the air had no underside</a></li><li><a href="#heights-on-hills">Antenna heights on hills counted from sea level</a></li><li><a href="#hybrid-doppler">Hybrid channels lost the movement</a></li><li><a href="#same-material">Two materials of the same name were mixed up</a></li><li><a href="#double-buildings">Some OpenStreetMap buildings came in twice</a></li><li><a href="#radar-turning">The turning of a radar target was missing in its Doppler shift</a></li><li><a href="#ris-delay">Delay of a RIS path without the direct path taken off</a></li><li><a href="#delay-100ns">A delay spread of exactly 100 ns was ignored</a></li><li><a href="#satellites-below">Satellites below the horizon in a constellation</a></li><li><a href="#numpy-seeds">The same seed gave other channels with NumPy 1 than with NumPy 2</a></li><li><a href="#foreign-files">Some OBJ, PLY and glTF files were read wrongly</a></li><li><a href="#setup-files">Misspelled settings in setup files were ignored without a word</a></li><li><a href="#windows-asia">Data files could not be read on Windows in Chinese, Japanese or Korean</a></li><li><a href="#security">Security corrections</a></li></ul></td><td><a href="?v=9.1.1#your-version" data-v="37">10 errors</a></td></tr>
+<tr><td><b>9.1.0</b><br><span class="ki-d">25 Dec 2026</span></td><td>Community places and corrected scattering<p class="ki-c">Corrected:</p><ul><li><a href="#strong-scattering">Walls scattered too much power</a></li><li><a href="#double-surfaces">Surfaces that overlap counted twice</a></li></ul></td><td><a href="?v=9.1.0#your-version" data-v="36">27 errors</a></td></tr>
+<tr><td><b>9.0.0</b><br><span class="ki-d">24 Dec 2026</span></td><td>The 6G (IMT-2030) evaluation toolkit<p class="ki-c">Corrected:</p><ul><li><a href="#scipy-missing">Large metal bodies needed SciPy, but nothing said so</a></li></ul></td><td><a href="?v=9.0.0#your-version" data-v="35">29 errors</a></td></tr>
+<tr><td><b>8.0.0</b><br><span class="ki-d">24 Dec 2026</span></td><td>Full-wave accuracy<p class="ki-c">Corrected:</p><ul><li><a href="#corner-angles">Wrong loss around the corners of buildings</a></li><li><a href="#indoor-paths">Reflections inside and behind houses were missed</a></li><li><a href="#radar-sign">The phase of radar echoes was turned by 180 degrees</a></li><li><a href="#radar-far-side">The far side of closed radar targets reflected too</a></li><li><a href="#hub-files">Saved neural radio maps and receivers could not be opened</a></li></ul></td><td><a href="?v=8.0.0#your-version" data-v="34">30 errors</a></td></tr>
+<tr><td><b>7.0.1</b><br><span class="ki-d">24 Dec 2026</span></td><td>Scenario library, part 2: 508 places in 136 countries</td><td><a href="?v=7.0.1#your-version" data-v="33">33 errors</a></td></tr>
+<tr><td><b>7.0.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>Hardware in the loop<p class="ki-c">Corrected:</p><ul><li><a href="#track-scenarios">A scenario named on a track got the tables of another report</a></li></ul></td><td><a href="?v=7.0.0#your-version" data-v="32">33 errors</a></td></tr>
+<tr><td><b>6.0.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>A live digital twin and a 3D scene editor</td><td><a href="?v=6.0.0#your-version" data-v="31">34 errors</a></td></tr>
+<tr><td><b>5.0.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>The network stack: together with ns-3, OMNeT++ and other simulators</td><td><a href="?v=5.0.0#your-version" data-v="30">33 errors</a></td></tr>
 </tbody></table>
 <details class="ki-old"><summary>30 older versions</summary>
 <table class="ki-t"><thead><tr><th>Version</th><th>What is new, and which errors it corrected</th><th>Known errors in it</th></tr></thead><tbody>
-<tr><td><b>4.5.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>The network stack: two base stations, direct links and servers at the edge</td><td><a href="?v=4.5.0#your-version" data-v="29">31 errors</a></td></tr>
-<tr><td><b>4.4.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>The network stack: protocols, connections, applications and O-RAN</td><td><a href="?v=4.4.0#your-version" data-v="28">31 errors</a></td></tr>
-<tr><td><b>4.0.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Cross-tool validation and the feature checklist</td><td><a href="?v=4.0.0#your-version" data-v="27">31 errors</a></td></tr>
-<tr><td><b>3.3.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Other ray tracers and link simulators<p class="ki-c">Corrected:</p><ul><li><a href="#mitsuba-names">Saved Mitsuba scenes could not be opened by Sionna RT</a></li></ul></td><td><a href="?v=3.3.0#your-version" data-v="26">31 errors</a></td></tr>
-<tr><td><b>3.1.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Every scenario, every modality</td><td><a href="?v=3.1.0#your-version" data-v="25">32 errors</a></td></tr>
+<tr><td><b>4.5.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>The network stack: two base stations, direct links and servers at the edge</td><td><a href="?v=4.5.0#your-version" data-v="29">33 errors</a></td></tr>
+<tr><td><b>4.4.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>The network stack: protocols, connections, applications and O-RAN</td><td><a href="?v=4.4.0#your-version" data-v="28">33 errors</a></td></tr>
+<tr><td><b>4.0.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Cross-tool validation and the feature checklist</td><td><a href="?v=4.0.0#your-version" data-v="27">33 errors</a></td></tr>
+<tr><td><b>3.3.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Other ray tracers and link simulators<p class="ki-c">Corrected:</p><ul><li><a href="#mitsuba-names">Saved Mitsuba scenes could not be opened by Sionna RT</a></li></ul></td><td><a href="?v=3.3.0#your-version" data-v="26">33 errors</a></td></tr>
+<tr><td><b>3.1.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Every scenario, every modality</td><td><a href="?v=3.1.0#your-version" data-v="25">34 errors</a></td></tr>
 <tr><td><b>2.24.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>CSI compression and prediction</td><td><a href="?v=2.24.0#your-version" data-v="24">30 errors</a></td></tr>
 <tr><td><b>2.23.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Learned calibration</td><td><a href="?v=2.23.0#your-version" data-v="23">30 errors</a></td></tr>
 <tr><td><b>2.22.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>Benchmarks for AI channel models</td><td><a href="?v=2.22.0#your-version" data-v="22">30 errors</a></td></tr>

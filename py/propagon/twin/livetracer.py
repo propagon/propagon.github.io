@@ -387,7 +387,8 @@ class LiveTracer:
                 if name.startswith("rec/"):
                     _, j, field = name.split("/")
                     recs[int(j)][field] = x
-            seqs = dict(faces={m: p[f"faces/{m}"] for m in k["faces"]}, edges=p["edges"], street=k["street"])
+            still = {m: (p[f"faces/{m}"] < len(self.tracer._still_faces.normal)).all(1) for m in k["faces"]}       # 9.3 wrote others too
+            seqs = dict(faces={m: p[f"faces/{m}"][ok] for m, ok in still.items()}, edges=p["edges"], street=k["street"])
             self._still[p["tx"].tobytes(), float(k["fc"]), k["group"]] = dict(seqs=seqs, rx=p["rx"], recs=recs)
         self._still_version = self.scene._static_version
         return self
@@ -467,8 +468,8 @@ class LiveTracer:
                 for f in seen:
                     seqs.add((f, GROUND))
                     seqs.add((GROUND, f))
-            roof = set(np.flatnonzero(roof).tolist())
-            seqs = [s for s in seqs if all(a != b for a, b in zip(s, s[1:])) and not roof.intersection(s)]
+            roof, still = set(np.flatnonzero(roof).tolist()), len(rt._still_faces.normal)         # faces from there on belong to objects
+            seqs = [s for s in seqs if max(s) < still and all(a != b for a, b in zip(s, s[1:])) and not roof.intersection(s)]
             for m in {len(s) for s in seqs}:
                 groups[m] = np.array(sorted(s for s in seqs if len(s) == m), int)
         lit = np.zeros(0, int)
