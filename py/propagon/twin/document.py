@@ -159,7 +159,7 @@ def _streets(path, scene):
     from ..multimodal.streets import streets_from_osm
     lo, hi = scene.bounds()
     try:
-        net = streets_from_osm(path, scene.origin, (lo[0], lo[1], hi[0], hi[1]))
+        net = streets_from_osm(path, scene.origin).clip((lo[0], hi[0]), (lo[1], hi[1]), junctions=True).largest_component()
     except ValueError:                                      # it has none
         return None
     return net if net.streets else None

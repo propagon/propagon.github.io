@@ -177,6 +177,7 @@
         this.setMoving(this.moving);
         this.setMap(this.map);
         for (const [name, lines] of Object.entries(this.lines || {})) this.setLines(name, lines);
+        this.setPaint(this.paint);
         this._things = true; this._dpr = 0;
       }
       if (this.onswitch) this.onswitch(ok);
@@ -281,6 +282,14 @@
         lines.forEach((l, i) => v.set([...l.a, ...l.b, ...l.color, l.width], 11 * i));
         this._fill("lines-" + name, "wide", v, 11, [["a", 3, 0], ["b", 3, 3], ["c", 4, 6], ["w", 1, 10]], true);
       }
+      this.draw();
+    }
+
+    // what is painted on the ground, one over the other: [{at: four corners [x, y], color: [r, g, b, a]}]
+    setPaint(quads) {
+      this.paint = quads;
+      if (!this.ok || !quads) return;
+      this._fill("paint", "flat", new Float32Array(quads.flatMap(q => [0, 1, 2, 0, 2, 3].flatMap(i => [...q.at[i], this.lift + 0.4, ...q.color]))), 7, [["p", 3, 0], ["c", 4, 3]]);
       this.draw();
     }
 
@@ -478,6 +487,8 @@
         gl.depthMask(true);
       }
       gl.depthMask(false);
+      this._use("flat", cam);
+      this._show("paint", gl.TRIANGLES);
       u = this._use("line", cam);
       gl.uniform4f(u.uC, ...C.edge, Math.min(0.6, Math.max(0.12, 260 / this.dist)));
       this._show("city-edges", gl.LINES);

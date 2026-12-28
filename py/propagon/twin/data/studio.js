@@ -89,6 +89,13 @@
   const KIND_NAMES = { car: "Car", van: "Van", bus: "Bus", truck: "Truck", drone: "Drone", box: "Box" };
   const NOUN = { building: "building", cell: "cell", object: "vehicle", mesh: "shape", phone: "phone", place: "place" };
 
+  // a crosswalk from kerb to kerb as rectangles on the ground: light bars, 3 m long and half a metre wide, on a dark strip
+  function zebra([a, b], light, dark) {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = (b[0] - a[0]) / l, v = (b[1] - a[1]) / l, n = Math.floor(l / 1.1);
+    const piece = (s, t, w, color) => ({ color, at: [[s, -w], [t, -w], [t, w], [s, w]].map(([x, y]) => [a[0] + x * u - y * v, a[1] + x * v + y * u]) });
+    return [piece(0, l, 1.7, dark), ...[...Array(n).keys()].map(i => l / 2 + 1.1 * (i - (n - 1) / 2)).map(s => piece(s - 0.25, s + 0.25, 1.5, light))];
+  }
+
   // operations on the document, as SiteModel does them: returns the inverse
   function carryOut(doc, op) {
     if (op.op === "settings") {
@@ -109,11 +116,12 @@
 
   // Where somebody was at the time t. `way` holds the known places in order, as
   // {t, x, y, vx, vy, h}; between two of them runs a curve that has the speed of both ends.
-  function along(way, t) {
+  // Nobody knows how somebody got there who was not heard of for more than `most` seconds.
+  function along(way, t, most) {
     let i = way.length - 1;
     while (i > 0 && way[i].t > t) i--;
     const a = way[i], b = way[i + 1];
-    if (!b || t <= a.t) return a;                              // nothing newer is known: wait there
+    if (!b || t <= a.t || b.t - a.t > most) return a;          // nothing newer is known: wait there
     const T = b.t - a.t, u = (t - a.t) / T, far = Math.hypot(b.x - a.x, b.y - a.y);
     const pull = p => T * Math.min(1, 3 * far / Math.max(1e-9, T * Math.hypot(p.vx, p.vy))), m = pull(a), n = pull(b);
     const u2 = u * u, u3 = u2 * u, f = 2 * u3 - 3 * u2 + 1, g = u3 - 2 * u2 + u, k = u3 - u2;
@@ -235,7 +243,7 @@
     async reload(first) {
       const s = await this.backend.call("site");
       this.doc = Object.assign({ building: {}, object: {}, cell: {}, mesh: {}, street: {} }, s.doc);
-      this.edits = s.edits; this.canUndo = s.undo; this.canRedo = s.redo; this.file = s.file; this.kerbs = s.kerbs || [];
+      this.edits = s.edits; this.canUndo = s.undo; this.canRedo = s.redo; this.file = s.file; this.kerbs = s.kerbs || []; this.crosswalks = s.crosswalks || [];
       this.maps = null; this.trial = null;
       if (this.sel && !this._thing(this.sel)) this.sel = null;
       this._size();
@@ -329,8 +337,9 @@
       const drag = this.drag && this.drag.what === "building" ? this.drag.id : null;
       this.view.setStatic(Object.entries(this.doc.building).filter(([id]) => id !== drag).map(([id, v]) => this._solid(id, v, tint)),
         Object.entries(this.doc.mesh).map(([id, v]) => ({ id, color: tint(v.material), tri: new Float32Array(v.faces.flatMap(f => f.flatMap(i => v.vertices[i]))) })));
-      const z = this.view.lift + 0.4, color = [...this.view.colors.edge, 0.55];
+      const z = this.view.lift + 0.4, C = this.view.colors, color = [...C.edge, 0.55];
       this.view.setLines("streets", this.kerbs.flatMap(k => k.slice(1).map((p, i) => ({ a: [...k[i], z], b: [...p, z], color, width: 1 }))));
+      this.view.setPaint(this.crosswalks.flatMap(q => zebra(q, [...C.edge, 0.8], [...C.back, 0.4])));
     }
 
     _solid(id, v, tint = () => undefined) {
@@ -391,21 +400,22 @@
       if (s.edits < this.edits) return;                        // older than what was changed here meanwhile
       if (s.edits > this.edits && !this.pending && !this.trial) { this.reload(); }
       this.now = s;
-      this._clock(s, before, performance.now());
+      const fresh = this._clock(s, before, performance.now());
       const seen = new Set(), ways = s.ways || {};             // where everybody was since the last answer
       const go = (q, places) => {
         const way = q.way;
         for (const [t, x, y, vx, vy, h] of places) {
           const last = way[way.length - 1], p = { t, x, y, vx, vy, h: h == null ? last ? last.h : q.heading || 0 : h };
           if (last && t < last.t + 0.05) { way[way.length - 1] = p; continue; }
-          if (last) { q.every = Math.min(10, Math.max(0.8 * q.every, t - last.t)); q.late = Math.max(q.late, this.time - last.t); }     // it waited there
+          if (last) q.every = Math.max(0.8 * q.every, t - last.t);
+          if (last && q.live) q.late = Math.max(q.late, this.time - last.t);                         // it waited there
           way.push(p);
         }
         while (way.length > 2 && way[1].t <= this.time - q.late) way.shift();
       };
       const track = (key, t, x, y, vx, vy, h, more) => {
         seen.add(key);
-        const q = Object.assign(this.tracks.get(key) || { way: [], every: 0, late: 0 }, { x, y, vx, vy, gone: false }, more), last = q.way[q.way.length - 1];
+        const q = Object.assign(this.tracks.get(key) || { way: [], every: key[0] === "p" ? this.every || 2 : 0, late: 0 }, { x, y, vx, vy, gone: false }, more), last = q.way[q.way.length - 1];
         if (last && t < last.t - 0.05) { q.way.length = 0; q.late = 0; }                         // another day
         go(q, [...(ways[key] || []), [t, x, y, vx, vy, h]]);
         this.tracks.set(key, q);
@@ -413,6 +423,7 @@
       for (const [id, x, y, vx, vy, serving, level, age] of s.phones) track("p " + id, s.now - age, x, y, vx, vy, 0, { id, serving, level, age });
       for (const [id, kind, x, y, z, heading, vx, vy, size, live] of s.objects) track("o " + id, s.now || 0, x, y, vx, vy, heading, { id, kind, z, heading, size, live });
       for (const [k, q] of this.tracks) if (!seen.has(k)) { if (!q.gone && ways[k]) go(q, ways[k]); q.gone = true; }      // drawn until it gets there
+      if (fresh) { this.time = this._known(); for (const q of this.tracks.values()) q.late = 0; }
       this._catchUp();
       if (!this.trial && !this.pending) {                      // what the twin corrected by itself
         let other = false;
@@ -433,29 +444,39 @@
       if (s.error && (!before || before.error !== s.error)) this.say(s.error, true);
     }
 
-    // What moves is drawn a little late, `time` instead of `now.now`: so its way is
-    // known, also around a corner, and nobody is drawn where they never were.
+    // What moves is drawn a few seconds late, `time` instead of `now.now`: so its way
+    // is known, also around a corner, and nobody is drawn where they never were. The
+    // time is the same for all, or a vehicle would run into somebody who left long ago.
     // `gap`: how much of the network's time passes until the next answer.
     _clock(s, before, wall) {
       const past = (wall - this.at) / 1000 * s.speed;
-      if (before && s.now === before.now) return;              // the same moment again
-      if (!before || before.now == null || !s.running && !before.running || s.now < before.now || wall - this.at > 5000) { this.time = s.now; this.gap = 0; }
-      else this.gap = s.speed === before.speed ? Math.max(0.9 * this.gap, past, s.now - before.now) : past;
+      if (before && s.now === before.now) return false;        // the same moment again
+      const fresh = !before || before.now == null || !s.running && !before.running || s.now < before.now || wall - this.at > 5000;
+      this.gap = fresh ? 0 : s.speed === before.speed ? Math.max(0.9 * this.gap, past, s.now - before.now) : past;
       this.at = wall;
+      return fresh;
+    }
+
+    // Until when it is known where everybody was, and `every`: how often phones report.
+    // Nobody waits for the few that report less often, or not when they should have.
+    _known() {
+      const now = this.now.now, phones = [...this.tracks].filter(([k, q]) => k[0] === "p" && !q.gone).map(([, q]) => q), all = phones.map(q => q.every).sort((a, b) => a - b);
+      this.every = Math.min(10, all[Math.floor(0.9 * (all.length - 1))] || 0);
+      return Math.min(now, ...phones.map(q => q.way[q.way.length - 1].t).filter(t => now - t < this.every + 0.05));
     }
 
     // put everybody where they are at the time that is drawn
     _catchUp() {
       for (const [k, q] of this.tracks) {
-        const t = this.time - q.late, last = q.way[q.way.length - 1], p = along(q.way, t);
-        q.sx = p.x; q.sy = p.y; q.sh = p.h;
+        const t = this.time - q.late, last = q.way[q.way.length - 1], p = along(q.way, t, Math.max(5, 2.5 * this.every));
+        q.sx = p.x; q.sy = p.y; q.sh = p.h; q.old = p.t == null ? 0 : t - p.t;
         q.coming = q.way[0].t > t + 1e-6;                      // has not driven into the map yet
         if (q.gone && !(t >= q.way[0].t && t < last.t)) this.tracks.delete(k);
       }
     }
 
     _animate() {
-      const s = () => this.now, due = () => s() && (s().running || this.time < s().now - 1e-3);
+      const s = () => this.now, due = () => s() && (s().running || this.time < this._known() - 1e-3);
       if (this._moving || !due() || !this.tracks.size) return;
       this._moving = true;
       let last = performance.now();
@@ -465,10 +486,10 @@
         const dt = Math.min(0.1, (t - last) / 1000) * s().speed, gap = Math.max(this.gap, 0.2);
         if (dt >= 0.03 * s().speed || still) {
           last = t;
-          const want = Math.min(s().now, s().now + (performance.now() - this.at) / 1000 * s().speed - 1.2 * gap), off = want - this.time;
-          this.time = still ? s().now : Math.abs(off) > 3 * gap + 1 ? want : Math.min(s().now, this.time + dt * Math.max(0.5, Math.min(1.5, 1 + off / (2 * gap))));
-          // a phone reports less often than the picture is renewed
-          for (const [k, q] of this.tracks) if (k[0] === "p") q.late = still ? 0 : q.late + Math.max(-0.5 * dt, Math.min(0.5 * dt, q.every + gap - q.late));
+          const until = this._known(), off = Math.min(s().now, s().now + (performance.now() - this.at) / 1000 * s().speed - 1.2 * gap - this.every) - this.time;
+          const go = still || off > 3 * gap + 1 ? off : dt * Math.max(0.5, Math.min(1.5, 1 + off / (2 * gap)));
+          this.time = Math.max(this.time, Math.min(until, this.time + go));
+          for (const q of this.tracks.values()) q.late = Math.max(0, q.late - 0.5 * dt);
           this._catchUp();
           this._things();
         }
@@ -490,7 +511,8 @@
       }
       for (const [k, t] of this.tracks) if (k[0] === "p" && !t.coming) {
         const on = sel && sel.what === "phone" && sel.id === t.id;
-        phones.push({ id: t.id, x: t.sx, y: t.sy, z: z + 1.5, color: on ? ACCENT : WHITE, size: on ? 11 : 7.5, alpha: t.age > 8 ? 0.35 : 1, hidden: !on });
+        phones.push({ id: t.id, x: t.sx, y: t.sy, z: z + 1.5, color: on ? ACCENT : WHITE, size: on ? 11 : 7.5, hidden: !on,
+          alpha: t.old > Math.max(1, 0.5 * this.every) ? 0.35 : 1 });      // pale: it was here, and is not heard now
       }
       const cells = Object.entries(this.doc.cell).map(([id, v0]) => {
         const v = preview && this.drag.what === "cell" && this.drag.id === id ? Object.assign({}, v0, preview) : v0, on = sel && sel.what === "cell" && sel.id === id;
