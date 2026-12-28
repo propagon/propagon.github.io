@@ -93,6 +93,8 @@ def strip_tags(s):
 
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import build_known_issues
+    build_known_issues.main()
     from build_search import load_nav
     nav = load_nav()
     version = nav["version"]
