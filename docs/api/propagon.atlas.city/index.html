@@ -196,7 +196,7 @@
 <a href="../../api/propagon.ai.hub/">hub</a>
 <a href="../../api/propagon.ai.radiomap/">radiomap</a>
 </details>
-<details class="dgroup dfold" open><summary><span><code>propagon.atlas</code></span><i>9</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon.atlas</code></span><i>10</i></summary>
 <a href="../../api/propagon.atlas/">propagon.atlas</a>
 <a href="../../api/propagon.atlas.city/" aria-current="page">city</a>
 <a href="../../api/propagon.atlas.cli/">cli</a>
@@ -204,6 +204,7 @@
 <a href="../../api/propagon.atlas.dataset/">dataset</a>
 <a href="../../api/propagon.atlas.format/">format</a>
 <a href="../../api/propagon.atlas.generator/">generator</a>
+<a href="../../api/propagon.atlas.heights/">heights</a>
 <a href="../../api/propagon.atlas.library/">library</a>
 <a href="../../api/propagon.atlas.special/">special</a>
 </details>
@@ -216,7 +217,7 @@
 <a href="../../api/propagon.multimodal.streets/">streets</a>
 <a href="../../api/propagon.multimodal.traffic/">traffic</a>
 </details>
-<details class="dgroup dfold"><summary><span><code>propagon.twin</code></span><i>9</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon.twin</code></span><i>10</i></summary>
 <a href="../../api/propagon.twin/">propagon.twin</a>
 <span class="dtopic">The twin</span>
 <a href="../../api/propagon.twin.live/">live</a>
@@ -229,6 +230,8 @@
 <span class="dtopic">Feeds</span>
 <a href="../../api/propagon.twin.feed/">feed</a>
 <a href="../../api/propagon.twin.practice/">practice</a>
+<span class="dtopic">More modules</span>
+<a href="../../api/propagon.twin.onfoot/">onfoot</a>
 </details>
 <details class="dgroup dfold"><summary><span><code>propagon.benchmarks</code></span><i>5</i></summary>
 <a href="../../api/propagon.benchmarks/">propagon.benchmarks</a>
@@ -504,19 +507,20 @@
 <tr><td><a href="#building_centres"><code>building_centres</code></a></td><td>Local east/north metres (N, 2) of the centre of every building within search_m of (lat, lon), from Overture or OpenStreetMap (for OpenStreetMap one light query that returns centres only).</td></tr>
 <tr><td><a href="#snap_to_buildings"><code>snap_to_buildings</code></a></td><td>Move a place onto built-up ground.</td></tr>
 <tr><td><a href="#city_scenario"><code>city_scenario</code></a></td><td>Map area to finished scenario in one call (see the module notes).</td></tr>
+<tr><td><a href="#remake_scenario"><code>remake_scenario</code></a></td><td>A stored library place made again with the pipeline of this version.</td></tr>
 <tr><td><a href="#sha256_file"><code>sha256_file</code></a></td><td>SHA-256 hex digest of a file, read in chunks of chunk bytes.</td></tr>
 <tr><td><a href="#build_cities"><code>build_cities</code></a></td><td>Build many cities. cities: list of dicts with name, lat, lon and optional radius_m, city, country, continent, environment and any city_scenario keyword. Finished files are skipped, so a stopped batch resumes.</td></tr>
 </tbody></table>
 <div class="api-obj">
 <h2 id="bbox_around" class="api-h"><span class="k">def</span>bbox_around</h2>
 <div class="api-sig"><b>bbox_around</b>(lat: float, lon: float, radius_m: float)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L49">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L50">source</a></p>
 <p><code>(south, west, north, east)</code> of the square of half-side <code>radius_m</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="height_sources" class="api-h"><span class="k">def</span>height_sources</h2>
 <div class="api-sig"><b>height_sources</b>(scene) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L56">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L57">source</a></p>
 <p>Share of the buildings by where their height comes from (<code>Building.height_source</code>): <code>"height"</code> or <code>"levels"</code> of the map, <code>"assumed"</code>, or <code>"unknown"</code>.</p>
 </div>
 <div class="api-obj">
@@ -528,7 +532,7 @@
     roof='itu-concrete',
     glass='itu-glass'
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L63">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L64">source</a></p>
 <p>Concrete walls and roofs; glass facades on buildings at least <code>glass_height</code> metres tall (<code>None</code> for none).</p>
 </div>
 <div class="api-obj">
@@ -544,7 +548,7 @@
     half_size: float | None = None,
     target_height: float = 30.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L88">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L89">source</a></p>
 <p><code>n</code> base-station positions.</p>
 <p><code>"roof"</code>: roofs at least <code>min_height</code> tall, closest to <code>target_height</code>, whose centre lies in the inner <code>inner</code> share of the area, spread apart; the mast (<code>mast</code> m) stands at the roof corner nearest the area centre. <code>"pole"</code>: street-level poles of <code>pole_height</code> on free ground, spread apart. Falls back to poles when there are not enough roofs.</p>
 </div>
@@ -557,7 +561,7 @@
     height: float = 1.5,
     center=None
 ) -&gt; DeviceSet</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L139">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L141">source</a></p>
 <p>Receivers on a square grid (<code>spacing</code> m) at <code>height</code> above ground, outside buildings, as a <a href="../../api/propagon.atlas.format/#DeviceSet"><code>DeviceSet</code></a> with its grid description.</p>
 </div>
 <div class="api-obj">
@@ -569,7 +573,7 @@
     open_m: float = 300.0,
     flat_m: float = 6.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L160">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L162">source</a></p>
 <p>Bare ground from a surface model (the Copernicus DEM includes buildings and trees): cells under or within <code>buffer_m</code> of a building footprint are filled from the free ground around them (harmonic fill), then a grey-level opening of <code>open_m</code> removes trees and leftovers. Returns <code>None</code> when the ground varies less than <code>flat_m</code> (a flat ground plane is then exact and cheaper).</p>
 </div>
 <div class="api-obj">
@@ -583,10 +587,11 @@
     geojson=None,
     glass_height: float | None = 40.0,
     cache_dir=None,
-    overture_release=None
+    overture_release=None,
+    heights=None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L208">source</a></p>
-<p>The <a href="../../api/propagon.scene/#Scene"><code>Scene</code></a> of a square of half-side <code>radius_m</code> around <code>(lat, lon)</code> (origin at the centre) and the attribution list.</p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L210">source</a></p>
+<p>The <a href="../../api/propagon.scene/#Scene"><code>Scene</code></a> of a square of half-side <code>radius_m</code> around <code>(lat, lon)</code> (origin at the centre) and the attribution list. <code>heights</code>: open data sets for the buildings that the map gives no height, in order (see <a href="../../api/propagon.atlas.heights/"><code>propagon.atlas.heights</code></a>; the libraries use <code>LIBRARY_HEIGHTS</code>). Without it they stay at the importer's 10 m, marked <code>"assumed"</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="building_centres" class="api-h"><span class="k">def</span>building_centres</h2>
@@ -597,7 +602,7 @@
     source: str = 'overture',
     cache_dir=None
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L267">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L278">source</a></p>
 <p>Local east/north metres <code>(N, 2)</code> of the centre of every building within <code>search_m</code> of <code>(lat, lon)</code>, from Overture or OpenStreetMap (for OpenStreetMap one light query that returns centres only).</p>
 </div>
 <div class="api-obj">
@@ -613,7 +618,7 @@
     centres=None,
     cache_dir=None
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L297">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L308">source</a></p>
 <p>Move a place onto built-up ground.</p>
 <p>Counts the buildings of every square of half side <code>radius_m</code> whose centre lies within <code>search_m</code> of <code>(lat, lon)</code> (centres on a <code>cell_m</code> grid). A point whose own square already holds <code>min_buildings</code> stays. Otherwise, among the squares holding at least half the best count (and at least <code>min_buildings</code>), the one nearest to the point is taken, and then the square with the most buildings within <code>radius_m</code> of it. <code>centres</code> (local metres) skips the download. Returns <code>dict(lat, lon, n_buildings, n_before, moved_m)</code>; raises <code>ValueError</code> when no square is built up.</p>
 </div>
@@ -643,22 +648,38 @@
     scene=None,
     max_paths: int | None = 32,
     threshold_db: float | None = None,
-    variants=()
+    variants=(),
+    heights=None
 ) -&gt; Scenario</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L348">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L359">source</a></p>
 <p>Map area to finished scenario in one call (see the module notes).</p>
-<p><code>tracer</code> overrides <code>LIBRARY_TRACER</code>. <code>meta</code> adds fields such as <code>city</code>, <code>country</code>, <code>continent</code>, <code>environment</code>. <code>out</code>: write the file there. <code>scene</code>: use this scene instead of fetching one. <code>max_paths</code> (default 32) keeps the strongest paths per link. <code>variants</code> (2.15) adds more receivers and transmitters: <code>"drone"</code> (grids at 30, 60 and 120 m), <code>"vehicle"</code> (a straight drive through the area with velocities and times), <code>"traffic"</code> (moving cars and buses along that road, with their Doppler), <code>"satellite"</code> (LEO satellites at 30, 60 and 90 degrees elevation to the street grid).</p>
+<p><code>tracer</code> overrides <code>LIBRARY_TRACER</code>. <code>meta</code> adds fields such as <code>city</code>, <code>country</code>, <code>continent</code>, <code>environment</code>. <code>out</code>: write the file there. <code>scene</code>: use this scene instead of fetching one. <code>max_paths</code> (default 32) keeps the strongest paths per link. <code>variants</code> (2.15) adds more receivers and transmitters: <code>"drone"</code> (grids at 30, 60 and 120 m), <code>"vehicle"</code> (a straight drive through the area with velocities and times), <code>"traffic"</code> (moving cars and buses along that road, with their Doppler), <code>"satellite"</code> (LEO satellites at 30, 60 and 90 degrees elevation to the street grid). <code>heights</code>: open data for the buildings without a height in the map, as in <a href="#city_scene"><code>city_scene</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="remake_scenario" class="api-h"><span class="k">def</span>remake_scenario</h2>
+<div class="api-sig"><b>remake_scenario</b>(
+    old: Scenario,
+    heights=None,
+    tracer: dict | None = None,
+    cache_dir=None,
+    fetch=None,
+    progress=None,
+    out: str | None = None
+) -&gt; Scenario</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L439">source</a></p>
+<p>A stored library place made again with the pipeline of this version.</p>
+<p>The buildings keep their footprints, and the terrain and the user grid stay as stored. Buildings without a height in the map (<code>"assumed"</code>; in files made before the heights were recorded, those exactly 10 m high) get one from <code>heights</code> (default <code>LIBRARY_HEIGHTS</code>, empty for none), the materials are set again (glass on the tall buildings), the base stations are placed again on the roofs, and every pair is traced at the stored carriers with <code>LIBRARY_TRACER</code> (<code>tracer</code> overrides) and the stored pruning. <code>fetch</code> replaces the readers of the data sets (see <a href="../../api/propagon.atlas.heights/#fill_heights"><code>fill_heights</code></a>). <code>meta["remade"]</code> records the version, the height sources and the share of guessed heights before, how many buildings each source gave a height and where the base stations stood before.</p>
 </div>
 <div class="api-obj">
 <h2 id="sha256_file" class="api-h"><span class="k">def</span>sha256_file</h2>
 <div class="api-sig"><b>sha256_file</b>(path, chunk: int = 1 &lt;&lt; 20) -&gt; str</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L421">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L507">source</a></p>
 <p>SHA-256 hex digest of a file, read in chunks of <code>chunk</code> bytes.</p>
 </div>
 <div class="api-obj">
 <h2 id="build_cities" class="api-h"><span class="k">def</span>build_cities</h2>
 <div class="api-sig"><b>build_cities</b>(cities, out_dir: str, skip_existing: bool = True, log=print, **kw) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L430">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py#L516">source</a></p>
 <p>Build many cities. <code>cities</code>: list of dicts with <code>name</code>, <code>lat</code>, <code>lon</code> and optional <code>radius_m</code>, <code>city</code>, <code>country</code>, <code>continent</code>, <code>environment</code> and any <a href="#city_scenario"><code>city_scenario</code></a> keyword. Finished files are skipped, so a stopped batch resumes. Returns the index (also written to <code>out_dir/index.json</code>).</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -667,12 +688,12 @@
 <tr id="LIBRARY_TRACER"><td><code>LIBRARY_TRACER</code></td><td><code>dict(max_depth=2, los=True, reflection=True, diffraction=True, scattering=True, n_rays=...</code></td></tr>
 <tr id="ATTRIBUTION"><td><code>ATTRIBUTION</code></td><td><code>{'overture': 'Buildings: Overture Maps Foundation (ODbL 1.0, includes OpenStreetMap con...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.2.0 (354a369) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (11cfa03) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/atlas/city.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.atlas/"><span>Previous</span>propagon.atlas</a><a class="next" href="../../api/propagon.atlas.cli/"><span>Next</span>cli</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#bbox_around">bbox_around</a><a href="#height_sources">height_sources</a><a href="#assign_materials">assign_materials</a><a href="#place_base_stations">place_base_stations</a><a href="#user_grid">user_grid</a><a href="#ground_from_dsm">ground_from_dsm</a><a href="#city_scene">city_scene</a><a href="#building_centres">building_centres</a><a href="#snap_to_buildings">snap_to_buildings</a><a href="#city_scenario">city_scenario</a><a href="#sha256_file">sha256_file</a><a href="#build_cities">build_cities</a><a href="#constants">Constants</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#contents">Contents</a><a href="#bbox_around">bbox_around</a><a href="#height_sources">height_sources</a><a href="#assign_materials">assign_materials</a><a href="#place_base_stations">place_base_stations</a><a href="#user_grid">user_grid</a><a href="#ground_from_dsm">ground_from_dsm</a><a href="#city_scene">city_scene</a><a href="#building_centres">building_centres</a><a href="#snap_to_buildings">snap_to_buildings</a><a href="#city_scenario">city_scenario</a><a href="#remake_scenario">remake_scenario</a><a href="#sha256_file">sha256_file</a><a href="#build_cities">build_cities</a><a href="#constants">Constants</a></nav>
 </div>
 </main>
 <footer class="site">
