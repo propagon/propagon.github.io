@@ -1,6 +1,6 @@
 """Soils and rocks, and the natural noise that limits radio through the ground.
 
-* :func:`soil` and :data:`SOILS`: moist soil after Recommendation ITU-R P.527-6 (09/2021), section 5.2;
+* :func:`soil` and :data:`SOILS`: moist soil after Mironov et al. (2009) or Recommendation ITU-R P.527-6 (09/2021), section 5.2;
 * :func:`ohmic`: rock or soil at low frequencies, from its permittivity and conductivity;
 * :func:`noise_figure`, :func:`magnetic_noise`: lightning around the world and machines, after Recommendation ITU-R P.372-15
   (09/2021), figures 1 and 2 and table 1.
@@ -16,6 +16,7 @@ from ..dielectrics import _debye
 __all__ = ["soil", "ohmic", "SOILS", "noise_figure", "magnetic_noise", "loss_per_metre"]
 
 _C = 299792458.0
+_EPS0 = 1 / (4e-7 * math.pi * _C ** 2)
 
 #: Share of sand, clay and silt (%), density of the grains and of the dry soil (g/cm3): P.527-6, table 2.
 SOILS = {
@@ -26,14 +27,22 @@ SOILS = {
 }
 
 
-def soil(moisture: float = 0.2, kind="loam", temperature: float = 15.0, grains: float = 2.65, density: float | None = None):
+def soil(moisture: float = 0.2, kind="loam", temperature: float | None = None, grains: float = 2.65, density: float | None = None,
+         conductivity: float | None = None, model: str = "mironov"):
     """Permittivity of moist soil as a function of the frequency in Hz, for the ``material`` of a layer or a wall.
 
     ``moisture``: litres of water in a litre of soil (0.03 bone dry, 0.2 a field, 0.4 soaked). ``kind``: a name from
-    :data:`SOILS`, or the shares ``(sand, clay)`` in percent, the rest being silt; then ``grains`` is the density of the
-    grains and ``density`` that of the dry soil (g/cm3, by default from the shares, eq. (57)). ``temperature`` in Celsius.
+    :data:`SOILS`, or the shares ``(sand, clay)`` in percent, the rest being silt. ``conductivity``: that of the moist soil at
+    low frequencies (S/m) where it is known, above all for salty soil; otherwise it follows from the clay.
 
-    The Recommendation draws its curves from 100 MHz up. Below, use :func:`ohmic` with a measured conductivity."""
+    ``model="mironov"``: water bound to the grains and free water, set by the share of clay alone, from measurements of 15 soils
+    from 45 MHz to 26.5 GHz at 20 to 22 Celsius (V. L. Mironov, L. G. Kosolapova, S. V. Fomin, IEEE Trans. Geoscience and Remote
+    Sensing 47, 2059, 2009; numbers as in the emission model CMEM 5.1 of the ECMWF, https://doi.org/10.5281/zenodo.3516115).
+    Soils with the same clay differ in their loss: by a factor of about two at 300 MHz, less at higher frequencies.
+
+    ``model="itu"``: Recommendation ITU-R P.527-6, section 5.2, from 100 MHz to 1,000 GHz. It also takes the ``temperature``
+    (15 Celsius), the density of the ``grains`` and the ``density`` of the dry soil (g/cm3, by default from the shares, eq. (57)).
+    Below about 1 GHz it gives impossible values for sand, loose soil and dry clay, which raise an error here."""
     if isinstance(kind, str):
         if kind not in SOILS:
             raise ValueError(f"no soil {kind!r}: choose one of {', '.join(SOILS)} or give (sand, clay) in percent")
@@ -51,25 +60,62 @@ def soil(moisture: float = 0.2, kind="loam", temperature: float = 15.0, grains: 
         raise ValueError("moisture is the water in a litre of soil and more than 0: bone-dry soil holds about 0.03")
     if mv > 1 - rb / rs + 0.12:
         raise ValueError(f"this soil has room for at most {1 - rb / rs:.2f} litres of water per litre")
+    if model == "mironov":
+        if temperature is not None and not 15 <= temperature <= 25:
+            raise ValueError('this model was measured at 20 to 22 Celsius: for another temperature use model="itu"')
+        of = _mironov(mv, clay / 100, conductivity)
+    elif model == "itu":
+        if temperature is not None and temperature < 0:
+            raise ValueError("this is a model of thawed soil: a temperature of at least 0 Celsius, please")
+        of = _p527(mv, sand, clay, rs, rb, 15.0 if temperature is None else temperature, conductivity)
+    else:
+        raise ValueError('model is "mironov" or "itu"')
+    of.__name__ = f"soil with {100 * mv:.0f} % water"
+    return of
+
+
+def _mironov(mv, c, conductivity):
+    dry = 1.634 - 0.539 * c + 0.2748 * c * c - 1j * (0.03952 - 0.04038 * c)      # refractive index of the dry soil
+    most = 0.02863 + 0.30673 * c                                       # water that the grains can bind, litres per litre
+    bound, free = min(mv, most), max(mv - most, 0.0)
+    # static permittivity, relaxation (s) and conductivity (S/m) of bound and of free water
+    kinds = [(79.8 - 85.4 * c + 32.7 * c * c, 1.062e-11 + 3.45e-12 * c, 0.3112 + 0.467 * c), (100.0, 8.5e-12, 0.3631 + 1.217 * c)]
+
+    def permittivity(fc):
+        w = 2 * np.pi * np.asarray(fc, float)
+        n = dry
+        for part, (e0, tau, s) in zip((bound, free), kinds):
+            ions = s / (w * _EPS0) if conductivity is None else 0.0
+            n = n + part * (np.sqrt(4.9 + (e0 - 4.9) / (1 + 1j * w * tau) - 1j * ions) - 1)
+        return n * n - (0.0 if conductivity is None else 1j * conductivity / (w * _EPS0))
+
+    return permittivity
+
+
+def _p527(mv, sand, clay, rs, rb, celsius, conductivity):
     a = 0.65                                                           # eq. (64)
     solid = (1.01 + 0.44 * rs) ** 2 - 0.062
     b1 = 1.2748 - 0.00519 * sand - 0.00152 * clay
     b2 = 1.33797 - 0.00603 * sand - 0.00166 * clay
     s1 = 0.0467 + 0.2204 * rb - 0.004111 * sand - 0.006614 * clay
     s2 = -1.645 + 1.939 * rb - 0.0225622 * sand + 0.01594 * clay
-    es, e1, ei, f1, f2 = _debye(None, temperature)
+    es, e1, ei, f1, f2 = _debye(None, celsius)
 
     def permittivity(fc):
         f = np.asarray(fc, float) / 1e9
         x = f / 1.35
         ions = 18 / f * (rs - rb) / (rs * mv)
         w = (es - e1) / (1 + 1j * f / f1) + (e1 - ei) / (1 + 1j * f / f2) + ei
-        real = w.real + ions * x * (s1 - s2) / (1 + x * x)
-        imag = -w.imag + ions * (s2 + (s1 - s2) / (1 + x * x))
+        real, imag = w.real, -w.imag
+        if conductivity is None:
+            real, imag = real + ions * x * (s1 - s2) / (1 + x * x), imag + ions * (s2 + (s1 - s2) / (1 + x * x))
+            if np.any((real <= 0) | (imag <= 0)):
+                raise ValueError("ITU-R P.527-6 gives impossible values for this soil at this frequency (water that amplifies, or "
+                                 'has a negative permittivity): use model="mironov", or a higher frequency')
         e = (1 + rb / rs * (solid ** a - 1) + mv ** b1 * real ** a - mv) ** (1 / a)
-        return e - 1j * (mv ** b2 * np.maximum(imag, 0.0) ** a) ** (1 / a)
+        e = e - 1j * (mv ** b2 * imag ** a) ** (1 / a)
+        return e if conductivity is None else e - 1j * conductivity / (2 * np.pi * f * 1e9 * _EPS0)
 
-    permittivity.__name__ = f"soil with {100 * mv:.0f} % water"
     return permittivity
 
 
@@ -77,10 +123,9 @@ def ohmic(permittivity: float, conductivity: float):
     """Ground with a fixed ``permittivity`` and ``conductivity`` (S/m), as a function of the frequency in Hz."""
     if permittivity < 1 or conductivity < 0:
         raise ValueError("a permittivity of at least 1 and a conductivity of at least 0, please")
-    eps0 = 1 / (4e-7 * math.pi * _C ** 2)
 
     def of(fc):
-        return permittivity - 1j * conductivity / (2 * np.pi * np.asarray(fc, float) * eps0)
+        return permittivity - 1j * conductivity / (2 * np.pi * np.asarray(fc, float) * _EPS0)
 
     of.__name__ = f"ground with {permittivity:g} and {conductivity:g} S/m"
     return of

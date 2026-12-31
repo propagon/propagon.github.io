@@ -205,6 +205,8 @@ def checks(docs):
     r, r2, d = found["road tunnel"]["900 MHz"], found["road tunnel"]["2100 MHz"], found["delay spread (ns)"]
     off = max(abs(v - w) for v, w in zip(*(r["fades_m"][i] for i in (0, 1)))) if len(r["fades_m"]) == 2 else max(abs(v - w) for v, w in r["fades_m"])
     near = d["Slovenia 4.0 GHz, measured"][:8]
+    s, soils = found["sensors in soil"], [v for k, v in found["soils in laboratories"].items() if "not used" not in k]
+    deeper = [v["from_15_to_30_cm_dB"] for v in s.values() if "from_15_to_30_cm_dB" in v]
     rows = [
         ["Road tunnel in France, 900 MHz", f"The signal falls by {-r['slope_dB_per_km'][0]:.1f} dB per kilometre in the measurement and by {-r['slope_dB_per_km'][1]:.1f} dB in Propagon. "
          f"The four deepest fades lie within {off} m of where they were measured. The means over 100 m differ by {r['rms_100m_dB']:.1f} dB."],
@@ -214,7 +216,9 @@ def checks(docs):
         ["Basement tunnel in Sweden, 3.5 GHz", "Does not fit: echoes last {} to {} ns, in Propagon {:.1f} to {:.1f} ns. The tunnel is full of metal pipes and doors, which we do not model.".format(*d["Linkoping, measured"], *d["Linkoping, without pipes and doors"])],
         ["Coal mine in India, 2.4 GHz", f"Not a test: the readings scatter so much that our model ({found['coal mine']['rms_dB']:.1f} dB off) is no better than open air ({found['coal mine']['free_space_rms_dB']:.1f} dB)."],
         ["Coils in a tank of dry sand, 8 MHz", "From 0.4 to 2.2 m apart, the signal differs by {:.0f} dB. This is a test of short distances only.".format(max(found["coils in sand"].values()))],
-        ["Not compared yet", "Corners in mines, buried sensors and rescue calls. And nobody has measured a tunnel on the Moon or Mars."]]
+        ["Buried radios in four fields in Tasmania, 433 MHz", f"The fall with distance from 3 to 200 m fits within {s['over distance']['rms_dB']:.0f} dB. But the step from 15 to 30 cm deep cost {min(v[0] for v in deeper):.0f} to {max(v[0] for v in deeper):.0f} dB in the test and only {min(v[1] for v in deeper):.0f} to {max(v[1] for v in deeper):.0f} dB in Propagon, and from field to field we are off by {s['from field to field']['rms_dB']:.0f} dB."],
+        ["Soils in laboratories, 0.3 to 19 GHz", f"{sum(v['values'] for v in soils)} values. In the middle of every band Propagon finds {min(v['loss_factor_over_measured'] for v in soils):.1f} to {max(v['loss_factor_over_measured'] for v in soils):.1f} times the measured loss factor. Single soils differ from it by a factor of two at 300 MHz, and by less at higher frequencies."],
+        ["Not compared yet", "Corners in mines and rescue calls. And nobody has measured a tunnel on the Moon or Mars."]]
     (OUT / "checks.json").write_text(json.dumps({"road": {"x": list(range(150, 2550, 100)), "computed": clean(a), "measured": clean(b)}, "list": rows}, ensure_ascii=False, indent=0), encoding="utf-8")
     print("\n".join(": ".join(r) for r in rows))
 
