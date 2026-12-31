@@ -32,6 +32,7 @@ import copy
 import dataclasses
 import functools
 import math
+import warnings
 
 import numpy as np
 
@@ -469,8 +470,11 @@ class Line:
         sine = np.linspace(0.0, 1.0, 101)[1:]
         lost = np.nonzero(8.686 * self._weakest(piece, fc, sine) * sine ** 2 * (1 / s.width + 1 / s.height) * near > 35)[0]
         s2 = max(sine[lost[0]] ** 2 if len(lost) else 1.0, 4.5 * s.width / abs(piece.radius), 4.5 * s.height / abs(piece.climb))
-        n = int(1.1 * s.area * k * k * min(s2, 1.0) / (4 * np.pi)) + 24
-        return _any(s, min(self.modes, 20 * math.ceil(n / 20)))
+        weyl = 1.1 * s.area * k * k / (4 * np.pi)
+        least = weyl * max(s.width / abs(piece.radius), s.height / abs(piece.climb))      # with fewer the loss is wrong by more than 1 dB
+        if least > self.modes:
+            warnings.warn(f"the curve needs about {20 * math.ceil(least / 20)} modes at {fc / 1e9:g} GHz: use Line(..., modes=...)", stacklevel=4)
+        return _any(s, min(self.modes, 20 * math.ceil((int(weyl * min(s2, 1.0)) + 24) / 20)))
 
     def _bumpy(self, piece, fc):
         """Distance (m) up to which bumps have wiped out most of what the walls reflect. The modes are of no use there."""

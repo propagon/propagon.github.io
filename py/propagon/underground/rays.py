@@ -37,7 +37,8 @@ class Outline:
         normal, bend = np.zeros((n, 2)), np.zeros(n)
 
         def take(t, ok, which, ny, nz, curvature=0.0):
-            use = ok & (t > -1e-9) & (t < far) & (d[:, 0] * ny + d[:, 1] * nz < 0)      # in a corner the next wall is 0 m away
+            speed = d[:, 0] * ny + d[:, 1] * nz
+            use = ok & (t * speed < 1e-8) & (t < far) & (speed < 0)    # in a corner the next wall is 0 m away, or behind by a rounding
             far[use], part[use] = np.maximum(t[use], 0.0), which
             normal[use, 0], normal[use, 1] = np.broadcast_to(ny, n)[use], np.broadcast_to(nz, n)[use]
             bend[use] = np.broadcast_to(curvature, n)[use]
@@ -72,7 +73,8 @@ class Outline:
                 for ny, nz, t in ((0.0, 1.0, (b.height - p[1]) / d[1]), (1.0, 0.0, (b.y + b.width / 2 - p[0]) / d[0]),
                                   (-1.0, 0.0, (b.y - b.width / 2 - p[0]) / d[0])):
                     y, z = p[0] + t * d[0], p[1] + t * d[1]
-                    use = (t > -1e-9) & (t < far) & (d[0] * ny + d[1] * nz < 0) & (z <= b.height + 1e-9) & (np.abs(y - b.y) <= b.width / 2 + 1e-9)
+                    speed = d[0] * ny + d[1] * nz
+                    use = (t * speed < 1e-8) & (t < far) & (speed < 0) & (z <= b.height + 1e-9) & (np.abs(y - b.y) <= b.width / 2 + 1e-9)
                     far, part = np.where(use, np.maximum(t, 0.0), far), np.where(use, 5 + i, part)
                     normal = np.where(use, np.array([[ny], [nz]]), normal)
         return far, normal, part
