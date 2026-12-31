@@ -35,7 +35,7 @@ from .planets import MARS, MOON, _world
 
 __all__ = ["AU", "SUN_RADIUS", "STATIONS", "MARS_ORBITERS", "BANDS", "CODES", "ELECTRA", "SIGNALS", "View", "Link", "Uplink", "RelayLink", "position", "view", "conjunctions", "sky",
            "station_sky", "sun_height", "local_time", "mars_season", "mars_orbiters", "relay_view", "contact", "stationary_view", "navigation_satellites", "navigation", "dish_gain",
-           "noise_free_delay",            "allowed", "weather_loss_db", "clock_rate", "clock_gain", "remedies", "places"]
+           "noise_free_delay", "allowed", "weather_loss_db", "clock_rate", "clock_gain", "remedies", "places"]
 
 C = 299792458.0
 AU = 1.495978707e11
@@ -568,7 +568,7 @@ class RelayLink:
 # strongest, and its bend in dB per square degree; power in dBW sent past the edge of the Earth. The beams follow the level that NASA's receiver LuGRE measured on
 # the Moon on 3 and 4 March 2025 while satellites moved out of the beam (data: doi 10.5281/zenodo.16411687, CC BY 4.0). It fell as these curves do, within
 # 0.2 dB, down to the limit of the receiver at 21, 29, 19 and 24 degrees. The power is the least that the interface documents guarantee at 5 degrees of elevation on the
-# Earth (-158.5, -157.9, -157.25 and -155.25 dBW), for L5, E1 and E5a the half of it that carries one of the two parts of the signal.
+# Earth: -158.5 dBW for L1, -157.9 for one of the two parts of L5, and for one of the two parts of E1 and E5a half of -157.25 and -155.25.
 SIGNALS = {"L1": ("GPS", 1575.42e6, 14.12, 0.2091, 25.9), "L5": ("GPS", 1176.45e6, 12.44, 0.0540, 24.0),
            "E1": ("Galileo", 1575.42e6, 11.62, 0.1596, 25.2), "E5a": ("Galileo", 1176.45e6, 13.22, 0.1224, 24.6)}
 
@@ -746,8 +746,8 @@ class Link:
     long as several fades and needs much less reserve (:func:`~propagon.spaceweather.fade_margin`).
 
     That is the rate which the level allows a receiver that never loses the phase of the carrier. Closer than about 2.2 degrees at 8.4 GHz and 1 degree at 32 GHz real
-    receivers did lose it: in 1997 the spacecraft NEAR brought down all frames at 2.3 degrees, 54 % at 1.3 and 0 to 3 % at 1.1 degrees, although the level was 6 to 19 dB higher
-    than needed (JPL's report IPN 42-147C). ``proven`` in the result of :meth:`budget` tells the two cases apart. Space agencies send no commands to Mars on such days.
+    receivers did lose it: in 1997 99.7 % of the frames of the spacecraft NEAR arrived at 2.3 degrees, 54 % at 1.3 and 0 to 3 % at 1.1 degrees, although the level was 6 to 19 dB
+    higher than needed (JPL's report IPN 42-147C). ``proven`` in the result of :meth:`budget` tells the two cases apart. Space agencies send no commands to Mars on such days.
 
     ``site``: one of :data:`STATIONS`, ``(latitude, longitude, height)`` or ``"any"`` of NASA's three. Then the elevation follows the turning of the Earth, the
     air is that over the station, and the link rests while the body stands lower than ``min_elevation``. ``weather``: the share of the time for which the link must

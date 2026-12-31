@@ -155,7 +155,7 @@ def moon_noise(fc, gain_dbi, hour=12.0, place=None, distance=3.844e8, diameter=N
     the ground there is cold.
 
     Against the 34 m dish DSS-13 (33 days in 2004 and 2005, IPN Progress Report 42-166C) the mean over the month is right within 1 % at 8.4 and 32 GHz
-    and 8 % too high at 2.3 GHz. The side lobes near the beam were set with the same measurements; without any the noise would be 2, 9 and 18 % lower
+    and 7 % too high at 2.3 GHz. The side lobes near the beam were set with the same measurements; without any the noise would be 2, 9 and 18 % lower
     at 2.3, 8.4 and 32 GHz. The warmth of the ground was not fitted."""
     x, y = 0.0, 0.0
     if place is not None:
