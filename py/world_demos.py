@@ -23,7 +23,7 @@ def planet_link(world="mars", day="2026-01-09", band="X", station="34 m", burst=
     if world == "moon":                                                            # a lander with a dish of 0.5 m and 5 W
         fc = MOON_BANDS[band]
         power, gain = 5.0, ds.dish_gain(0.5, fc)
-    more = dict(station=station if band == "X" else "34 m", weather=float(weather) or None)
+    more = dict(station=station if band == "X" else "34 m", weather=float(weather) or None, block_bits=0)      # one deep fade destroys a block of the code
     link = ds.Link(world, fc, power, gain, burst_sfu=float(burst), **more)
     at = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
     now, v = link.budget(at), ds.view(world, at)
@@ -31,6 +31,9 @@ def planet_link(world="mars", day="2026-01-09", band="X", station="34 m", burst=
     days = np.arange(-span / 2, span / 2 + step / 2, step)
     q = ds.Link(world, fc, power, gain, **more).budget([at + timedelta(days=float(d)) for d in days])
     help_ = ds.remedies(link, at) if world == "mars" else []
+    for r in help_:
+        if r["name"] == "coding over 10 seconds":
+            r["note"] = "the usual codes do not do this, and the receiver must still follow the phase"
     nxt = [c for c in ds.conjunctions(at - timedelta(days=40), at + timedelta(days=860)) if c["end"] >= at] if world == "mars" else []
     m = float(now["scintillation"])
     fading = 20 * np.log10(np.abs(sw.conjunction_fading(fc, float(now["sun_angle"]), 60, 10, seed=1, m=m)) + 1e-6) if m > 0 else np.zeros(600)

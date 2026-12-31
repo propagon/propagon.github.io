@@ -231,7 +231,7 @@ planets.disc_temperature("mars", 32e9)            # Mars, Venus, Jupiter, Saturn
 <pre><code>sw.scintillation(8.42e9, sun_angle=2.0)               # 0.39
 sw.fade_margin(0.39)                                  # dB to keep back
 h = sw.conjunction_fading(8.42e9, 2.0, seconds=60)    # the signal, for your receiver</code></pre>
-<p>How much to keep back depends on how long a block of the code lasts. A short block can fall into one deep fade. A long one sees many fades and good moments, and needs less. The link counts with blocks of 8,920 bits, and <code>block_bits</code> changes that. For a fixed length in units of the fades use <code>sw.fade_margin(0.39, span=1)</code>.</p>
+<p>One deep fade can destroy a whole block of the code. With <code>block_bits=0</code> the link keeps back what 99 % of the time needs: 20 dB at an index of 1. A code that mixes its bits over many fades needs less. For such a code <code>sw.fade_margin(0.39, span=1)</code> gives the reserve for blocks that last as long as one fade, and <code>block_bits</code> sets how many bits are mixed.</p>
 <p>All this says what the strength of the signal allows. Real receivers also lose the phase of the wave. In 1997 JPL sent messages from the spacecraft NEAR past the Sun with 6 to 19 dB in reserve. At 2.3 degrees from the Sun 99.7 % of them arrived, at 1.3 degrees 54 %, and at 1.1 degrees 0 to 3 %. The result of <code>budget</code> therefore has the entry <code>proven</code>. It is true up to an index of 0.3, which is 2.2 degrees from the Sun at 8.4 GHz and 1 degree at 32 GHz. Closer, take the rate as an upper limit.</p>
 <p>The curves are those of NASA's handbook for its ground stations (DSN 810-005, module 106). Two things are ours. First, the handbook prints one number for 32 GHz as -0.25. This gives negative values and does not match its own figure. With -0.025 it does, and we use that. Second, between and above 8.4 and 32 GHz we interpolate. Below 8.4 GHz the curve follows radio telescopes, which find the strongest flicker at 327 MHz about 11 degrees from the Sun. At 2.3 GHz this gives full fading within 3.2 degrees. The spacecraft Galileo lost its link at that frequency from 2.9 degrees before to 5.8 degrees after a conjunction.</p>
 <h2 id="ionosphere">The ionosphere of Mars and solar storms</h2>
@@ -292,9 +292,9 @@ ds.clock_rate("mars", "2027-02-19", against="mars", orbit=400e3)   # a relay aga
 <p>The same formula gives the known gain of the clocks of GPS, 38.6 microseconds a day. The study of NIST from 2025 prints 477 for Mars. Its own formula also gives 488. The printed value is close to the middle between the highest and the lowest gain, not to the average over time. This is our reading.</p>
 <h2 id="help">What helps</h2>
 <ul>
-  <li><b>A higher frequency.</b> At 32 GHz the gas near the Sun disturbs the signal much less. On 9 January 2026 the rate is about 10 times that at 8.4 GHz, with a third of the power.</li>
-  <li><b>Longer codes.</b> A code that spreads each message over 10 seconds sees many fades and needs almost no reserve. This is a limit from theory: the receiver must also follow the phase of the flickering signal.</li>
-  <li><b>Larger or more dishes.</b> A 70 m dish or four of 34 m bring a factor of about 2 on that day: at a higher rate each block gets shorter and can fall into a single fade. Far from the Sun the factor is 4 to 5.</li>
+  <li><b>A higher frequency.</b> At 32 GHz the gas near the Sun disturbs the signal much less. On 9 January 2026 the rate is about 75 times that at 8.4 GHz, with a third of the power.</li>
+  <li><b>Codes that mix.</b> If the bits of 10 seconds are mixed before they are sent, every message sees many fades and needs almost no reserve. The usual codes do not do this. It is a limit from theory: the receiver must also follow the phase of the flickering signal.</li>
+  <li><b>Larger or more dishes.</b> A 70 m dish or four of 34 m bring a factor of 4 to 5.</li>
   <li><b>A relay that looks around the Sun.</b> It keeps contact at a low rate. None exists yet.</li>
   <li><b>Two frequencies at once.</b> <code>ds.noise_free_delay</code> removes the extra delay of the gas from a distance measurement.</li>
   <li><b>In a solar storm on Mars:</b> stay above 100 MHz, or use short waves only when the storm is over.</li>
