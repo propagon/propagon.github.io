@@ -159,12 +159,30 @@ pg.set_backend("torch", device="cuda")          # ray queries on the GPU (2.4 en
         <li><strong>Checks.</strong> Free space is exact. The two-ray ground model matches within 0.5 dB, a wall reflection equals the Fresnel coefficient, and the UTD half-plane matches the Fresnel-Kirchhoff knife edge within 0.001 dB (exactly half the field on the shadow boundary). Scattering is reciprocal, and GPU and CPU blockage agree. Since 2.4 every ray query runs on a BVH engine, checked against NVIDIA Sionna RT: see <a href="../gpu-ray-tracing/">Ray-tracing engine and GPU</a>.</li>
         <li><strong>Limits.</strong> One diffraction per path. Since v2.5, <code>mixed=True</code> adds reflections before and after the diffraction or scattering, and <code>refraction=True</code> lets paths pass through walls (see <a href="../interaction-physics/">interaction physics</a>). Deep shadows can still lack paths; the hybrid module adds the 3GPP stochastic part there.</li>
       </ul>
+      <h2 id="measured-city">Against a measured city</h2>
+      <p>Ofcom measured the signal of one transmitter, 25 m high, on the streets of central London in spring 2017, at six frequencies from 449 MHz to 5.85 GHz. Propagon traced the 5,000 places within 1 km with the settings of the city library, and nothing was adjusted to the measured levels. The errors (rms):</p>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Town</th><th>Transmitter</th><th>Ray tracer</th><th>TR 38.901 UMa formula</th></tr></thead>
+        <tbody>
+          <tr><td>City library: the map of today, heights from open data</td><td>as published</td><td>15.4 dB</td><td>12.0 dB</td></tr>
+          <tr><td>The same</td><td>on the raised road</td><td>15.0 dB</td><td>12.0 dB</td></tr>
+          <tr><td>London of 2015, from a laser survey</td><td>as published</td><td>13.1 dB</td><td>12.0 dB</td></tr>
+          <tr><td>The same</td><td>on the raised road</td><td>11.9 dB</td><td>11.2 dB</td></tr>
+          <tr><td>Of these, places behind buildings (87 %)</td><td></td><td>11.2 dB, mean +1.1 dB</td><td>10.8 dB, mean -8.2 dB</td></tr>
+        </tbody></table></div>
+      <p>A positive mean is a signal predicted too strong. Whole blocks next to the transmitter were torn down after the measurements, and the map of today lacks them. A survey of 2015 still has them. The published position is a building 24 m high, while the van with the mast stood on a raised structure. All six frequencies were strongest on a raised road 60 m away, so the van most likely stood there.</p>
+      <ul>
+        <li><strong>On average the ray tracer is not better than the formula.</strong> With the London of 2015 the difference is small enough to be chance. Behind buildings its mean is close to the measurement, while the formula is 8 dB too weak there, but its single places scatter more.</li>
+        <li><strong>The map matters most.</strong> With the town as it stood, the error falls by 2 to 3 dB. The scene has no trees: nearly one value in ten comes from a place that sees the transmitter in the scene, while something was in the way in the survey. There the signal comes out 14 dB too strong.</li>
+        <li><strong>Waves over several roofs are missing.</strong> For 10 % of the values the tracer finds no path, nearly always behind two or more roof edges. They are not in the table.</li>
+        <li><strong>It is one transmitter in one town.</strong> The numbers per frequency and distance, and the tool that repeats the comparison, are in the <a href="https://github.com/propagon/propagon#ray-tracing-against-a-measured-city">simulator's repository</a>.</li>
+      </ul>
       <p>See the <a href="../../demos/#raytrace">ray tracing demo</a>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/ray-tracing.html">Edit this page on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../site-maps/"><span>Previous</span>3D site maps</a><a class="next" href="../gpu-ray-tracing/"><span>Next</span>Ray-tracing engine</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#measured-city">Against a measured city</a></nav>
 </div>
 </main>
 <footer class="site">
