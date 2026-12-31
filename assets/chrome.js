@@ -28,6 +28,7 @@
     privacy: { label: 'Privacy', at: 'releases' },
     worlds: { label: 'Mars and the Moon', at: 'atlas' },
     underground: { label: 'Underground', at: 'atlas' },
+    sea: { label: 'The sea', at: 'atlas' },
     forum: { label: 'Forum', at: 'releases' }, atlasdocs: { label: 'Atlas docs', at: 'atlas' },
   };
   // The top-bar menu of a page: its own name or its swipe stop, except for these.
