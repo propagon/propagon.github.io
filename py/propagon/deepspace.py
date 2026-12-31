@@ -30,12 +30,12 @@ from pathlib import Path
 
 import numpy as np
 
-from .orbit import Constellation, _utc, ecef_to_enu, gmst, julian_date
+from .orbit import EARTH_RADIUS, Constellation, _utc, ecef_to_enu, gmst, julian_date
 from .planets import MARS, MOON, _world
 
-__all__ = ["AU", "SUN_RADIUS", "STATIONS", "MARS_ORBITERS", "BANDS", "CODES", "ELECTRA", "View", "Link", "Uplink", "RelayLink", "position", "view", "conjunctions", "sky",
-           "station_sky", "sun_height", "local_time", "mars_season", "mars_orbiters", "relay_view", "contact", "stationary_view", "dish_gain", "noise_free_delay",
-           "allowed", "weather_loss_db", "remedies", "places"]
+__all__ = ["AU", "SUN_RADIUS", "STATIONS", "MARS_ORBITERS", "BANDS", "CODES", "ELECTRA", "SIGNALS", "View", "Link", "Uplink", "RelayLink", "position", "view", "conjunctions", "sky",
+           "station_sky", "sun_height", "local_time", "mars_season", "mars_orbiters", "relay_view", "contact", "stationary_view", "navigation_satellites", "navigation", "dish_gain",
+           "noise_free_delay",            "allowed", "weather_loss_db", "clock_rate", "clock_gain", "remedies", "places"]
 
 C = 299792458.0
 AU = 1.495978707e11
@@ -93,10 +93,15 @@ BANDS = {
     "mars": {"to the earth": ((2290, 2300), (8400, 8450), (31800, 32300)), "from the earth": ((2110, 2120), (7145, 7190), (34200, 34700)),
              "ground to orbit": ((390, 405),), "orbit to ground": ((435, 450),)}}
 
-# Loss of clouds, rain and vapour straight up at 32 GHz above that of an average day, in dB, which is not passed in 90, 95 and 99 % of the time: measured with
-# radiometers at the stations from 1990 to 2009 (DSN handbook 810-005, module 105 rev. D, in IPN Progress Report 42-199D, Tables 13 to 17).
-_VAPOUR = {"goldstone": 4.13, "madrid": 6.45, "canberra": 7.38, "white sands": 3.38}          # g/m3 on an average day at the ground, same report, Tables 2 and 3
-_WEATHER = {"goldstone": (0.093, 0.137, 0.419), "madrid": (0.144, 0.419, 1.453), "canberra": (0.174, 0.329, 1.273)}
+# Vapour in g/m3 on an average day at the ground, and loss of vapour, clouds and rain straight up at 32 GHz, above that of an average day, in dB, which is not
+# passed in 90, 95 and 99 % of the time. Goldstone, Madrid and Canberra: measured with radiometers from 1990 to 2009 (DSN handbook 810-005, module 105 rev. D, in
+# IPN Progress Report 42-199D, Tables 2, 3 and 13 to 17); Cebreros lies 10 km from Madrid's station. The others: computed with tools/make_station_weather.py from
+# the world maps of ITU-R P.836-6, P.840-9 and P.837-8, except the vapour at White Sands, which was measured.
+_VAPOUR = {"goldstone": 4.13, "madrid": 6.45, "canberra": 7.38, "cebreros": 6.45, "new norcia": 8.99, "malargue": 4.52, "usuda": 4.71, "jiamusi": 4.20,
+           "kashi": 4.97, "byalalu": 14.57, "white sands": 3.38}
+_WEATHER = {"goldstone": (0.093, 0.137, 0.419), "madrid": (0.144, 0.419, 1.453), "canberra": (0.174, 0.329, 1.273), "cebreros": (0.144, 0.419, 1.453),
+            "new norcia": (0.184, 0.265, 1.430), "malargue": (0.109, 0.198, 0.596), "usuda": (0.303, 0.549, 2.525), "jiamusi": (0.290, 0.403, 1.564),
+            "kashi": (0.112, 0.161, 0.316), "byalalu": (0.181, 0.237, 2.263), "white sands": (0.151, 0.207, 0.338)}
 
 # Eb/N0 in dB that the receivers needed for one wrong bit in a million, their own losses included: the Mars Reconnaissance Orbiter (DESCANSO article 12, 2006)
 CODES = {"turbo 1/6": 0.9, "turbo 1/3": 1.2, "turbo 1/2": 1.9, "convolutional and Reed-Solomon": 3.2, "Reed-Solomon": 6.8}
@@ -170,6 +175,12 @@ def position(body, times, center="sun"):
     return p[0] if single else p
 
 
+def _equinox(d):
+    """Rotation matrices (T, 3, 3) from the axes of the Earth's equator of 2000 to those of the day: precession of the equinoxes (IAU 1976, first order)."""
+    z, th = np.radians(0.640616 * d / 36525), np.radians(0.556753 * d / 36525)
+    return _turn(-z, 2) @ _turn(th, 1) @ _turn(-z, 2)
+
+
 def _axes(world, d):
     """Rotation matrices (T, 3, 3) from the axes of the year 2000 to those fixed to the world: x through its
     prime meridian, z to its north pole."""
@@ -184,10 +195,9 @@ def _axes(world, d):
         ra = 269.9949 + 0.0031 * T + _MOON_WOBBLE[:, 2] @ np.sin(a)
         dec = 66.5392 + 0.0130 * T + _MOON_WOBBLE[:, 3] @ np.cos(a)
         turn = 38.3213 + 13.17635815 * d - 1.4e-12 * d * d + _MOON_WOBBLE[:, 4] @ np.sin(a)
-    elif w.name == "Earth":                                     # precession of the equinoxes (IAU 1976, first order)
-        z, th = np.radians(0.640616 * T), np.radians(0.556753 * T)
+    elif w.name == "Earth":
         spin = np.array([gmst(datetime(2000, 1, 1, 12, tzinfo=timezone.utc) + timedelta(days=float(v) - 69.184 / 86400)) for v in d])
-        return _turn(spin, 2) @ _turn(-z, 2) @ _turn(th, 1) @ _turn(-z, 2)
+        return _turn(spin, 2) @ _equinox(d)
     else:
         raise ValueError(f"the turning of {w.name} is not known here")
     ra, dec, turn = np.radians(ra), np.radians(dec), np.radians(turn % 360)
@@ -290,6 +300,15 @@ def _direction(world, lat, lon, height, targets, d):
     return np.degrees(np.arctan2(p[:, 0], p[:, 1])) % 360, np.degrees(np.arcsin(p[:, 2] / r)), r
 
 
+def _rim(skyline, azimuth):
+    """Elevation in degrees of the skyline ``(azimuths, elevations)`` at ``azimuth``; 0 without a skyline."""
+    if skyline is None:
+        return np.zeros(np.shape(azimuth))
+    a, h = (np.asarray(q, float) for q in skyline)
+    order = np.argsort(a % 360)
+    return np.interp(azimuth, (a % 360)[order], h[order], period=360)
+
+
 def sky(world, lat: float, lon: float, times, height: float = 0.0, target="earth", skyline=None) -> dict:
     """Where ``target`` (``"earth"``) and the Sun stand over a place on ``"mars"`` or the ``"moon"``.
 
@@ -301,12 +320,7 @@ def sky(world, lat: float, lon: float, times, height: float = 0.0, target="earth
     here = _place(world, d)
     az, el, r = _direction(world, lat, lon, height, _place(target, d) - here, d)
     saz, sel, _ = _direction(world, lat, lon, height, -here, d)
-    if skyline is None:
-        floor = np.zeros(len(d))
-    else:
-        a, h = (np.asarray(q, float) for q in skyline)
-        order = np.argsort(a % 360)
-        floor = np.interp(az, (a % 360)[order], h[order], period=360)
+    floor = _rim(skyline, az)
     out = dict(azimuth=az, elevation=el, distance=r, sun_azimuth=saz, sun_elevation=sel,
                sun_angle=_angle(_place(target, d) - here, -here), visible=el > floor)
     return {k: v[0] for k, v in out.items()} if single else out
@@ -346,6 +360,55 @@ def mars_season(times):
     ahead = np.cross(normal, spring)
     ls = np.degrees(np.arctan2(np.sum(-r * ahead, -1), np.sum(-r * spring, -1))) % 360
     return float(ls[0]) if single else ls
+
+
+# ---- clocks ----------------------------------------------------------------------------
+# m3/s2, from JPL's ephemeris DE440. Then what the gravity and the turning of a world cost a clock at sea level (Moon, Mars: at height 0), in s per s:
+# the Earth by definition of the International Astronomical Union, the Moon and Mars from Ashby and Patla (arXiv:2507.21388, Table 2)
+_GM = {"sun": 1.32712440041e20, "jupiter": 1.267127641e17, "saturn": 3.79405848e16, "earth": 3.98600435507e14, "moon": 4.902800118e12, "mars": 4.2828375816e13}
+_GROUND_CLOCK = {"earth": 6.969290134e-10, "moon": 3.13881e-11, "mars": 1.40781e-10}
+
+
+def _slower(body, orbit, d):
+    """Seconds per second that a clock at ``body`` loses against one that rests far from the Sun and all planets."""
+    name = str(getattr(body, "name", body)).lower()
+    if name not in _GROUND_CLOCK:
+        raise ValueError(f"unknown body {body!r}; clocks are known for {', '.join(_GROUND_CLOCK)}")
+
+    def speed(q):
+        return (_place(q, d + 0.05) - _place(q, d - 0.05)) / 8640.0
+    sun = -sum(_GM[q] * speed(q) for q in ("jupiter", "saturn")) / sum(_GM[q] for q in ("sun", "jupiter", "saturn"))      # the big planets pull it around
+    slow = _GM["sun"] / np.linalg.norm(_place(name, d), axis=-1) + 0.5 * np.sum((speed(name) + sun) ** 2, -1)
+    for q in ("earth", "moon", "jupiter"):
+        if q != name:
+            slow = slow + _GM[q] / np.linalg.norm(_place(name, d) - _place(q, d), axis=-1)
+    if orbit is None:
+        return slow / C ** 2 + _GROUND_CLOCK[name]
+    return (slow + 1.5 * _GM[name] / (_world(name).radius + float(np.mean(orbit)))) / C ** 2
+
+
+def clock_rate(body, times, against="earth", orbit=None):
+    """Microseconds a day that a clock on ``body`` gains on one on ``against``; negative if it runs slower.
+
+    A clock runs slower where gravity is strong and when it moves fast. ``body`` and ``against``: ``"earth"``, ``"moon"`` or ``"mars"``, at sea level
+    or height 0. ``orbit``: the clock on ``body`` flies around it instead, in a circle at this height in m or between the two heights ``(low, high)``
+    (mean over one turn).
+
+    Over many years a clock on the Moon gains 56.1 and one on Mars 487.7 microseconds a day, between 344 and 613 over the years, most when Mars is far from
+    the Sun. Ashby and Patla print 56.05 and 477.60 for the same formula and ephemeris. The second is close to the middle between the highest and the lowest
+    value, 478.5, and not to the average over time: our reading. Turyshev (arXiv:2606.13726) estimates 487.9. Left out: the swing within
+    a day as the world turns, up to 2 microseconds on the Earth, and the height of the place, 0.004 microseconds a day per km on Mars."""
+    d, single = _days(times)
+    gain = (_slower(against, None, d) - _slower(body, orbit, d)) * 86400e6
+    return float(gain[0]) if single else gain
+
+
+def clock_gain(body, start, end, against="earth", orbit=None) -> float:
+    """Microseconds that a clock on ``body`` gains on one on ``against`` between two times, as in :func:`clock_rate`."""
+    a, b = _days([start, end])[0]
+    d = np.linspace(a, b, max(int(4 * abs(b - a)), 1) + 1)
+    rate = (_slower(against, None, d) - _slower(body, orbit, d)) * 86400e6
+    return float(np.sum(0.5 * (rate[1:] + rate[:-1])) * (d[1] - d[0]))
 
 
 # ---- relays ----------------------------------------------------------------------------
@@ -394,10 +457,6 @@ def _overhead(satellites, lat, lon, skyline, min_elevation, days, step, start):
     world = _world(satellites.body or "earth")
     n = int(round(days * world.day / step))
     t0 = satellites.epoch if start is None else _utc(start)
-    if skyline is not None:
-        a, h = (np.asarray(q, float) for q in skyline)
-        order = np.argsort(a % 360)
-        a, h = (a % 360)[order], h[order]
     for i in range(0, n, 20000):
         sec = (t0 - satellites.epoch).total_seconds() + step * np.arange(i, min(i + 20000, n))
         p = ecef_to_enu(satellites.ecef(sec), lat, lon, 0.0, world.radius)
@@ -408,7 +467,7 @@ def _overhead(satellites, lat, lon, skyline, min_elevation, days, step, start):
         el = np.degrees(np.arctan2(p[..., 2], flat))
         up = el > min_elevation
         if skyline is not None:
-            up &= el > np.interp(np.degrees(np.arctan2(p[..., 0], p[..., 1])) % 360, a, h, period=360)
+            up &= el > _rim(skyline, np.degrees(np.arctan2(p[..., 0], p[..., 1])) % 360)
         yield el, np.hypot(flat, p[..., 2]), up
 
 
@@ -441,8 +500,7 @@ def stationary_view(world, lat: float, lon: float, skyline=None) -> dict:
     p = ecef_to_enu(np.stack([a * np.cos(east), a * np.sin(east), 0 * east], -1), lat, lon, 0.0, w.radius)
     p = p.reshape(-1, 3)
     el, az = np.degrees(np.arctan2(p[:, 2], np.hypot(p[:, 0], p[:, 1]))), np.degrees(np.arctan2(p[:, 0], p[:, 1])) % 360
-    floor = 0.0 if skyline is None else np.interp(az, np.asarray(skyline[0], float) % 360, np.asarray(skyline[1], float), period=360)
-    return dict(height=a - w.radius, best_elevation=float(el.max()), longitudes=float(np.mean(el > floor) * 360))
+    return dict(height=a - w.radius, best_elevation=float(el.max()), longitudes=float(np.mean(el > _rim(skyline, az)) * 360))
 
 
 # The relay radio Electra of the Mars Reconnaissance Orbiter and of the rovers since 2012 (Proximity-1, 390 to 450 MHz): bit/s and the power in dBm at the antenna
@@ -506,6 +564,98 @@ class RelayLink:
 
 
 # ---- link budget -----------------------------------------------------------------------
+# Navigation satellites of the Earth, heard past its edge: carrier in Hz; angle in degrees off the line to the middle of the Earth at which the main beam is
+# strongest, and its bend in dB per square degree; power in dBW sent past the edge of the Earth. The beams follow the level that NASA's receiver LuGRE measured on
+# the Moon on 3 and 4 March 2025 while satellites moved out of the beam (data: doi 10.5281/zenodo.16411687, CC BY 4.0). It fell as these curves do, within
+# 0.2 dB, down to the limit of the receiver at 21, 29, 19 and 24 degrees. The power is the least that the interface documents guarantee at 5 degrees of elevation on the
+# Earth (-158.5, -157.9, -157.25 and -155.25 dBW), for L5, E1 and E5a the half of it that carries one of the two parts of the signal.
+SIGNALS = {"L1": ("GPS", 1575.42e6, 14.12, 0.2091, 25.9), "L5": ("GPS", 1176.45e6, 12.44, 0.0540, 24.0),
+           "E1": ("Galileo", 1575.42e6, 11.62, 0.1596, 25.2), "E5a": ("Galileo", 1176.45e6, 13.22, 0.1224, 24.6)}
+
+
+def navigation_satellites(systems=("GPS", "Galileo")) -> Constellation:
+    """The satellites of ``"GPS"`` (32, as they flew in March 2025) and ``"Galileo"`` (the 24 places of its reference constellation).
+
+    Use them for how many satellites there are and how often, in any year. For a given day take the two-line elements of that day,
+    ``Constellation.from_tle(text)``: GPS satellites are moved or replaced from time to time, and Galileo's stand up to 2 degrees off their places."""
+    systems = [systems] if isinstance(systems, str) else list(systems)
+    q = json.loads((Path(__file__).parent / "data" / "navigation_orbits.json").read_text(encoding="utf-8"))
+    rows = [r for r in q["satellites"] if r[0].split()[0] in systems]
+    if not rows or set(systems) - {"GPS", "Galileo"}:
+        raise ValueError(f"unknown system in {systems}; known are GPS and Galileo")
+    return Constellation(*np.array([r[1:] for r in rows], float).T, _utc(q["epoch"]), [r[0] for r in rows])
+
+
+def _sends(name: str) -> tuple:
+    """Signals of a satellite, from its name in ours or in a two-line element set."""
+    name = name.upper()
+    if "GAL" in name or "GSAT" in name:
+        return ("E1", "E5a")
+    if "GPS" in name or "NAVSTAR" in name:
+        return ("L1", "L5") if "IIF" in name or "III" in name else ("L1",)
+    return ()
+
+
+def navigation(lat: float, lon: float, times, gain_dbi=15.0, noise_k: float = 290.0, loss_db=0.0, limit: float = 24.0, signals=("L1", "L5", "E1", "E5a"),
+               satellites: Constellation | None = None, height: float = 0.0, skyline=None, lowest: float = 50e3) -> dict:
+    """GPS and Galileo at a place on the Moon, whose antenna looks at the Earth.
+
+    The satellites shine on the Earth, and what passes its edge goes on into space. So one hears only those that stand behind the Earth, a few degrees beside
+    it. ``gain_dbi`` of the antenna, ``noise_k`` of the receiver, ``loss_db`` in cables and in the receiver (gain and loss: one number, or one for each of the
+    ``signals``), ``limit`` in dB-Hz below which the receiver loses a satellite. ``satellites``: :func:`navigation_satellites` by default. ``skyline`` as in
+    :func:`sky`. Signals that pass the Earth less than ``lowest`` m above the ground are left out; below 1000 km its ionosphere still delays them
+    by up to some hundred metres.
+
+    Returns arrays over the times (one time is allowed too): ``satellites``, the number above the limit in at least one signal; ``cn0`` in dB-Hz,
+    ``(signals, satellites, times)``, NaN where nothing arrives; ``dilution_along`` and ``dilution_across``, the error of the place in the direction of the
+    Earth and across it (rms) for each metre of error of the measured distances, infinite with fewer than four satellites. Then ``share``, the part of the times with at least
+    1, 2, ... 8 satellites, and ``names``.
+
+    Side lobes are left out, and the power is the least that is guaranteed: most satellites send more. NASA's receiver LuGRE (15.35 dBi, 14.9 at L5 and E5a)
+    still heard L1 and E1 weaker than this function says for 290 K without losses, by 4 to 5 dB on most of its days in March 2025, and E5a by 3 dB, but L5 as
+    strong; its team also reports lower levels than planned. With these losses the function expects 1.8 satellites on its last three days, which had no part
+    in the fit of the beams, and four or more in 4 % of the time. It followed 1.7, and four or more in 4 %. Only a receiver that finds L5 by itself hears all
+    that is counted here: LuGRE looked for L1 first."""
+    d, single = _days(times)
+    fleet = navigation_satellites() if satellites is None else satellites
+    earth = _place("earth", d)
+    rock = _local("moon", lat, lon)[2] * (MOON.radius + height)
+    here = _place("moon", d) - earth + np.einsum("tji,j->ti", _axes("moon", d), rock)                 # from the middle of the Earth
+    since = d - (julian_date(fleet.epoch) - 2451545.0 + 69.184 / 86400) - 1.3 / 86400                  # sent 1.3 s earlier
+    there = np.einsum("tji,stj->sti", _equinox(d), fleet.eci(since * 86400).reshape(fleet.n_sat, len(d), 3))
+    way = here - there
+    r, high = np.linalg.norm(way, axis=-1), np.linalg.norm(there, axis=-1)
+    off = _angle(way, -there)
+    free = (off > 90) | (high * np.sin(np.radians(off)) > EARTH_RADIUS + lowest)
+    up = np.einsum("ij,tjk,stk->sti", _local("moon", lat, lon), _axes("moon", d), -way)
+    dip = math.degrees(math.acos(MOON.radius / (MOON.radius + max(height, 0.0)))) if skyline is None else 0.0
+    free &= np.degrees(np.arcsin(up[..., 2] / r)) > _rim(skyline, np.degrees(np.arctan2(up[..., 0], up[..., 1])) % 360) - dip
+    gain, loss = np.broadcast_to(gain_dbi, len(signals)), np.broadcast_to(loss_db, len(signals))
+    cn0 = np.full((len(signals), fleet.n_sat, len(d)), np.nan)
+    for k, s in enumerate(signals):
+        _, fc, peak, bend, power = SIGNALS[s]
+        sends = np.array([s in _sends(n) for n in fleet.names])
+        edge = np.degrees(np.arcsin(EARTH_RADIUS * math.cos(math.radians(5)) / high))                    # where the guaranteed power holds
+        level = power - bend * ((off - peak) ** 2 - (edge - peak) ** 2) - 20 * np.log10(4 * np.pi * r * fc / C) + gain[k] - loss[k] - 10 * math.log10(noise_k) - _BOLTZMANN_DB
+        cn0[k] = np.where(free & sends[:, None] & (off < 40), level, np.nan)
+    used = np.nanmax(np.where(np.isnan(cn0), -np.inf, cn0), 0) >= limit
+    n = used.sum(0)
+    along, across = np.full(len(d), np.inf), np.full(len(d), np.inf)
+    line = here / np.linalg.norm(here, axis=-1)[:, None]
+    for t in np.flatnonzero(n >= 4):
+        a = np.c_[way[used[:, t], t] / r[used[:, t], t, None], np.ones(n[t])]
+        try:
+            q = np.linalg.inv(a.T @ a)[:3, :3]
+        except np.linalg.LinAlgError:                                                                  # all in one line
+            continue
+        along[t] = math.sqrt(line[t] @ q @ line[t])
+        across[t] = math.sqrt(max(np.trace(q) - along[t] ** 2, 0.0) / 2)
+    out = dict(satellites=n, cn0=cn0, dilution_along=along, dilution_across=across)
+    if single:
+        out = {k: v[..., 0] for k, v in out.items()}
+    return dict(out, share=np.array([np.mean(n >= k) for k in range(1, 9)]), names=list(fleet.names))
+
+
 def dish_gain(diameter: float, fc: float, efficiency: float = 0.6) -> float:
     """Gain in dBi of a dish of ``diameter`` m."""
     return 10 * math.log10(efficiency * (math.pi * diameter * fc / C) ** 2)
@@ -537,13 +687,14 @@ def allowed(fc: float, body="mars", way: str = "to the earth") -> bool:
 
 def weather_loss_db(fc, share: float = 0.9, site=None) -> float:
     """Loss in dB straight up through clouds, rain and vapour, on top of an average day, that a ground station does not see passed in the ``share`` of the time
-    (0.5 to 0.99). ``site``: ``"goldstone"``, ``"madrid"`` or ``"canberra"``, where it was measured for many years; else the mean of the three.
+    (0.5 to 0.99). ``site``: a name of ``STATIONS``; any other place gets the mean of NASA's three.
 
-    Measured at 31.4 GHz. At 26 GHz it is the same, and below it falls to 0.07 of that at 8.4 GHz, as the loss of clouds does."""
+    NASA measured it for 9 to 16 years at Goldstone, Madrid and Canberra (31.4 GHz). For the other stations it is computed from the ITU's world maps of vapour,
+    clouds and rain. At NASA's three the same calculation comes within 0.04 dB in 90 % of the time, within 0.2 dB in 95 % and within a factor of 1.6 in 99 %.
+    At 26 GHz the loss is taken as at 32 GHz, and below it falls to 0.07 of that at 8.4 GHz, as the loss of clouds does."""
     if not 0.5 <= share <= 0.99:
         raise ValueError("the share of the time must lie between 0.5 and 0.99")
-    key = {"cebreros": "madrid"}.get(str(site).lower(), str(site).lower())
-    rows = _WEATHER.get(key) or tuple(np.mean(list(_WEATHER.values()), 0))
+    rows = _WEATHER.get(str(site).lower()) or tuple(np.mean([_WEATHER[q] for q in _NASA], 0))
     at_32 = np.interp(-math.log10(1 - share), [-math.log10(0.5), 1.0, -math.log10(0.05), 2.0], [0.0, *rows])
     f = fc / 1e9
     scale = (f / 32) ** 2 if f < 8.42 or f > 32 else math.exp(np.interp(math.log(f), np.log([8.42, 26, 32]), [2 * math.log(8.42 / 32), 0, 0]))
@@ -552,8 +703,8 @@ def weather_loss_db(fc, share: float = 0.9, site=None) -> float:
 
 def _clear_air_db(fc, elevation, site=None):
     """Loss through the air of the Earth on an average day; none for an elevation of nan (an antenna in space). Without a ``site``: at sea level with 7.5 g/m3 of
-    vapour. With one: at its height, with the vapour measured there, times 1.17 for thin clouds. That gives the median loss which radiometers measured at NASA's
-    three stations within 0.02 dB straight up (IPN Progress Report 42-199D)."""
+    vapour. With one: at its height, with the vapour at its ground, times 1.05 for thin clouds. That gives the median loss which radiometers measured at NASA's
+    three stations within 0.01 dB straight up at 8.4 and 32 GHz, and within 0.03 dB at 26 GHz (IPN Progress Report 42-199D)."""
     from .absorption import slant_path_loss_db
     e = np.asarray(elevation, float)
     at, up = np.isnan(e), np.where(np.isnan(e), 90.0, e)
@@ -563,8 +714,8 @@ def _clear_air_db(fc, elevation, site=None):
     each = []
     for q in names:
         h = (STATIONS[q.lower()] if isinstance(q, str) else q)[2] / 1e3
-        vapour = _VAPOUR.get(q.lower() if isinstance(q, str) else "", 7.5 * math.exp(-h / 2))
-        each.append(1.17 * slant_path_loss_db(fc / 1e9, up, vapour, h))
+        at_sea = _VAPOUR[q.lower()] * math.exp(h / 2) if isinstance(q, str) else 7.5         # the gas model counts vapour from sea level up, halved every 1.4 km
+        each.append(1.05 * slant_path_loss_db(fc / 1e9, up, at_sea, h))
     return np.where(at, 0.0, np.mean(each, 0))
 
 
@@ -590,9 +741,17 @@ class Link:
     ``max_rate``: bit/s that the radio can send at most. ``burst_sfu``: a radio burst of the Sun;
     ``activity``: F10.7, 69 without spots (:func:`~propagon.spaceweather.solar_flux`).
 
+    Near the Sun the link fades, and a further reserve holds the lost blocks of the code below ``outage``. ``block_bits``: data bits in one block, 8920 in the turbo codes of
+    Mars orbiters; the bits of all blocks together if they are interleaved; 0 if every fade lasts longer than a block. At a few kbit/s a block lasts as
+    long as several fades and needs much less reserve (:func:`~propagon.spaceweather.fade_margin`).
+
+    That is the rate which the level allows a receiver that never loses the phase of the carrier. Closer than about 2.2 degrees at 8.4 GHz and 1 degree at 32 GHz real
+    receivers did lose it: in 1997 the spacecraft NEAR brought down all frames at 2.3 degrees, 54 % at 1.3 and 0 to 3 % at 1.1 degrees, although the level was 6 to 19 dB higher
+    than needed (JPL's report IPN 42-147C). ``proven`` in the result of :meth:`budget` tells the two cases apart. Space agencies send no commands to Mars on such days.
+
     ``site``: one of :data:`STATIONS`, ``(latitude, longitude, height)`` or ``"any"`` of NASA's three. Then the elevation follows the turning of the Earth, the
-    air is that over the station, and the link rests while the body stands lower than ``min_elevation``. ``weather``: the share of the time for which the link must hold (0.5 to 0.99), with the
-    weather that was measured at the stations (:func:`weather_loss_db`). ``place``: latitude and longitude on the Moon of the far end: at the poles the
+    air is that over the station, and the link rests while the body stands lower than ``min_elevation``. ``weather``: the share of the time for which the link must
+    hold (0.5 to 0.99), with the clouds and the rain of the station (:func:`weather_loss_db`). ``place``: latitude and longitude on the Moon of the far end: at the poles the
     station hears much less of the warm Moon than in the middle of the near side, which is the default."""
 
     body: object = "mars"
@@ -609,6 +768,7 @@ class Link:
     burst_sfu: float = 0.0
     activity: float = 69.0
     outage: float = 0.01
+    block_bits: float = 8920.0
     place: tuple | None = None
     site: object = None
     weather: float | None = None
@@ -633,8 +793,9 @@ class Link:
 
     def budget(self, times, seen: View | None = None) -> dict:
         """The link at the ``times``: ``free_space_db``, ``air_db``, ``noise_k`` and its parts ``sun_noise_k`` and ``body_noise_k`` (the warm ground
-        of the Moon or the planet in the beam), ``pr_n0_db`` (dB-Hz), ``scintillation`` (index m near the Sun), ``fade_margin_db`` that holds the outage
-        below ``outage``, ``elevation`` at the station, and ``data_rate`` in bit/s, 0 while the body is too low."""
+        of the Moon or the planet in the beam), ``pr_n0_db`` (dB-Hz), ``scintillation`` (index m near the Sun), ``fade_margin_db`` that holds the lost blocks
+        below ``outage``, ``elevation`` at the station, ``data_rate`` in bit/s, 0 while the body is too low or behind the Sun, and ``proven``: false when the index is
+        0.3 or more, where the receivers of real missions lost many frames (JPL's report IPN 42-153E) and the rate is an upper limit."""
         from . import spaceweather as sw
         v = seen if seen is not None else view(self.body, times)
         r, angle = np.asarray(v.distance), np.asarray(v.sun_angle)
@@ -673,13 +834,29 @@ def _finish(link, v, power, noise, high, **parts) -> dict:
     level = power - free
     pr = level - _BOLTZMANN_DB - 10 * np.log10(noise)
     m = np.where(v.behind_sun, sw.scintillation(link.fc, angle), 0.0)
-    fade = np.vectorize(lambda q: sw.fade_margin(q, link.outage))(m)
     need = CODES[link.bits_db] if isinstance(link.bits_db, str) else link.bits_db
-    rate = np.where(high, np.minimum(10 ** ((pr - need - link.margin_db - fade) / 10), link.max_rate), 0.0)
+    rate, fade = _faded_rate(10 ** ((pr - need - link.margin_db) / 10), m, sw.spectral_broadening(link.fc, np.maximum(angle, 0.01)), link)
+    hidden = v.behind_sun & (angle < np.degrees(np.arcsin(sw.SUN_RADIUS / np.asarray(v.receiver_to_sun))))     # nothing passes through the Sun itself
+    rate = np.where(high & ~hidden, np.minimum(rate, link.max_rate), 0.0)
     out = dict(distance=r, light_time=r / C, sun_angle=angle, free_space_db=free, received_dbm=level + 30, noise_k=noise, pr_n0_db=pr, scintillation=m,
-               fade_margin_db=fade, data_rate=rate, **parts)
+               fade_margin_db=fade, data_rate=rate, proven=m < 0.3, **parts)
     out = {k: np.broadcast_to(q, np.shape(r)) for k, q in out.items()}
-    return {k: (float(q) if np.ndim(q) == 0 else np.array(q)) for k, q in out.items()}
+    return {k: (q.item() if np.ndim(q) == 0 else np.array(q)) for k, q in out.items()}
+
+
+def _faded_rate(steady, m, width, link):
+    """Rate in bit/s and margin for fading in dB, from the rate without fading, the index ``m`` and the ``width`` of the spectrum in Hz. The lower the rate, the longer
+    lasts a block of the code, and the more fades it averages over: the highest rate is found by halving."""
+    from . import spaceweather as sw
+    worst = np.vectorize(lambda q: sw.fade_margin(q, link.outage), otypes=[float])(m)
+    if not link.block_bits:
+        return steady * 10 ** (-worst / 10), worst
+    low, high = -worst, np.zeros(np.shape(worst))                                    # dB against the rate without fading
+    for _ in range(30):
+        mid = (low + high) / 2
+        holds = -worst * sw._margin_left(m, width * link.block_bits / (steady * 10 ** (mid / 10)), link.outage) >= mid
+        low, high = np.where(holds, mid, low), np.where(holds, high, mid)
+    return steady * 10 ** (low / 10), -low
 
 
 @dataclasses.dataclass
@@ -689,7 +866,8 @@ class Uplink:
     ``station``: ``"34 m"`` or ``"70 m"`` antenna of the Deep Space Network with its usual transmitter of 20 kW (0.8 kW at 34 GHz), or the EIRP in dBm.
     ``rx_gain_dbi`` and ``noise_k``: of the receiver at the far end (a spacecraft: 500 K). ``fc``: by default 7.17 GHz, or 7.21 GHz to the Moon.
     ``losses_db``: circuits and pointing. ``bits_db``: 9.6 dB for one wrong bit in 100,000 without a code; near-Earth and Mars radios take 7.8 bit/s to
-    4 kbit/s. The rest as in :class:`Link`. The receiver looks back at the Earth, and near a conjunction the Sun stands behind it."""
+    4 kbit/s. The rest as in :class:`Link`, but without a code (``block_bits`` 0) every bit has to survive the fades on its own.
+    The receiver looks back at the Earth, and near a conjunction the Sun stands behind it."""
 
     body: object = "mars"
     fc: float | None = None
@@ -705,6 +883,7 @@ class Uplink:
     burst_sfu: float = 0.0
     activity: float = 69.0
     outage: float = 0.01
+    block_bits: float = 0.0
     site: object = None
     weather: float | None = None
     min_elevation: float = 10.0
@@ -744,30 +923,35 @@ def remedies(link: Link, time) -> list:
     """What helps a link at a bad moment: dicts with ``name``, ``data_rate`` in bit/s, ``scintillation``, ``sun_angle``
     in degrees and ``note``. The first is the link as it is.
 
-    * the receiver codes over minutes, much longer than one fade, and needs no reserve for fading;
+    * a code over ten seconds, which averages over many fades;
     * a larger antenna, and four antennas of 34 m together;
-    * Ka-band (32 GHz, from the Moon 26 GHz) from the same dish with a third of the power, which turbulence near the Sun disturbs less;
+    * Ka-band (32 GHz, from the Moon 26 GHz) from the same dish with a third of the power, which turbulence near the Sun disturbs less, except when Mars
+      passes closer than about 0.8 degrees from the middle of the Sun (2028, 2030, 2038 and 2040);
     * a relay on the orbit of the Earth 60 degrees ahead or behind (a 5 m dish, 100 W, 300 K), so that no part of the
       way passes near the Sun. The rate is that of the weaker of its two hops. No such relay exists today.
 
+    While Mars is behind the Sun itself, for about a day in 2038, only the relay helps.
     The Moon never stands behind the Sun, so the first and the last are left out for it."""
+    from . import spaceweather as sw
     v, moon = view(link.body, time), _name(link.body) == "moon"
 
-    def row(name, q, seen, note, drop=0.0):
-        b = q.budget(time, seen)
-        rate = min(b["data_rate"] * 10 ** ((b["fade_margin_db"] if drop else 0) / 10), q.max_rate)
-        return dict(name=name, data_rate=float(rate), scintillation=float(b["scintillation"]), sun_angle=float(b["sun_angle"]), note=note)
+    def row(name, q, seen, note, seconds=0.0):
+        b = dataclasses.replace(q, max_rate=math.inf).budget(time, seen)
+        rate = b["data_rate"]
+        if seconds:
+            span = seconds * sw.spectral_broadening(q.fc, b["sun_angle"])
+            rate *= 10 ** ((b["fade_margin_db"] - sw.fade_margin(b["scintillation"], q.outage, span)) / 10)
+        return dict(name=name, data_rate=float(min(rate, q.max_rate)), scintillation=float(b["scintillation"]), sun_angle=float(b["sun_angle"]), note=note)
     out = [row("as it is", link, v, "")]
     if not moon:
-        out.append(row("coding over minutes", link, v, "in theory: it adds minutes of delay, and the receiver must still follow the phase", 1.0))
+        out.append(row("coding over 10 seconds", link, v, "a longer code, or lost blocks sent again; the receiver must still follow the phase", 10.0))
     if link.fc < 20e9 and isinstance(link.station, str):
         if link.station != "70 m":
             out.append(row("70 m antenna", dataclasses.replace(link, station="70 m"), v, "three exist in the world, and the one at Goldstone is out of service since September 2025"))
-        four = row("four 34 m antennas", dataclasses.replace(link, station="34 m"), v, "their signals are added")
-        out.append({**four, "data_rate": min(4 * four["data_rate"], link.max_rate)})
+        out.append(row("four 34 m antennas", dataclasses.replace(link, station="34 m", losses_db=link.losses_db - 10 * math.log10(4)), v, "their signals are added"))
         high = 26.25e9 if moon else 32e9
         ka = dataclasses.replace(link, fc=high, power_w=link.power_w / 3, tx_gain_dbi=link.tx_gain_dbi + 20 * math.log10(high / link.fc), station="34 m")
-        out.append(row("Ka-band", ka, v, "a narrow beam, and rain at the station weakens it"))
+        out.append(row("Ka-band", ka, v, "a narrow beam, and rain at the station weakens it" + ("" if moon else "; very close to the Sun it suffers too")))
     if moon:
         return out
     dish = (dish_gain(5.0, link.fc), 300.0, 5.0)
