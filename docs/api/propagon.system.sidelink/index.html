@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,7 +490,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.system/">propagon.system</a><span>/</span>RAN features</p>
 <h1 class="mod">propagon.system.sidelink</h1>
-<p class="crumb-mod"><code>from propagon.system import sidelink</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/sidelink.py">propagon/system/sidelink.py</a></p>
+<p class="crumb-mod"><code>from propagon.system import sidelink</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/sidelink.py">propagon/system/sidelink.py</a></p>
 <p>Sidelink: NR V2X Mode 2 on the TR 37.885 highway.</p>
 <p>System 3.2, part 4. Vehicles talk to each other directly (PC5) with no base station scheduling them: in resource allocation Mode 2 every vehicle picks its own resources by sensing which ones its neighbours have reserved.</p>
 <ul><li><a href="#Highway"><code>Highway</code></a> and <a href="#drop_vehicles"><code>drop_vehicles</code></a>: the TR 37.885 Annex A highway (3 lanes per direction, 4 m wide, at least 2000 m with wrap-around) and its drop rule of Clause 6.1.2 (gap between vehicles in a lane max{2 m, exponential with mean speed x 2 s}; option A: all type 2 cars, 5 m long, antenna at 1.6 m, 140 km/h);</li><li><a href="#v2v_pathloss"><code>v2v_pathloss</code></a> and the V2V channel of TR 37.885 Clause 6.2: LOS / NLOSv states with the highway LOS probability of Table 6.2-1, the path loss of Table 6.2.1-1 (32.4 + 20 log10 d + 20 log10 fc), log-normal shadowing of 3 dB with the TR 36.885 update S(n) = exp(-D / 25 m) S(n-1) + sqrt(1 - exp(-2 D / 25 m)) N, the NLOSv vehicle blockage loss (case 3, equal antenna and blocker heights: max{0, N(5 + max(0, 15 log10 d - 41), 4)} dB) and Rician fading with the Table 6.2.3-1 K-factors (9 dB LOS, 0 dB NLOSv) on every receive antenna;</li><li><a href="#SidelinkConfig"><code>SidelinkConfig</code></a> and <a href="#simulate_sidelink"><code>simulate_sidelink</code></a>: periodic broadcast with semi-persistent reservations. A vehicle keeps a resource for a reselection counter drawn uniformly in [5, 15] periods for reservation periods of at least 100 ms, or [5, 15] x 100 / max(20, P) for shorter ones (TS 38.321 Clause 5.22.1.1), and reselects with probability 1 - <code>prob_keep</code>. <code>scheme="sensing"</code> is the full-sensing procedure of TS 38.214 Clause 8.1.4: candidates are the resources of the selection window (<code>pdb_ms</code> after the packet arrives); those reserved by a vehicle received above the RSRP threshold, and those in the slot of the vehicle's own transmission (which it could not monitor), are excluded; while fewer than X M_total remain the threshold rises by 3 dB; one of the rest is chosen at random. <code>scheme="random"</code> chooses among all candidates. A packet is received when the receiver is not transmitting in the same slot (half duplex) and the transport block decodes at its effective SINR (MIESM abstraction, interference from every vehicle on the same resource);</li><li><a href="#prr_random_closed_form"><code>prr_random_closed_form</code></a>: the PRR of random selection on a Poisson line of vehicles with Rayleigh fading and path loss exponent 2, where the interference Laplace transform is exp(-lambda q pi d sqrt(T)); the simulator reproduces it in its <code>channel="ideal"</code> mode.</li></ul>
@@ -518,7 +518,7 @@
     min_gap: float = 2.0,
     gap_seconds: float = 2.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sidelink.py#L62">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/sidelink.py#L62">source</a></p>
 <p>TR 37.885 Annex A highway: <code>lanes</code> per direction of <code>lane_width</code>, <code>length</code> with wrap-around; vehicles of <code>vehicle_length</code> at <code>speed_kmh</code> with antennas at <code>antenna_height</code> (option A: type 2).</p>
 <div class="api-meth">
 <h3 class="api-m" id="Highway.lane_y">lane_y</h3>
@@ -552,7 +552,7 @@
     shadow_decorrelation_m: float = 25.0,
     ideal_threshold_db: float | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sidelink.py#L126">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/sidelink.py#L126">source</a></p>
 <p>Broadcast Mode 2 configuration. Defaults follow the TR 38.885 Table A.1-1 profile for periodic broadcast at 6 GHz: 20 MHz, 50 ms between packets, half of the vehicles transmitting, packets of 800 bytes (probability 0.8) or 1200 bytes (0.2) (TR 37.885 periodic model 2 sizes), 4 receive antennas; 30 kHz SCS, 10-PRB subchannels, 23 dBm, 9 dB noise figure, 3 dBi omnidirectional antennas. <code>mcs</code> (table 1) and the largest packet set the subchannels of a reservation. <code>pdb_ms</code>: packet delay budget, the selection window. <code>rsrp_threshold_dbm</code>: the sl-Thres-RSRP value; <code>x_ratio</code>: sl-TxPercentage X; <code>prob_keep</code>: sl-ProbResourceKeep.</p>
 </div>
 <div class="api-obj">
@@ -565,7 +565,7 @@
     pir_s: np.ndarray,
     info: dict = dict()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sidelink.py#L161">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/sidelink.py#L161">source</a></p>
 <p>PRR type 1 per 20 m bin (<code>edges</code>, <code>prr</code>, <code>n</code>), the reasons of the failures (half duplex, collision, low SINR) and the packet inter-reception times (s) within <code>pir_range</code> m.</p>
 <div class="api-meth">
 <h3 class="api-m" id="SidelinkResult.prr_at">prr_at</h3>
@@ -579,13 +579,13 @@
 <div class="api-obj">
 <h2 id="drop_vehicles" class="api-h"><span class="k">def</span>drop_vehicles</h2>
 <div class="api-sig"><b>drop_vehicles</b>(hw: Highway, rng) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sidelink.py#L81">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/sidelink.py#L81">source</a></p>
 <p>Vehicles in every lane: gaps between the rear bumper of one and the front bumper of the next are max{min_gap, Exp(mean speed x gap_seconds)} (TR 37.885 Clause 6.1.2). Returns x, y, direction (+1 / -1) and speed.</p>
 </div>
 <div class="api-obj">
 <h2 id="los_probability_highway" class="api-h"><span class="k">def</span>los_probability_highway</h2>
 <div class="api-sig"><b>los_probability_highway</b>(d) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sidelink.py#L101">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/sidelink.py#L101">source</a></p>
 <p>TR 37.885 Table 6.2-1, highway: min(1, a d^2 + b d + c) up to 475 m (a = 2.1013e-6, b = -0.002, c = 1.0193), max(0, 0.54 - 0.001 (d - 475)) beyond.</p>
 </div>
 <div class="api-obj">
@@ -596,7 +596,7 @@
     scenario: str = 'highway',
     state: str = 'LOS'
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sidelink.py#L111">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/sidelink.py#L111">source</a></p>
 <p>V2V path loss (dB) of TR 37.885 Table 6.2.1-1 (fc in GHz, d in m).</p>
 </div>
 <div class="api-obj">
@@ -611,7 +611,7 @@
     pir_range: float = 320.0,
     vehicles: dict | None = None
 ) -&gt; SidelinkResult</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sidelink.py#L196">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/sidelink.py#L196">source</a></p>
 <p>Broadcast PRR on the highway (see the module docstring). Positions are updated every period; LOS states keep one uniform draw per link, compared with the LOS probability at the current distance. <code>channel="ideal"</code>: path loss exponent 2 (the highway LOS formula), no shadowing or blockage, Rayleigh fading on one antenna and decoding when the SINR exceeds <code>ideal_threshold_db</code>, for the closed-form check.</p>
 </div>
 <div class="api-obj">
@@ -625,7 +625,7 @@
     threshold_db: float,
     snr_1m_db: float
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/sidelink.py#L388">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/sidelink.py#L388">source</a></p>
 <p>PRR at distance <code>d</code> of random selection with the receivers and transmitters a Poisson line (density <code>density_per_m</code>, a share <code>active_share</code> transmitting), Rayleigh fading and path loss exponent 2: P = (1 - a / slots) exp(-T d^2 / SNR_1m) exp(-lambda a pi d sqrt(T) / n_resources), the half-duplex, noise and interference terms.</p>
 </div>
 <p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (11cfa03) by <code>tools/build_api.py</code>.</p>
@@ -645,7 +645,7 @@
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=2c28385e"></script>
+<script src="../../../assets/chrome.js?v=d6e14488"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

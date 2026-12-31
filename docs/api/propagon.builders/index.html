@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,10 +490,10 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon/">propagon</a><span>/</span>More modules</p>
 <h1 class="mod">propagon.builders</h1>
-<p class="crumb-mod"><code>from propagon import builders</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/builders.py">propagon/builders.py</a></p>
+<p class="crumb-mod"><code>from propagon import builders</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/builders.py">propagon/builders.py</a></p>
 <p>Editable channel builders.</p>
 <p><a href="../../api/propagon.simulation/#Simulation.run"><code>Simulation.run</code></a> goes from a layout to channel coefficients in one call. A <a href="#Builder"><code>Builder</code></a> stops in between: it holds the parameters of every link and generates them in stages, so that a stage can be read, changed or reused before the next one.</p>
-<p>========================  ========================================================== stage                     what each <a href="#Link"><code>Link</code></a> then holds ========================  ========================================================== <code>"large_scale"</code>         <code>large_scale</code>: state, loss, K-factor and spreads (<code>lsp</code>) <code>"clusters"</code>            <code>clusters</code>: delays, powers, angles, XPR, phases of the rays <code>"scatterers"</code>          <code>scatterers</code>: first- and last-bounce positions of the rays <code>"channels"</code>            coefficients along the track (<a href="#Builder.channels"><code>Builder.channels</code></a>) ========================  ==========================================================</p>
+<div class="table-wrap"><table class="api-table"><thead><tr><th>stage</th><th>what each <a href="#Link"><code>Link</code></a> then holds</th></tr></thead><tbody><tr><td><code>"large_scale"</code></td><td><code>large_scale</code>: state, loss, K-factor and spreads (<code>lsp</code>)</td></tr><tr><td><code>"clusters"</code></td><td><code>clusters</code>: delays, powers, angles, XPR, phases of the rays</td></tr><tr><td><code>"scatterers"</code></td><td><code>scatterers</code>: first- and last-bounce positions of the rays</td></tr><tr><td><code>"channels"</code></td><td>coefficients along the track (<a href="#Builder.channels"><code>Builder.channels</code></a>)</td></tr></tbody></table></div>
 <p>An unedited builder gives the same channels as <a href="../../api/propagon.simulation/#Simulation.run"><code>Simulation.run</code></a>. Long tracks have one link per segment. Stochastic paths of other scenarios (<a href="#Builder.add_paths"><code>Builder.add_paths</code></a>) and clusters at chosen places (<a href="#Builder.add_clusters"><code>Builder.add_clusters</code></a>) join the paths that are already there.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
@@ -515,7 +515,7 @@
     ground: object = 'auto',
     plan: dict = dict()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/builders.py#L42">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/builders.py#L42">source</a></p>
 <p>Parameters of one transmitter-receiver link (of one track segment).</p>
 <div class="api-meth">
 <h3 class="api-m" id="Link.lsp"><span class="k">property</span>lsp</h3>
@@ -555,7 +555,7 @@
     overlap: float = 0.5,
     transition: str = 'crossfade'
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/builders.py#L157">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/builders.py#L157">source</a></p>
 <p>Links of one or more transmitters and receivers with editable parameters.</p>
 <p class="api-sec">Parameters</p>
 <p>sim: the <a href="../../api/propagon.simulation/#Simulation"><code>Simulation</code></a> (scenario, carrier, options). tx, rx: a transmitter/receiver or a list of them; every pair is a link. pairs: optional list of <code>(i_tx, i_rx)</code> to build only some links. segment_length, overlap, transition: as in <a href="../../api/propagon.simulation/#Simulation.run"><code>Simulation.run</code></a>.</p>
@@ -598,7 +598,7 @@ ch = b.channels()[0][0]</code></pre>
 <div class="api-sig"><b>add_paths</b>(scenario) -&gt; 'Builder'</div>
 <p>Add the paths of another scenario to every link.</p>
 <p>Both sets of scattered paths are kept, with the power each scenario gives them. There is only one direct path and one ground reflection:</p>
-<p>==================  =====================  ================================ existing link       added paths            direct path of the result ==================  =====================  ================================ none                any                    the added one NLOS                NLOS                   none LOS                 NLOS                   unchanged NLOS                LOS                    the added one LOS                 LOS                    replaced by the added one any                 LOS with ground path   direct and ground path both replaced LOS, ground path    LOS without            replaced, ground path removed ==================  =====================  ================================</p>
+<div class="table-wrap"><table class="api-table"><thead><tr><th>existing link</th><th>added paths</th><th>direct path of the result</th></tr></thead><tbody><tr><td>none</td><td>any</td><td>the added one</td></tr><tr><td>NLOS</td><td>NLOS</td><td>none</td></tr><tr><td>LOS</td><td>NLOS</td><td>unchanged</td></tr><tr><td>NLOS</td><td>LOS</td><td>the added one</td></tr><tr><td>LOS</td><td>LOS</td><td>replaced by the added one</td></tr><tr><td>any</td><td>LOS with ground path</td><td>direct and ground path both replaced</td></tr><tr><td>LOS, ground path</td><td>LOS without</td><td>replaced, ground path removed</td></tr></tbody></table></div>
 <p><code>scenario</code> is a name such as <code>"UMi_LOS"</code> (the suffix forces the state), a scenario object, or a <a href="../../api/propagon.simulation/#Simulation"><code>Simulation</code></a> with the same carrier. The large-scale parameters of the links are updated to the combined channel.</p>
 <h3 class="api-m" id="Builder.add_clusters">add_clusters</h3>
 <div class="api-sig"><b>add_clusters</b>(
@@ -643,7 +643,7 @@ ch = b.channels()[0][0]</code></pre>
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=2c28385e"></script>
+<script src="../../../assets/chrome.js?v=d6e14488"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

@@ -74,10 +74,12 @@
     return `<dt>Library</dt><dd>${esc(l.title || l.library)}${doi}</dd>`;
   }
 
+  // "São Paulo", "Zürich" and "Malmø" find the names, which are written without accents
+  const plain = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[øłđıßæœ]/g, c => ({ ø: 'o', ł: 'l', đ: 'd', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe' })[c]);
   function filter() {
-    const q = $('a-q').value.trim().toLowerCase(), ct = $('a-cont').value, env = $('a-env').value, fc = $('a-fc').value;
+    const q = plain($('a-q').value.trim()), ct = $('a-cont').value, env = $('a-env').value, fc = $('a-fc').value;
     const lb = $('a-lib') ? $('a-lib').value : '';
-    shown = all.filter(s => (!q || q.split(/\s+/).every(w => `${s.name} ${s.city} ${s.country}`.toLowerCase().includes(w)))
+    shown = all.filter(s => (!q || q.split(/\s+/).every(w => plain(`${s.name} ${s.city} ${s.country}`).includes(w)))
       && (!lb || s.library === lb)
       && (!ct || s.continent === ct) && (!env || s.environment === env)
       && (!fc || (s.carriers_ghz || []).some(c => Math.abs(c - Number(fc)) < 1e-6)));

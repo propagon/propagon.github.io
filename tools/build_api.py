@@ -36,7 +36,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 OUT = DOCS / "src" / "api"
-GH = "https://github.com/propagon/propagon/blob/main/"
+GH = "https://github.com/propagon/propagon/blob/v{version}/"  # the release, so that the line numbers fit
+VERSION = ""  # of the source, set by build()
 PARAM_SECTIONS = {"parameters", "other parameters", "attributes", "returns", "yields", "raises", "keyword arguments",
                   "args", "arguments", "warns"}
 GROUPS = [  # (title, package prefix) in sidebar order; the first match wins
@@ -410,6 +411,30 @@ def indent_of(line):
     return len(line) - len(line.lstrip())
 
 
+RULE = re.compile(r"\s*={3,}(?: +={3,})+\s*")
+
+
+def table_html(lines, idx, here, page):
+    """A table of a docstring (columns under rules of "="); a row with an empty first column goes on with the row above."""
+    cols = [m.start() for m in re.finditer(r"=+", lines[0])]
+    parts, rows = [], []
+    for line in lines[1:]:
+        if RULE.fullmatch(line):
+            parts.append(rows)
+            rows = []
+        elif line.strip():
+            cells = [line[a:b].strip() for a, b in zip(cols, cols[1:] + [None])]
+            if rows and not cells[0]:
+                rows[-1] = [" ".join(x for x in pair if x) for pair in zip(rows[-1], cells)]
+            else:
+                rows.append(cells)
+    head, body = parts if len(parts) == 2 else ([], sum(parts, []))
+    tr = lambda cells, tag: "<tr>" + "".join(f"<{tag}>{inline(c, idx, here, page)}</{tag}>" for c in cells) + "</tr>"
+    return ('<div class="table-wrap"><table class="api-table">'
+            + (f'<thead>{"".join(tr(c, "th") for c in head)}</thead>' if head else "")
+            + f'<tbody>{"".join(tr(c, "td") for c in body)}</tbody></table></div>')
+
+
 def render_text(lines, idx, here, page):
     """Free text: paragraphs, bullet lists, literal blocks, doctest blocks."""
     out = []
@@ -422,6 +447,14 @@ def render_text(lines, idx, here, page):
             continue
         base = indent_of(line)
         st = line.strip()
+        if RULE.fullmatch(line):
+            rules = [k for k in range(i, n) if RULE.fullmatch(lines[k])]
+            # the last rule of a table has an empty line after it
+            end = next((k for k in rules[1:] if k + 1 >= n or not lines[k + 1].strip()), None)
+            if end is not None:
+                out.append(table_html([x[base:] for x in lines[i:end + 1]], idx, here, page))
+                i = end + 1
+                continue
         if st.startswith(">>>"):
             blk = []
             while i < n and lines[i].strip():
@@ -446,6 +479,8 @@ def render_text(lines, idx, here, page):
             continue
         para = []
         while i < n and lines[i].strip() and indent_of(lines[i]) <= base + (4 if para else 0) and not lines[i].strip().startswith(">>>"):
+            if para and RULE.fullmatch(lines[i]):
+                break
             if para and indent_of(lines[i]) > base and para[-1].rstrip().endswith("::"):
                 break
             if para and (re.match(r"[*\-•] ", lines[i].strip())) and indent_of(lines[i]) == base:
@@ -593,7 +628,7 @@ def sig_html(name, parts, ret="", call=True):
 
 
 def src_link(o, rel):
-    return f'<a class="api-src" href="{GH}{rel}#L{o.line}">source</a>'
+    return f'<a class="api-src" href="{GH.format(version=VERSION)}{rel}#L{o.line}">source</a>'
 
 
 def render_obj(o, idx, mod, rel_of):
@@ -664,6 +699,8 @@ def build(src):
         commit = ""
     version = re.search(r'__version__\s*=\s*"([^"]+)"', (src / "propagon" / "__init__.py").read_text())
     version = version.group(1) if version else ""
+    global VERSION
+    VERSION = version
     rel_cache = {}
 
     def rel_of(o):
@@ -682,7 +719,7 @@ def build(src):
         here = name
         parts = [f'<p class="crumb-mod"><code>import {name}</code>' if name.count(".") == 0 else
                  f'<p class="crumb-mod"><code>from {name.rsplit(".", 1)[0]} import {name.rsplit(".", 1)[1]}</code>']
-        parts[-1] += f' · <a href="{GH}{m.rel}">{m.rel}</a></p>'
+        parts[-1] += f' · <a href="{GH.format(version=VERSION)}{m.rel}">{m.rel}</a></p>'
         parts.append(render_doc(m.doc, idx, here, here))
         classes = [o for o in m.objs if o.kind == "class"]
         funcs = [o for o in m.objs if o.kind != "class"]

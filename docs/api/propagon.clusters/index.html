@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,7 +490,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon/">propagon</a><span>/</span>Clusters and spatial consistency</p>
 <h1 class="mod">propagon.clusters</h1>
-<p class="crumb-mod"><code>from propagon import clusters</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/clusters.py">propagon/clusters.py</a></p>
+<p class="crumb-mod"><code>from propagon import clusters</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/clusters.py">propagon/clusters.py</a></p>
 <p>Small-scale parameters: cluster delays, powers, angles and rays.</p>
 <p>Implements steps 5 to 10 of the TR 38.901 Sec. 7.5 fast-fading procedure. All angles are in degrees.</p>
 <h2 id="contents">Contents</h2>
@@ -520,7 +520,7 @@
     ray_weights: np.ndarray | None = None,
     jones: np.ndarray | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/clusters.py#L78">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/clusters.py#L78">source</a></p>
 <p>Clusters and rays of one link at its reference position.</p>
 <div class="api-meth">
 <h3 class="api-m" id="ClusterSet.n_clusters"><span class="k">property</span>n_clusters</h3>
@@ -535,7 +535,7 @@
 <div class="api-obj">
 <h2 id="ray_offsets" class="api-h"><span class="k">def</span>ray_offsets</h2>
 <div class="api-sig"><b>ray_offsets</b>(M: int) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/clusters.py#L47">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/clusters.py#L47">source</a></p>
 <p>Ray offsets for a 1-deg rms spread: Table 7.5-3 for 20 rays, otherwise symmetric Laplacian quantiles scaled to unit rms (Propagon's extension).</p>
 </div>
 <div class="api-obj">
@@ -552,13 +552,13 @@
     m_max: int = 200,
     sparseness: float = 0.5
 ) -&gt; int</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/clusters.py#L59">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/clusters.py#L59">source</a></p>
 <p>Number of rays per cluster, TR 38.901 eq. (7.6-8) (c_ds in s, spreads in deg).</p>
 </div>
 <div class="api-obj">
 <h2 id="polarization_powers" class="api-h"><span class="k">def</span>polarization_powers</h2>
 <div class="api-sig"><b>polarization_powers</b>(kappa: np.ndarray, rng: np.random.Generator) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/clusters.py#L112">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/clusters.py#L112">source</a></p>
 <p>Polarization power variability eta (TR 38.901 eqs. 7.6-61, 7.6-62).</p>
 <p><code>kappa</code> is the linear XPR per ray; returns (..., 4) powers for the (theta-theta, theta-phi, phi-theta, phi-phi) components, normalised so the expected ray power is unchanged.</p>
 </div>
@@ -579,7 +579,7 @@
     polarization: str = '3gpp',
     alt: dict | None = None
 ) -&gt; ClusterSet</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/clusters.py#L126">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/clusters.py#L126">source</a></p>
 <p>Draw clusters and rays.</p>
 <p><code>lsp</code> holds linear values <code>DS</code> [s], <code>ASD</code>, <code>ASA</code>, <code>ZSD</code>, <code>ZSA</code> [deg] and <code>K</code> [dB]. <code>los_angles</code> holds <code>aod</code>, <code>zod</code>, <code>aoa</code>, <code>zoa</code> of the direct path in degrees.</p>
 <p><code>subpath_method</code>: <code>"legacy"</code> (Table 7.5-3 offsets, equal ray powers, sub-clusters for the two strongest clusters), <code>"laplacian"</code> (offsets widened by sqrt(2) and ray powers weighted towards the cluster centre) or <code>"wideband"</code> (TR 38.901 Sec. 7.6.2.2: uniform offsets, a delay per ray, unequal ray powers; <code>wideband</code> gives <code>bandwidth</code>, <code>d_h</code>, <code>d_v</code>, <code>wavelength</code> and optionally <code>m_max</code> for the ray count of eq. 7.6-8). <code>"mmmagic"</code> (mmMAGIC D2.2 Sec. 4.5.3) draws exponential delays per ray with the cluster delay spread, ray powers that decay with them, and Laplacian angle offsets of equal probability area. Default: the table's <code>SubpathMethod</code> or <code>"legacy"</code>.</p>
@@ -613,7 +613,7 @@
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=2c28385e"></script>
+<script src="../../../assets/chrome.js?v=d6e14488"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

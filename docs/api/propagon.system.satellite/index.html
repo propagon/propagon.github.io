@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,7 +490,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.system/">propagon.system</a><span>/</span>Networks and users</p>
 <h1 class="mod">propagon.system.satellite</h1>
-<p class="crumb-mod"><code>from propagon.system import satellite</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/satellite.py">propagon/system/satellite.py</a></p>
+<p class="crumb-mod"><code>from propagon.system import satellite</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/satellite.py">propagon/system/satellite.py</a></p>
 <p>Single-satellite multi-beam downlink system simulation (TR 38.821 Sec. 6.1.1.3).</p>
 <p>One satellite serves 19 beams (plus two or four wrap tiers of interfering beams) with the beam layout, antenna pattern, EIRP density, terminals and frequency reuse of the TR 38.821 calibration (Sec. 6.1.1.1, the geometry of <a href="../../api/propagon.ntn_calibration/"><code>propagon.ntn_calibration</code></a>). On top of it this module runs a slot-level downlink simulation with the performance-evaluation assumptions of Table 6.1.1.1-7 and Sec. 6.1.1.3:</p>
 <ul><li>users: 10 per beam, uniform in the beam's (UV-plane hexagonal) cell, attached to the strongest beam;</li><li>channel: TR 38.811 rural large scale (LOS probability of Table 6.6.1-1 at the user's elevation, shadow fading and NLOS clutter loss of Tables 6.6.2-x, gaseous absorption) and fast fading with the TR 38.811 K-factor (LOS, Ricean) or Rayleigh (NLOS) on independent sub-bands of the coherence bandwidth 1/(5 DS); handhelds combine two receive branches (Sec. 6.1.1.1), a VSAT dish keeps only the direct path in LOS;</li><li>traffic: FTP model 3 (0.5 Mbyte files, Poisson arrivals) at a target resource utilization (RU, the share of the beam's PRB-slots in use);</li><li>proportional-fair scheduling of one user per beam and slot, CQI delayed by the round trip, outer-loop link adaptation, HARQ with chase combining and <code>harq_processes</code> processes (default: enough to cover the round trip, i.e. RTT / T_slot as in the TR), MCS/TBS and BLER from the System link abstraction.</li></ul>
@@ -532,7 +532,7 @@
     calibration_runs: int = 3,
     max_subbands: int = 16
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/satellite.py#L93">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/satellite.py#L93">source</a></p>
 <p>Settings of <a href="#SatelliteSimulation"><code>SatelliteSimulation</code></a>.</p>
 <p><code>case</code>: TR 38.821 study case (Table 6.1.1.1-9, 1-30); <code>ue_per_beam</code>; <code>resource_utilization</code>: target RU (0-1) of the FTP model 3 load; <code>n_slots</code>: run length; <code>interference</code>: <code>"load"</code> or <code>"full"</code>; <code>los</code>: <code>"tr38811"</code> (rural LOS probability) or <code>"los"</code> (every user LOS, clear sky as the calibration); <code>shadowing</code>, <code>fading</code>; <code>harq_processes</code> (None: RTT / T_slot, never limiting), <code>harq_max_tx</code>, <code>processing_slots</code> (UE and gNB processing added to the round trip of HARQ feedback and CSI), <code>rtt_ms</code> (None: maximum of TR 38.821 Table 4.2-2 for the transparent payload); <code>target_bler</code>, <code>olla_step_db</code>; <code>pf_window</code> (slots); <code>file_bytes</code>; <code>bandwidth_mhz</code> (None: R1-1913244 Table 2 per reuse factor), <code>scs_khz</code>; <code>ue_speed_kmh</code>, <code>rx_branches</code> (None: per terminal); <code>calibration_runs</code> (short runs that set the arrival rate for the target RU); <code>max_subbands</code>.</p>
 <div class="api-meth">
@@ -592,7 +592,7 @@
     files_completed: int,
     prb_per_bit: float = float('nan')
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/satellite.py#L219">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/satellite.py#L219">source</a></p>
 <p>Outcome of one <a href="#SatelliteSimulation.run"><code>SatelliteSimulation.run</code></a>.</p>
 <p><code>served_mbps</code>: bits delivered to each user over the run divided by its duration; <code>upt_mbps</code> / <code>delay_s</code> per completed file; <code>ue_upt_mbps</code>: mean per-file throughput of each user (NaN without a completed file); <code>resource_utilization</code>: used PRB-slots over all PRB-slots of the 19 beams; <code>se_used</code>: delivered bits per used PRB-slot and Hz (bit/s/Hz); <code>geometry_sinr_db</code>: per user, every beam on.</p>
 <div class="api-meth">
@@ -612,7 +612,7 @@
     abstraction=None,
     **kw
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/satellite.py#L273">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/satellite.py#L273">source</a></p>
 <p>Slot-level downlink simulation of one TR 38.821 study case.</p>
 <p><code>abstraction</code>: a <a href="../../api/propagon.system.abstraction/#LinkAbstraction"><code>LinkAbstraction</code></a> (default <a href="../../api/propagon.system.abstraction/#MIESMAbstraction"><code>MIESMAbstraction</code></a>). The drop (users, LOS states, shadowing, fading start) is fixed by <code>seed</code>; <code>run</code> draws the traffic.</p>
 <div class="api-meth">
@@ -639,19 +639,19 @@
 <div class="api-obj">
 <h2 id="sls_tables" class="api-h"><span class="k">def</span>sls_tables</h2>
 <div class="api-sig"><b>sls_tables</b>() -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/satellite.py#L77">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/satellite.py#L77">source</a></p>
 <p>TR 38.821 Tables 6.1.1.3-1/-2, Table 4.2-2 round trips and R1-1913244 (<code>tools/extract_38821_sls.py</code>).</p>
 </div>
 <div class="api-obj">
 <h2 id="reference_38821_sls" class="api-h"><span class="k">def</span>reference_38821_sls</h2>
 <div class="api-sig"><b>reference_38821_sls</b>(case: int, ru: int = 20, source: str = 'huawei')</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/satellite.py#L83">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/satellite.py#L83">source</a></p>
 <p>5/50/95 % UE throughput (Mbit/s) of Table 6.1.1.3-1 (<code>source="huawei"</code>, <code>ru</code> 20 or 50) or 6.1.1.3-2 (<code>"nomor"</code>, case 14 at 20 %); None when the source has no value.</p>
 </div>
 <div class="api-obj">
 <h2 id="compare_38821_sls" class="api-h"><span class="k">def</span>compare_38821_sls</h2>
 <div class="api-sig"><b>compare_38821_sls</b>(result: SatelliteResult, source: str = 'huawei') -&gt; dict | None</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/satellite.py#L749">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/satellite.py#L749">source</a></p>
 <p>Propagon's served-throughput percentiles next to Table 6.1.1.3-1 (<code>source="huawei"</code>; RU rounded to 20 or 50 %) or 6.1.1.3-2 (<code>"nomor"</code>): values, ratios and the target RU of the reference.</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -682,7 +682,7 @@
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=2c28385e"></script>
+<script src="../../../assets/chrome.js?v=d6e14488"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

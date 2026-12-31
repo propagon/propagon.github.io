@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,7 +490,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.link.engine/">propagon.link.engine</a><span>/</span>Links and channels</p>
 <h1 class="mod">propagon.link.engine.e2e</h1>
-<p class="crumb-mod"><code>from propagon.link.engine import e2e</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/e2e.py">propagon/link/engine/e2e.py</a></p>
+<p class="crumb-mod"><code>from propagon.link.engine import e2e</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/e2e.py">propagon/link/engine/e2e.py</a></p>
 <p>Trainable constellations and end-to-end learning (Link 3.4).</p>
 <ul><li><a href="#Constellation"><code>Constellation</code></a> - <code>2**q</code> points (point <code>i</code> carries the bits of <code>i</code>, MSB first, as <a href="../../api/propagon.link.constellations/#Constellation"><code>propagon.link.constellations.Constellation</code></a>), trainable, normalised to unit energy and optionally centred; with <code>probabilistic=True</code> it also learns the symbol probabilities (probabilistic shaping; the energy is normalised under those probabilities);</li><li><a href="#map_bits"><code>map_bits</code></a>, <a href="#symbol_logits"><code>symbol_logits</code></a>, <a href="#demap"><code>demap</code></a> (exact or max-log, with priors) for any points, differentiable with respect to the points and the received symbols;</li><li><a href="#NeuralDemapper"><code>NeuralDemapper</code></a> - a small MLP from (Re y, Im y, noise level) to LLRs;</li><li><a href="#train_geometric"><code>train_geometric</code></a> - geometric shaping: points (and optionally a neural demapper) trained on AWGN with the binary cross-entropy, i.e. maximising the bit-metric decoding rate;</li><li><a href="#train_probabilistic"><code>train_probabilistic</code></a> - probabilistic shaping on a fixed QAM grid: symbol probabilities learned through Gumbel-softmax sampling, maximising H(X) minus the bit cross-entropies (the BMD rate with shaping);</li><li><a href="#train_rl"><code>train_rl</code></a> - training the transmitter without a channel model (Aoudia and Hoydis, 2019): the receiver learns by gradient, the transmitter by a policy gradient from the receiver's per-symbol losses, so the channel can be anything (a non-differentiable fibre, hardware);</li><li><a href="#bmd_rate"><code>bmd_rate</code></a> - BMD rate estimate (bits per symbol) of a batch of LLRs.</li></ul>
 <p>LLRs are ln P0/P1 as everywhere in Propagon Link.</p>
@@ -516,7 +516,7 @@
     probabilistic: bool = False,
     generator=None
 )</div>
-<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/e2e.py#L43">source</a></p>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/e2e.py#L43">source</a></p>
 <p>Trainable constellation. <code>init</code>: a number of bits per symbol (random start), a NumPy <a href="../../api/propagon.link.constellations/#Constellation"><code>Constellation</code></a>, a scheme name ("16qam", "8psk" via <code>Constellation.psk</code>) or an array of points.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Constellation.M"><span class="k">property</span>M</h3>
@@ -539,7 +539,7 @@
 <div class="api-obj">
 <h2 id="NeuralDemapper" class="api-h"><span class="k">class</span>NeuralDemapper</h2>
 <div class="api-sig"><b>NeuralDemapper</b>(q: int, hidden: int = 64, layers: int = 3)</div>
-<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/e2e.py#L147">source</a></p>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/e2e.py#L147">source</a></p>
 <p>MLP demapper: inputs (Re y, Im y, 10 log10 n0 / 10), <code>hidden</code> units, <code>layers</code> layers.</p>
 <div class="api-meth">
 <h3 class="api-m" id="NeuralDemapper.forward">forward</h3>
@@ -550,25 +550,25 @@
 <div class="api-obj">
 <h2 id="map_bits" class="api-h"><span class="k">def</span>map_bits</h2>
 <div class="api-sig"><b>map_bits</b>(bits, points) -&gt; torch.Tensor</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/e2e.py#L96">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/e2e.py#L96">source</a></p>
 <p>Bits <code>(..., n q)</code> to symbols <code>(..., n)</code> with point <code>i</code> = label <code>i</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="symbol_logits" class="api-h"><span class="k">def</span>symbol_logits</h2>
 <div class="api-sig"><b>symbol_logits</b>(y, n0, points, prior=None) -&gt; torch.Tensor</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/e2e.py#L105">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/e2e.py#L105">source</a></p>
 <p><code>-|y - s|^2 / n0</code> <code>(..., n, M)</code> plus log bit priors.</p>
 </div>
 <div class="api-obj">
 <h2 id="demap" class="api-h"><span class="k">def</span>demap</h2>
 <div class="api-sig"><b>demap</b>(y, n0, points, method: str = 'exact', prior=None, log_probs=None) -&gt; torch.Tensor</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/e2e.py#L119">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/e2e.py#L119">source</a></p>
 <p>LLRs ln P0/P1 <code>(..., n q)</code>; <code>log_probs</code> adds log symbol probabilities (shaping).</p>
 </div>
 <div class="api-obj">
 <h2 id="bmd_rate" class="api-h"><span class="k">def</span>bmd_rate</h2>
 <div class="api-sig"><b>bmd_rate</b>(llr, bits, q: int, entropy=None) -&gt; torch.Tensor</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/e2e.py#L139">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/e2e.py#L139">source</a></p>
 <p>BMD rate (bits per symbol) of LLRs <code>(..., n q)</code> for the sent <code>bits</code>: <code>H - sum_b E[log2(1 + exp(-(1 - 2b) L))]</code>, <code>H = q</code> (uniform) or <code>entropy</code> (shaping).</p>
 </div>
 <div class="api-obj">
@@ -586,7 +586,7 @@
     log_every: int = 50,
     callback=None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/e2e.py#L179">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/e2e.py#L179">source</a></p>
 <p>Train the points (and <code>demapper</code>, a <a href="#NeuralDemapper"><code>NeuralDemapper</code></a>, if given; otherwise the exact demapper on the current points) with the bit cross-entropy on AWGN at <code>snr_db</code> (a number or a <code>(lo, hi)</code> range drawn per example). <code>channel(x, n0, gen)</code> replaces AWGN. Returns the history <code>[(step, BMD rate), ...]</code>.</p>
 </div>
 <div class="api-obj">
@@ -603,7 +603,7 @@
     log_every: int = 50,
     geometric: bool = False
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/e2e.py#L211">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/e2e.py#L211">source</a></p>
 <p>Learn the symbol probabilities (and the points with <code>geometric=True</code>) on AWGN, maximising <code>H(X) - sum_b E[bce_b]</code> (the BMD rate with shaping). Symbols are drawn with the straight-through Gumbel-softmax; the demapper is exact and knows the probabilities. <code>const</code> needs <code>probabilistic=True</code>. Returns the history <code>[(step, rate, H), ...]</code>.</p>
 </div>
 <div class="api-obj">
@@ -622,7 +622,7 @@
     seed: int = 0,
     log_every: int = 50
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/e2e.py#L246">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/e2e.py#L246">source</a></p>
 <p>Alternating training without a channel gradient: the receiver (<code>demapper</code>) on the bit cross-entropy, the transmitter by the policy gradient of a Gaussian exploration <code>x + sqrt(sigma^2 / 2)</code> noise (Aoudia and Hoydis, 2019). <code>channel(x, gen)</code> is any function, run under <code>torch.no_grad</code>. Returns <code>[(step, BMD rate), ...]</code>.</p>
 </div>
 <p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (11cfa03) by <code>tools/build_api.py</code>.</p>
@@ -642,7 +642,7 @@
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=2c28385e"></script>
+<script src="../../../assets/chrome.js?v=d6e14488"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

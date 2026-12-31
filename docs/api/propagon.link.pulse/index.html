@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,7 +490,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.link/">propagon.link</a><span>/</span>Modulation and waveforms</p>
 <h1 class="mod">propagon.link.pulse</h1>
-<p class="crumb-mod"><code>from propagon.link import pulse</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py">propagon/link/pulse.py</a></p>
+<p class="crumb-mod"><code>from propagon.link import pulse</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py">propagon/link/pulse.py</a></p>
 <p>Pulse shaping, windows, resampling and spectra (Link 3.4).</p>
 <p>Single-carrier signal processing on the last axis of NumPy arrays:</p>
 <ul><li>pulses: <a href="#rc_pulse"><code>rc_pulse</code></a> (raised cosine), <a href="#rrc_pulse"><code>rrc_pulse</code></a> (root raised cosine), <a href="#sinc_pulse"><code>sinc_pulse</code></a>, and <a href="#Filter"><code>Filter</code></a>, which holds any taps with an optional window and unit-energy normalisation and applies them by convolution (<code>"full"</code>, <code>"same"</code> or <code>"valid"</code>), optionally conjugated (matched filter);</li><li>windows: <a href="#window"><code>window</code></a> (<code>"hann"</code>, <code>"hamming"</code>, <code>"blackman"</code>, <code>"kaiser"</code> or custom coefficients), the periodic definitions <code>w_n</code> for <code>0 &lt;= n &lt; N</code>;</li><li>resampling: <a href="#upsample"><code>upsample</code></a> (<code>sps - 1</code> zeros after every sample), <a href="#downsample"><code>downsample</code></a> (offset, step and an optional number of symbols);</li><li>spectra: <a href="#empirical_psd"><code>empirical_psd</code></a> (averaged squared unitary DFT over all leading axes), <a href="#empirical_aclr"><code>empirical_aclr</code></a> (out-of-band over in-band power) and <a href="#Filter.aclr"><code>Filter.aclr</code></a> (the ACLR of i.i.d. symbols shaped by the filter), <a href="#convolve"><code>convolve</code></a>, unitary <a href="#fft"><code>fft</code></a> / <a href="#ifft"><code>ifft</code></a>.</li></ul>
@@ -525,7 +525,7 @@ print(rrc.aclr(), pulse.empirical_aclr(tx, oversampling=4))</code></pre>
 <div class="api-obj">
 <h2 id="Filter" class="api-h"><span class="k">class</span>Filter</h2>
 <div class="api-sig"><b>Filter</b>(taps, sps: int, window=None, normalize: bool = True, span: int | None = None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py#L193">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py#L193">source</a></p>
 <p>A pulse-shaping filter: <code>taps</code> (real or complex) at <code>sps</code> samples per symbol, an optional <code>window</code> (name or coefficients) and unit-energy normalisation.</p>
 <p><code>Filter.rc(span, sps, beta)</code>, <code>Filter.rrc(span, sps, beta)</code> and <code>Filter.sinc(span, sps)</code> build the standard pulses; <code>Filter(taps, sps)</code> any other. Calling it convolves the last axis (<code>padding</code> as in <a href="#convolve"><code>convolve</code></a>, <code>conjugate=True</code> for the matched filter of a complex pulse).</p>
 <div class="api-meth">
@@ -566,55 +566,55 @@ print(rrc.aclr(), pulse.empirical_aclr(tx, oversampling=4))</code></pre>
 <div class="api-obj">
 <h2 id="window" class="api-h"><span class="k">def</span>window</h2>
 <div class="api-sig"><b>window</b>(kind, n: int, beta: float = 8.0) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py#L43">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py#L43">source</a></p>
 <p>Window of length <code>n</code>: <code>"hann"</code> (sin^2(pi n / N)), <code>"hamming"</code> (a0 = 25/46), <code>"blackman"</code> (exact Blackman, 7938/18608, 9240/18608, 1430/18608), <code>"kaiser"</code> (shape <code>beta</code>, symmetric) or an array of <code>n</code> custom coefficients.</p>
 </div>
 <div class="api-obj">
 <h2 id="filter_length" class="api-h"><span class="k">def</span>filter_length</h2>
 <div class="api-sig"><b>filter_length</b>(span: int, sps: int) -&gt; int</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py#L66">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py#L66">source</a></p>
 <p>Taps of a filter spanning <code>span</code> symbols at <code>sps</code> samples per symbol (odd).</p>
 </div>
 <div class="api-obj">
 <h2 id="rc_pulse" class="api-h"><span class="k">def</span>rc_pulse</h2>
 <div class="api-sig"><b>rc_pulse</b>(t, beta: float) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py#L78">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py#L78">source</a></p>
 <p>Raised-cosine pulse at times <code>t</code> (in symbols), roll-off <code>0 &lt;= beta &lt;= 1</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="rrc_pulse" class="api-h"><span class="k">def</span>rrc_pulse</h2>
 <div class="api-sig"><b>rrc_pulse</b>(t, beta: float) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py#L92">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py#L92">source</a></p>
 <p>Root-raised-cosine pulse at times <code>t</code> (in symbols), roll-off <code>0 &lt; beta &lt;= 1</code> (<code>beta = 0</code> gives the sinc pulse).</p>
 </div>
 <div class="api-obj">
 <h2 id="sinc_pulse" class="api-h"><span class="k">def</span>sinc_pulse</h2>
 <div class="api-sig"><b>sinc_pulse</b>(t) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py#L112">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py#L112">source</a></p>
 <p>Sinc pulse <code>sin(pi t) / (pi t)</code> at times <code>t</code> (in symbols).</p>
 </div>
 <div class="api-obj">
 <h2 id="convolve" class="api-h"><span class="k">def</span>convolve</h2>
 <div class="api-sig"><b>convolve</b>(x, h, padding: str = 'full', axis: int = -1) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py#L117">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py#L117">source</a></p>
 <p>Convolve <code>x</code> along <code>axis</code> with the 1-D kernel <code>h</code>; <code>padding</code> <code>"full"</code> (N + K - 1), <code>"same"</code> (N, centred on tap <code>(K - 1) // 2</code> for odd K, <code>K // 2 - 1</code> for even K) or <code>"valid"</code> (N - K + 1).</p>
 </div>
 <div class="api-obj">
 <h2 id="fft" class="api-h"><span class="k">def</span>fft</h2>
 <div class="api-sig"><b>fft</b>(x, axis: int = -1) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py#L145">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py#L145">source</a></p>
 <p>Unitary DFT along <code>axis</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="ifft" class="api-h"><span class="k">def</span>ifft</h2>
 <div class="api-sig"><b>ifft</b>(x, axis: int = -1) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py#L150">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py#L150">source</a></p>
 <p>Unitary inverse DFT along <code>axis</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="upsample" class="api-h"><span class="k">def</span>upsample</h2>
 <div class="api-sig"><b>upsample</b>(x, sps: int, axis: int = -1) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py#L155">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py#L155">source</a></p>
 <p>Insert <code>sps - 1</code> zeros after every sample along <code>axis</code>.</p>
 </div>
 <div class="api-obj">
@@ -626,13 +626,13 @@ print(rrc.aclr(), pulse.empirical_aclr(tx, oversampling=4))</code></pre>
     n_symbols: int | None = None,
     axis: int = -1
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py#L163">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py#L163">source</a></p>
 <p>Every <code>sps</code>-th sample from <code>offset</code> along <code>axis</code>, the first <code>n_symbols</code> of them.</p>
 </div>
 <div class="api-obj">
 <h2 id="empirical_psd" class="api-h"><span class="k">def</span>empirical_psd</h2>
 <div class="api-sig"><b>empirical_psd</b>(x, oversampling: float = 1.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py#L171">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py#L171">source</a></p>
 <p><code>(f, psd)</code>: the squared unitary DFT along the last axis averaged over the others, centred, with <code>f</code> from <code>-oversampling / 2</code> to <code>oversampling / 2</code> (symbol rate = 1).</p>
 </div>
 <div class="api-obj">
@@ -643,7 +643,7 @@ print(rrc.aclr(), pulse.empirical_aclr(tx, oversampling=4))</code></pre>
     f_min: float = -0.5,
     f_max: float = 0.5
 ) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/pulse.py#L183">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/pulse.py#L183">source</a></p>
 <p>Adjacent-channel leakage ratio (linear): power outside <code>[f_min, f_max]</code> over the power inside, from <a href="#empirical_psd"><code>empirical_psd</code></a> (bins exactly on an edge count in neither).</p>
 </div>
 <p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (11cfa03) by <code>tools/build_api.py</code>.</p>
@@ -663,7 +663,7 @@ print(rrc.aclr(), pulse.empirical_aclr(tx, oversampling=4))</code></pre>
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=2c28385e"></script>
+<script src="../../../assets/chrome.js?v=d6e14488"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

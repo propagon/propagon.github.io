@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,7 +490,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.stack/">propagon.stack</a><span>/</span>Internet and applications</p>
 <h1 class="mod">propagon.stack.congestion</h1>
-<p class="crumb-mod"><code>from propagon.stack import congestion</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py">propagon/stack/congestion.py</a></p>
+<p class="crumb-mod"><code>from propagon.stack import congestion</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/congestion.py">propagon/stack/congestion.py</a></p>
 <p>Congestion control of TCP: how much data a sender may have on the way.</p>
 <p>Four algorithms, chosen by name:</p>
 <ul><li><code>"cubic"</code>: CUBIC (RFC 8312), the default of Linux, Windows and Apple's systems, with the hybrid slow start of Ha and Rhee;</li><li><code>"bbr"</code>: BBR version 1 (Cardwell et al., "BBR: Congestion-Based Congestion Control", ACM Queue 14(5), 2016) with the parameters of the Linux kernel, without its detection of traffic policers;</li><li><code>"reno"</code>: the standard algorithm of RFC 5681;</li><li><code>"l4s"</code>: a scalable control for networks that mark packets early instead of letting a queue grow (RFC 9330, RFC 9331): the window rule and the feedback of DCTCP (RFC 8257), with pacing.</li></ul>
@@ -525,14 +525,14 @@
     marked: int = 0,
     state: str = 'open'
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L31">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/congestion.py#L31">source</a></p>
 <p>What one acknowledgement tells the congestion control.</p>
 <p><code>now</code> (s); <code>acked</code>: segments that were delivered according to it; <code>advanced</code>: some of them in order (selective acknowledgements alone open no window, unless the path changes the order of the packets); <code>rtt</code>: round-trip time of the latest segment among them (s) or None; <code>srtt</code>: smoothed round-trip time (s); <code>in_flight</code> and <code>before</code>: segments on the way after and before it; <code>limited</code>: the window, not the application, limits the sender; <code>new_round</code>: data sent after the previous round ended were acknowledged; <code>rate</code>: measured delivery rate (segments/s) or None, <code>idle</code>: the application limited that measurement; <code>delivered</code>: segments delivered so far, <code>at_send</code>: the same when the measured segment was sent; <code>lost</code>: segments found lost now; <code>marked</code>: segments among <code>acked</code> that saw congestion; <code>state</code>: <code>"open"</code>, <code>"cwr"</code>, <code>"recovery"</code> or <code>"loss"</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="CongestionControl" class="api-h"><span class="k">class</span>CongestionControl</h2>
 <div class="api-sig"><b>CongestionControl</b>(window: int = 10, paced: bool = False)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L66">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/congestion.py#L66">source</a></p>
 <p>Base class. <code>window</code>: initial window (segments, RFC 6928); <code>paced</code>: spread the segments over the round-trip time, at twice the window per round trip in slow start and 1.2 times after it (the factors of Linux).</p>
 <p><code>cwnd</code> and <code>ssthresh</code>: congestion window and slow start threshold (segments); <code>rate</code>: pacing rate (segments/s) or None; <code>ecn</code>: None, <code>"classic"</code> (RFC 3168) or <code>"l4s"</code>; <code>own_recovery</code>: the algorithm sets its window during loss recovery itself instead of leaving it to the proportional rate reduction of RFC 6937; <code>quiet</code>: it slows down on purpose, and what is measured now is not the rate of the path.</p>
 <div class="api-meth">
@@ -561,7 +561,7 @@
 <div class="api-obj">
 <h2 id="Reno" class="api-h"><span class="k">class</span>Reno</h2>
 <div class="api-sig"><b>Reno</b>(...)</div>
-<p class="api-bases">Bases: <a href="#CongestionControl"><code>CongestionControl</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L149">source</a></p>
+<p class="api-bases">Bases: <a href="#CongestionControl"><code>CongestionControl</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/congestion.py#L149">source</a></p>
 <p>The standard congestion control of RFC 5681.</p>
 </div>
 <div class="api-obj">
@@ -572,7 +572,7 @@
     hystart: bool = True,
     fast_convergence: bool = True
 )</div>
-<p class="api-bases">Bases: <a href="#CongestionControl"><code>CongestionControl</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L154">source</a></p>
+<p class="api-bases">Bases: <a href="#CongestionControl"><code>CongestionControl</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/congestion.py#L154">source</a></p>
 <p>CUBIC (RFC 8312). Three details follow the Linux kernel instead: K counts from the window at the start of the growth, so that the curve begins there also after a timeout; the window grows by at most half a segment per acknowledged segment, and by at least 5 % per round trip as long as no loss has shown the limit. <code>hystart</code>: leave slow start when the delay rises or the acknowledgements of a round span half of the smallest round-trip time (Ha and Rhee, "Taming the elephants: New TCP slow start", Computer Networks 55(9), 2011), with the thresholds of Linux.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Cubic.on_ack">on_ack</h3>
@@ -596,7 +596,7 @@
 <div class="api-obj">
 <h2 id="Bbr" class="api-h"><span class="k">class</span>Bbr</h2>
 <div class="api-sig"><b>Bbr</b>(window: int = 10, paced: bool = True, seed: int | None = 0)</div>
-<p class="api-bases">Bases: <a href="#CongestionControl"><code>CongestionControl</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L235">source</a></p>
+<p class="api-bases">Bases: <a href="#CongestionControl"><code>CongestionControl</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/congestion.py#L235">source</a></p>
 <p>BBR version 1: send at the measured bottleneck rate and keep about two bandwidth-delay products on the way, whatever is lost. <code>modes</code>: <code>"startup"</code> (double the rate every round), <code>"drain"</code>, <code>"probe_bw"</code> (a cycle of eight round trips, one 25 % faster and one 25 % slower), <code>"probe_rtt"</code> (every 10 s, 0.2 s with four segments). <code>seed</code>: the cycle starts in a random phase.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Bbr.bandwidth"><span class="k">property</span>bandwidth</h3>
@@ -630,7 +630,7 @@
 <div class="api-obj">
 <h2 id="Scalable" class="api-h"><span class="k">class</span>Scalable</h2>
 <div class="api-sig"><b>Scalable</b>(window: int = 10, paced: bool = True, g: float = 1 / 16)</div>
-<p class="api-bases">Bases: <a href="#CongestionControl"><code>CongestionControl</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L433">source</a></p>
+<p class="api-bases">Bases: <a href="#CongestionControl"><code>CongestionControl</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/congestion.py#L433">source</a></p>
 <p>A scalable congestion control for L4S (RFC 9331 Section 4): it reacts to the share of marked packets, so that a network that marks at a queue of a few milliseconds keeps the queue there. The window rule is that of DCTCP (RFC 8257): <code>alpha</code>, the smoothed share of marked segments, changes with the weight <code>g</code> once per round trip, and a round trip with marks shrinks the window by <code>alpha / 2</code>. A loss halves it.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Scalable.on_ack">on_ack</h3>
@@ -642,7 +642,7 @@
 <div class="api-obj">
 <h2 id="make_congestion" class="api-h"><span class="k">def</span>make_congestion</h2>
 <div class="api-sig"><b>make_congestion</b>(kind, **kw) -&gt; CongestionControl</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/congestion.py#L467">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/congestion.py#L467">source</a></p>
 <p>A congestion control from its name (<code>"cubic"</code>, <code>"bbr"</code>, <code>"reno"</code>, <code>"l4s"</code>), from a class, or from a function that returns one; <code>kw</code>: its arguments.</p>
 </div>
 <p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (11cfa03) by <code>tools/build_api.py</code>.</p>
@@ -662,7 +662,7 @@
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=2c28385e"></script>
+<script src="../../../assets/chrome.js?v=d6e14488"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

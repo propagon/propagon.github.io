@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,7 +490,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.stack/">propagon.stack</a><span>/</span>Running a simulation</p>
 <h1 class="mod">propagon.stack.driver</h1>
-<p class="crumb-mod"><code>from propagon.stack import driver</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py">propagon/stack/driver.py</a></p>
+<p class="crumb-mod"><code>from propagon.stack import driver</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/driver.py">propagon/stack/driver.py</a></p>
 <p>The protocol stacks of all users over a slot-based radio.</p>
 <p><a href="#StackDriver"><code>StackDriver</code></a> sits between a traffic table (<a href="../../api/propagon.system.traffic/#Packets"><code>propagon.system.Packets</code></a>) and a radio that works in slots: the network simulation <a href="../../api/propagon.system.duplex_sim/#DuplexSimulation"><code>propagon.system.DuplexSimulation</code></a> or the simple <a href="../../api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a>. For the radio it looks like two transmit buffers, one per link direction; behind them every transport block is a real MAC PDU. Uplink data are scheduled only after the network learns about them from scheduling requests and buffer status reports, and RLC status reports travel on the opposite link. Apps (<a href="../../api/propagon.stack.apps/"><code>propagon.stack.apps</code></a>) can take the place of the traffic table, or run next to it.</p>
 <h2 id="contents">Contents</h2>
@@ -511,7 +511,7 @@
     lead: np.ndarray,
     dl: np.ndarray | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L32">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/driver.py#L32">source</a></p>
 <p>When things may happen, per slot of a period of P slots and per user group (cell) c. <code>ul</code> (C, P): slots with a PUSCH; <code>sr</code> (C, P): slots with an SR occasion; <code>sr_end</code> (C, P): time from the slot start until the request has arrived (s); <code>lead</code> (C, P): slots between a PUSCH slot and the slot of its grant; <code>slot_s</code>; <code>dl</code> (C, P): slots with a PDSCH.</p>
 <div class="api-meth">
 <h3 class="api-m" id="SlotClock.from_masks"><span class="k">classmethod</span>from_masks</h3>
@@ -541,7 +541,7 @@
     internet: Internet | None = None,
     capture=()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L105">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/driver.py#L105">source</a></p>
 <p>Protocol stacks of <code>n_users</code> users fed by <code>traffic</code> (a table of packets, or None) and by <code>apps</code>.</p>
 <p><code>flows</code>: traffic flow name -&gt; 5QI, <a href="../../api/propagon.stack.tables/#FiveQI"><code>FiveQI</code></a>, a pair of one of them and a network slice (<a href="../../api/propagon.stack.slices/#Slice"><code>Slice</code></a>), or <a href="../../api/propagon.stack.bearers/#BearerConfig"><code>BearerConfig</code></a>; flows with the same value share a bearer, and so do apps (<a href="../../api/propagon.stack.apps/#App"><code>propagon.stack.App</code></a>) with the same <code>qos</code>. <code>internet</code>: the way to the servers of the apps (<a href="../../api/propagon.stack.internet/#Internet"><code>Internet</code></a>); <code>capture</code>: users whose apps' IP packets are kept for <a href="../../api/propagon.stack.pcap/#write_ip_pcap"><code>propagon.stack.write_ip_pcap</code></a> (True: all). <code>mtu</code>: largest IP packet (bytes). Times in seconds: <code>tx_delay</code> from the arrival of a packet until it can enter a transport block, <code>rx_delay</code> from the end of a transport block until it is decoded, <code>sched_delay</code> until the scheduler can use a report in it. <code>k2</code>: grant-to-PUSCH distance in slots. <code>sr_period</code>: slots between the SR occasions of a user; <code>grant</code>: <code>"dynamic"</code> (scheduling requests and buffer status reports) or <code>"configured"</code> (uplink resources without asking, as with configured grants). <code>harq_s</code>: longest time HARQ takes, for <a href="../../api/propagon.stack.bearers/#bearer_for"><code>bearer_for</code></a>; <code>sdap</code>: bearers carry SDAP headers; <code>record</code>: users whose MAC PDUs are kept in <code>log</code> for <a href="../../api/propagon.stack.pcap/#write_pcap"><code>propagon.stack.write_pcap</code></a> (True: all).</p>
 <div class="api-meth">
@@ -583,7 +583,7 @@
 <div class="api-obj">
 <h2 id="QosScheduler" class="api-h"><span class="k">class</span>QosScheduler</h2>
 <div class="api-sig"><b>QosScheduler</b>(gain: float = 10.0, driver: object = None)</div>
-<p class="api-bases">Bases: <a href="../../api/propagon.system.scheduler/#ProportionalFair"><code>ProportionalFair</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L493">source</a></p>
+<p class="api-bases">Bases: <a href="../../api/propagon.system.scheduler/#ProportionalFair"><code>ProportionalFair</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/driver.py#L493">source</a></p>
 <p>Proportional fair weighted by urgency (the M-LWDF rule): the metric of a user grows with the waiting time of its oldest packet relative to the delay budget and with the error rate the 5QI asks for. Works with a <a href="#StackDriver"><code>StackDriver</code></a>, which knows the bearers; users without a deadline keep the proportional fair metric. <code>gain</code>: weight of the urgency.</p>
 <div class="api-meth">
 <h3 class="api-m" id="QosScheduler.begin">begin</h3>
@@ -604,7 +604,7 @@
     use: dict = dict(),
     radio: object = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L544">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/driver.py#L544">source</a></p>
 <p>What a protocol stack run produced. <code>driver</code>: the <a href="#StackDriver"><code>StackDriver</code></a> with all entities; <code>duration</code> (s); <code>use</code>: share of the resource blocks used per direction; <code>radio</code>: the <a href="../../api/propagon.system.duplex_sim/#DuplexResult"><code>DuplexResult</code></a> of a network simulation (else None).</p>
 <div class="api-meth">
 <h3 class="api-m" id="StackResult.packets">packets</h3>
@@ -652,7 +652,7 @@
     budgets: dict | None = None,
     warmup: float = 0.0
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/driver.py#L514">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/driver.py#L514">source</a></p>
 <p>Quality of every traffic flow: per flow name the number of packets, the share delivered within the delay budget, the latency (mean and percentiles, ms) of the delivered packets and the goodput (Mbit/s). <code>packets</code>: from <a href="#StackDriver.packets"><code>StackDriver.packets</code></a>; <code>budgets</code>: flow name -&gt; delay budget (s), default the packets' own. Packets that arrived before <code>warmup</code>, or so late that their budget ends after <code>t_end</code>, are left out.</p>
 </div>
 <p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (11cfa03) by <code>tools/build_api.py</code>.</p>
@@ -672,7 +672,7 @@
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=2c28385e"></script>
+<script src="../../../assets/chrome.js?v=d6e14488"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

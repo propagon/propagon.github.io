@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,7 +490,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon/">propagon</a><span>/</span>Sensing and radar</p>
 <h1 class="mod">propagon.radar</h1>
-<p class="crumb-mod"><code>from propagon import radar</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/radar.py">propagon/radar.py</a></p>
+<p class="crumb-mod"><code>from propagon import radar</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/radar.py">propagon/radar.py</a></p>
 <p>Radar targets: radar cross section of any triangle mesh and radar echoes through a ray-traced scene.</p>
 <pre><code class="language-python">&gt;&gt;&gt; import propagon as pg
 &gt;&gt;&gt; car = pg.objects.car(name="car", position=(20, 3.5, 0), velocity=(12, 0, 0))
@@ -531,7 +531,7 @@
     paths_out: object = None,
     info: dict = dict()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radar.py#L281">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/radar.py#L281">source</a></p>
 <p>Radar echoes of one target for <code>N</code> receivers, padded to <code>E</code> echoes.</p>
 <p><code>a (N, E, 2, 2)</code> complex amplitude from the transmitter's departure polarisation (theta, phi; columns) to the receiver's arrival one (rows), without the phase <code>exp(-j 2 pi f tau)</code> (as <code>Paths.a</code>); <code>delay (N, E)</code> s; <code>doppler (N, E)</code> Hz; <code>incident</code>, <code>scattered</code> <code>(N, E, 3)</code> directions at the target; <code>tx_path</code>, <code>rx_path</code> <code>(N, E)</code> indices of the two traced paths; <code>valid (N, E)</code>. <code>paths_in</code> and <code>paths_out</code> are the traced <a href="../../api/propagon.raytrace/#Paths"><code>Paths</code></a>.</p>
 <div class="api-meth">
@@ -562,7 +562,7 @@
     name='target',
     seed=0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radar.py#L342">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/radar.py#L342">source</a></p>
 <p>A target made of scattering points with a given RCS (no mesh), e.g. for calibrated or measured targets.</p>
 <p><code>points (P, 3)</code> positions in the target frame (default one point at the origin); <code>rcs</code>: RCS in m^2 (a number, one per point, or a function <code>rcs(d_in, d_out) -&gt; m^2</code> of unit vectors <code>(K, 3)</code> in the target frame pointing from the point towards where the wave came from and where it goes); <code>xpr_db</code>: cross-polarisation ratio of the scattered field (<code>None</code>: no cross-polarisation); <code>position</code>, <code>orientation</code> (bearing, downtilt, slant in degrees) and <code>velocity</code> place and move it.</p>
 <div class="api-meth">
@@ -590,7 +590,7 @@
     edges: bool = False,
     min_bend: float = 28.0
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radar.py#L106">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/radar.py#L106">source</a></p>
 <p>Physical-optics scattering matrix of a mesh.</p>
 <p><code>triangles (F, 3, 3)</code> in metres, a tuple <code>(vertices, faces)</code> or a <a href="../../api/propagon.objects/#SceneObject"><code>SceneObject</code></a>. <code>incident (K, 3)</code>: propagation directions of the incident wave (from the transmitter towards the target). <code>scattered (K, 3)</code>: directions from the target towards the receiver (default <code>-incident</code>: monostatic). <code>two_sided</code>: facets reflect from both sides (open or unoriented meshes); <code>False</code> keeps only the side their normals point to. By default closed meshes are turned outwards by themselves and reflect from their outside only, open ones from both sides. <code>reference</code>: phase reference point (default the mesh centre).</p>
 <p>Near field: give <code>source (K, 3)</code> and <code>observer (K, 3)</code> points instead of directions. Each facet then sees a spherical wave from <code>source</code> and radiates towards <code>observer</code> with its own distances, and <code>S</code> is normalised to the distances from <code>reference</code>, so that it still chains with paths traced to <code>reference</code>. Facets should be small compared with the Fresnel zone <code>sqrt(lambda R)</code> (see <a href="../../api/propagon.mesh/#subdivide"><code>propagon.mesh.subdivide</code></a>).</p>
@@ -600,25 +600,25 @@
 <div class="api-obj">
 <h2 id="rcs_dbsm" class="api-h"><span class="k">def</span>rcs_dbsm</h2>
 <div class="api-sig"><b>rcs_dbsm</b>(S, pol: str = 'VV') -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radar.py#L238">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/radar.py#L238">source</a></p>
 <p>RCS in dBsm from a scattering matrix <code>(..., 2, 2)</code>: <code>pol</code> is <code>"VV"</code> (theta to theta), <code>"HH"</code>, <code>"HV"</code> (H received from V sent), <code>"VH"</code> or <code>"total"</code> (sum over all four, i.e. averaged over incident polarisation times two).</p>
 </div>
 <div class="api-obj">
 <h2 id="monostatic_pattern" class="api-h"><span class="k">def</span>monostatic_pattern</h2>
 <div class="api-sig"><b>monostatic_pattern</b>(triangles, fc: float, azimuth_deg, elevation_deg=0.0, **kw)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radar.py#L253">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/radar.py#L253">source</a></p>
 <p>Monostatic RCS seen from the directions <code>(azimuth, elevation)</code> (degrees, radar positions around the target): returns <code>S (K, 2, 2)</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="plate_rcs" class="api-h"><span class="k">def</span>plate_rcs</h2>
 <div class="api-sig"><b>plate_rcs</b>(width: float, height: float, fc: float, angle_deg=0.0) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radar.py#L262">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/radar.py#L262">source</a></p>
 <p>Textbook PO RCS (m^2) of a flat perfectly conducting rectangular plate, monostatic, turned by <code>angle_deg</code> about its <code>height</code> axis, with the electric field along that axis: <code>4 pi A^2 / lambda^2 cos^2 t sinc^2(k w sin t)</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="sphere_rcs" class="api-h"><span class="k">def</span>sphere_rcs</h2>
 <div class="api-sig"><b>sphere_rcs</b>(radius: float) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radar.py#L272">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/radar.py#L272">source</a></p>
 <p>Optical-region RCS of a perfectly conducting sphere, <code>pi a^2</code> (m^2).</p>
 </div>
 <div class="api-obj">
@@ -639,7 +639,7 @@
     min_gain_db: float | None = None,
     max_facets: int = 200000
 ) -&gt; RadarEchoes</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/radar.py#L496">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/radar.py#L496">source</a></p>
 <p>Echoes of <code>target</code> from the transmitter <code>tx (3,)</code> to receivers <code>rx (N, 3)</code>, through the ray-traced scene (see the module notes).</p>
 <p><code>target</code>:</p>
 <ul><li>a <a href="../../api/propagon.objects/#SceneObject"><code>SceneObject</code></a> (or its name in <code>rt.scene</code>): physical-optics RCS of its mesh. It is taken out of the scene while tracing (it does not block its own echoes) and put back after. <code>material="auto"</code> uses the object's own material (a metal: perfect conductor);</li><li>a <a href="../../api/propagon.isac/#SensingTarget"><code>propagon.isac.SensingTarget</code></a>: the TR 38.901 Clause 7.9.2 RCS model with its scattering points (one or five) and the XPR of its class (random phases; <code>near_field="deterministic"</code> drops the cross-polarisation). With <code>self_blocking=True</code> the target's box blocks the parts of its echoes that would pass through it after or before the scattering point's own segment (as Sionna RT's absorbing target body); <code>"all"</code> also blocks that segment, so a point on the far side of the body is hidden; <code>False</code> blocks nothing;</li><li>a <a href="#PointTarget"><code>PointTarget</code></a>: scattering points with any RCS;</li><li>a <code>propagon.fullwave.FullWaveObject</code>: a body solved by the method of moments (all bounces, edges and creeping waves on the target).</li></ul>
@@ -663,7 +663,7 @@
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=2c28385e"></script>
+<script src="../../../assets/chrome.js?v=d6e14488"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>
