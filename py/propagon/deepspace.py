@@ -106,7 +106,7 @@ def _planet(name, d):
 
 @functools.lru_cache(maxsize=1)
 def _moon_series():
-    return json.loads((Path(__file__).parent / "data" / "moon_series.json").read_text())
+    return json.loads((Path(__file__).parent / "data" / "moon_series.json").read_text(encoding="utf-8"))
 
 
 def _moon(d):
@@ -548,7 +548,7 @@ def remedies(link: Link, time) -> list:
 def places(world=None) -> dict:
     """Landing places and other places of Mars and the Moon by name (``"jezero"``, ``"apollo17"``, ...): ``world``, ``name``, ``lat``,
     ``lon``, ``what`` and ``skyline``, the ``(azimuths, elevations)`` of the hills around it for :func:`sky`."""
-    rows = json.loads((Path(__file__).parent / "data" / "world_places.json").read_text())["places"]
+    rows = json.loads((Path(__file__).parent / "data" / "world_places.json").read_text(encoding="utf-8"))["places"]
     want = None if world is None else _world(world).name.lower()
     return {r["id"]: {**{k: r[k] for k in ("world", "name", "lat", "lon", "what")}, "skyline": (np.arange(72) * 5.0, np.array(r["skyline"]))}
             for r in rows if want in (None, r["world"])}
