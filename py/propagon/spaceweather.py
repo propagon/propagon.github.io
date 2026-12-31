@@ -27,11 +27,12 @@ A storm of the Sun reaches a radio in three ways, and they matter at different f
 from __future__ import annotations
 
 import dataclasses
+import functools
 import math
 
 import numpy as np
 
-__all__ = ["BURSTS", "solar_flux", "burst_flux", "disc_noise", "sun_noise", "corona_density", "corona_electrons", "plasma_delay", "faraday_rotation",
+__all__ = ["BURSTS", "solar_flux", "burst_flux", "disc_noise", "moon_noise", "sun_noise", "corona_density", "corona_electrons", "plasma_delay", "faraday_rotation",
            "scintillation", "rician_factor", "fade_margin", "spectral_broadening", "conjunction_fading", "Ionosphere", "mars_ionosphere", "moon_ionosphere"]
 
 C, _E, _ME, _EPS0, _KB = 299792458.0, 1.602176634e-19, 9.1093837e-31, 8.8541878128e-12, 1.380649e-23
@@ -41,21 +42,27 @@ AU, SUN_RADIUS = 1.495978707e11, 6.957e8
 # Quiet Sun without spots, seen from 1 au: MHz and solar flux units (1e-22 W/m2/Hz), means of the NGDC network
 # in 2006 to 2009 (Tan et al., Astrophys. J. 808:61, 2015, Table 3).
 _QUIET = np.array([(245, 11), (410, 27), (610, 35), (1415, 55), (2695, 67), (2800, 69), (4995, 118), (8800, 220), (15400, 519)], float)
+# More flux in years with many spots, as a share of what is added at 2.8 GHz: yearly means at 1, 2, 3.75 and 9.4 GHz in the maxima and minima of six
+# cycles (Shimojo et al., Astrophys. J. 848:62, 2017, Fig. 5). Below 1 GHz in proportion to the frequency, above 9.4 GHz constant: our own choice.
+_SPOTS = np.array([(1, 0.0007), (1000, 0.70), (2000, 0.90), (2800, 1.0), (3750, 0.90), (9400, 0.70), (1e6, 0.70)])
 # Largest measured bursts: solar flux units at a frequency in Hz
 BURSTS = {"2006-12-06": (1.0e6, 1.405e9), "2015-11-04": (1.6e5, 1.06e9)}
 
 
-def solar_flux(fc, distance=AU):
-    """Flux of the Sun without spots or bursts in solar flux units (1e-22 W/m2/Hz) at ``distance`` m.
+def solar_flux(fc, distance=AU, activity=69.0):
+    """Flux of the Sun without bursts in solar flux units (1e-22 W/m2/Hz) at ``distance`` m.
 
-    Measured from 245 MHz to 15.4 GHz; above, the disc keeps the temperature that it has at 15.4 GHz (10,500 K),
-    below, the last slope goes on. In years with many sunspots the flux at 2.8 GHz is up to four times higher."""
+    ``activity``: the flux at 2.8 GHz (10.7 cm) seen from the Earth's distance, which space weather services publish every day as F10.7.
+    69: no spots; yearly means at the maximum of a cycle are 140 to 230. Without spots the flux is measured from 245 MHz to 15.4 GHz;
+    above, the disc keeps the temperature that it has at 15.4 GHz (10,500 K), below, the last slope goes on. What spots add at 1 to
+    9.4 GHz is the mean of six cycles, which differ by some 12 %."""
     f = np.asarray(fc, float) / 1e6
     lf, lq = np.log(_QUIET[:, 0]), np.log(_QUIET[:, 1])
     x = np.log(f)
     s = np.interp(x, lf, lq)
     s = np.where(x > lf[-1], lq[-1] + 2 * (x - lf[-1]), np.where(x < lf[0], lq[0] + (lq[1] - lq[0]) / (lf[1] - lf[0]) * (x - lf[0]), s))
-    out = np.exp(s) * (AU / np.asarray(distance, float)) ** 2
+    more = np.exp(np.interp(x, np.log(_SPOTS[:, 0]), np.log(_SPOTS[:, 1]))) * np.maximum(np.asarray(activity, float) - 69.0, 0)
+    out = (np.exp(s) + more) * (AU / np.asarray(distance, float)) ** 2
     return float(out) if out.ndim == 0 else out
 
 
@@ -68,33 +75,96 @@ def burst_flux(years: float) -> float:
     return 3.2e6 * (years / 100) ** (1 / 0.815)
 
 
+def _size(gain, fc, size=None):
+    """Diameter in m of a dish of ``gain`` dBi with an efficiency of 0.6, unless it is known."""
+    return float(size) if size else C / fc / math.pi * math.sqrt(10 ** (gain / 10) / 0.6)
+
+
 def _pattern(gain, fc, size, theta):
-    """Gain (linear) of an antenna at ``theta`` degrees from its axis: an even round dish near the axis, and beyond its first
-    side lobes 26 - 25 log10(theta) dBi. That is the envelope of ITU-R S.465 less 6 dB, because noise adds up over peaks and gaps of
-    the side lobes. With it the noise of the quiet Sun in a 34 m dish follows the measurements at DSS-13 (DSN handbook 810-005,
-    module 105, eqs. 10 and 11) from 0.35 to 3 degrees. Antennas below 10 dBi: the same in all directions."""
-    g0, th = 10 ** (gain / 10), np.asarray(theta, float)
+    """Gain (linear) of an antenna at ``theta`` degrees from its axis: an evenly lit round dish, behind its first zero the mean over peaks and gaps of its
+    side lobes, and what its struts and panels scatter: 25 - 20 log10(theta) dBi, but at most 22 dB below the middle and not more than the mean side lobes
+    of ITU-R SA.509, 29 - 25 log10(theta) dBi. Fitted to two things that were measured at the 34 m dish DSS-13: the noise beside the quiet Sun (DSN
+    handbook 810-005, module 105, eqs. 10 and 11) and the noise of the Moon in the beam (IPN Progress Report 42-166C). Antennas below 10 dBi: the same
+    in all directions."""
+    g0, th = 10 ** (gain / 10), np.maximum(np.asarray(theta, float), 1e-4)
     if gain < 10:
         return np.full(th.shape, g0)
-    size = size or C / fc / math.pi * math.sqrt(g0 / 0.6)
-    u = math.pi * size * fc / C * np.sin(np.radians(np.minimum(th, 90.0)))
-    main = g0 * np.exp(-(u / 2.0) ** 2 * 1.02)                                    # half the power at u = 1.62, as an even dish
-    far = np.maximum(10 ** 2.6 * np.maximum(th, 1e-3) ** -2.5, 0.1)
-    far = np.minimum(np.where(th < 28, far, 0.1), g0 * 10 ** -1.76)               # below the first side lobe of an even dish
-    return np.where(u < 2.0, main, np.maximum(main, far))
+    u = math.pi * _size(gain, fc, size) * fc / C * np.sin(np.radians(np.minimum(th, 90.0)))
+    q, term, lobe = -(np.minimum(u, 4.0) / 2) ** 2, 1.0, 1.0                       # 2 J1(u) / u by its series
+    for k in range(1, 14):
+        term = term * q / (k * (k + 1))
+        lobe = lobe + term
+    dish = np.where(u < 3.8317, lobe ** 2, 4 / math.pi / np.maximum(u, 3.8317) ** 3)
+    scattered = np.maximum(np.minimum(10 ** 2.5 * th ** -2.0, 10 ** 2.9 * th ** -2.5), 10 ** -1.3)
+    return g0 * dish + np.minimum(scattered, g0 * 10 ** -2.2)
+
+
+def _rings(gain, fc, size, offset, radius):
+    """Rings around the axis of an antenna that cut a disc: the middle of each in degrees, and the share of all power that it brings."""
+    low, high = max(offset - radius, 0.0), min(offset + radius, 180.0)
+    beam = math.degrees(C / fc / _size(gain, fc, size))
+    edge = np.concatenate([np.linspace(low, high, 121), np.linspace(0, 6 * beam, 121), abs(offset - radius) + np.r_[-1, 1][:, None].dot(np.geomspace(1e-5, 1, 30)[None]).ravel() * radius])
+    edge = np.unique(np.clip(edge, low, high))
+    middle = 0.5 * (edge[1:] + edge[:-1])
+    return middle, 0.5 * _pattern(gain, fc, size, middle) * np.sin(np.radians(middle)) * np.radians(np.diff(edge))
 
 
 def disc_noise(fc, gain_dbi, offset_deg, temperature, radius_deg, diameter=None):
     """Noise in K that an antenna picks up from a warm disc in the sky (Sun, Moon, Mars) of ``temperature`` K and
-    ``radius_deg`` degrees whose centre is ``offset_deg`` from the axis. ``diameter`` of the dish in m, if known."""
-    edges = np.linspace(0, 1, 41)
-    rho = 0.5 * (edges[1:] + edges[:-1])
-    phi = (np.arange(48) + 0.5) * 2 * math.pi / 48
-    x = offset_deg + radius_deg * rho[:, None] * np.cos(phi)
-    y = radius_deg * rho[:, None] * np.sin(phi)
-    g = _pattern(gain_dbi, fc, diameter, np.hypot(x, y)).mean(1)
-    omega = 2 * math.pi * (1 - math.cos(math.radians(radius_deg)))
-    return float(temperature * min(omega / (4 * math.pi) * np.sum(g * np.diff(edges ** 2)), 1.0))
+    ``radius_deg`` degrees whose centre is ``offset_deg`` from the axis. ``diameter`` of the dish in m, if known.
+
+    A dish of 34 m that looks at the middle of the Moon gets 0.8 of its temperature at 8.4 GHz and 0.74 at 32 GHz: the rest of its power goes to side
+    lobes that look past the Moon."""
+    off, radius = abs(float(offset_deg)), float(radius_deg)
+    ring, share = _rings(gain_dbi, fc, diameter, off, radius)
+    t, d, r = np.radians(ring), math.radians(off), math.radians(radius)
+    if d < 1e-9:
+        on = (ring <= radius).astype(float)
+    else:                                                                          # the part of each ring that lies on the disc
+        on = np.arccos(np.clip((math.cos(r) - math.cos(d) * np.cos(t)) / (math.sin(d) * np.sin(t)), -1, 1)) / math.pi
+    return float(temperature * min(np.sum(share * on), 1.0))
+
+
+@functools.lru_cache(maxsize=64)
+def _moon_in_beam(fc, gain, size, x, y, radius):
+    """Mean temperature in K of the part of the Moon that a beam sees which points at (x, y) on its disc (east and north, in radii), for each full hour
+    of the local time at the middle of the near side."""
+    from .planets import moon_brightness
+    ring, share = _rings(gain, fc, size, math.hypot(x, y) * radius, radius)
+    turn = (np.arange(60) + 0.5) * 2 * math.pi / 60
+    X, Y = x + ring[:, None] / radius * np.cos(turn), y + ring[:, None] / radius * np.sin(turn)
+    on = X ** 2 + Y ** 2 < 1
+    X, Y, w = X[on], Y[on], np.broadcast_to(share[:, None], on.shape)[on]
+    lat = np.arcsin(Y)
+    lon = np.degrees(np.arcsin(np.clip(X / np.cos(lat), -1, 1)))
+    T = moon_brightness(fc, np.degrees(lat), np.arange(24.0)[:, None] + lon / 15, np.degrees(np.arcsin(np.sqrt(1 - X ** 2 - Y ** 2))))
+    return T @ w / w.sum()
+
+
+def moon_noise(fc, gain_dbi, hour=12.0, place=None, distance=3.844e8, diameter=None):
+    """Noise in K from the warm ground of the Moon in an antenna on the Earth that points at it, before the air of the Earth takes its part.
+
+    ``hour``: local time at the middle of the near side (:func:`propagon.deepspace.local_time` at longitude 0): 0 at new Moon, 6 at the first quarter,
+    12 at full Moon. ``place``: latitude and longitude in degrees on the Moon that the antenna points at. ``None`` is the middle of the near side,
+    the warmest direction; a large dish that points at a base at the pole hears a third of it, because half of its beam looks past the Moon and
+    the ground there is cold.
+
+    Against the 34 m dish DSS-13 (33 days in 2004 and 2005, IPN Progress Report 42-166C) the mean over the month is right within 1 % at 8.4 and 32 GHz
+    and 8 % too high at 2.3 GHz. The side lobes near the beam were set with the same measurements; without any the noise would be 2, 9 and 18 % lower
+    at 2.3, 8.4 and 32 GHz. The warmth of the ground was not fitted."""
+    x, y = 0.0, 0.0
+    if place is not None:
+        lat, lon = np.radians(np.asarray(place, float)[:2])
+        x, y, front = math.cos(lat) * math.sin(lon), math.sin(lat), math.cos(lat) * math.cos(lon)
+        if front < 0:                                                              # behind the limb: the wobble of the Moon brings it into view there
+            x, y = x / math.hypot(x, y), y / math.hypot(x, y)
+    size = _size(gain_dbi, fc, diameter)
+    T = _moon_in_beam(float(fc), float(gain_dbi), size, round(x, 6), round(y, 6), 0.259)
+    h, r = np.broadcast_arrays(np.asarray(hour, float) % 24, np.asarray(distance, float))
+    temperature = np.interp(h, np.arange(25.0), np.r_[T, T[0]])
+    radius = np.degrees(np.arcsin(1737.4e3 / r))
+    out = temperature * np.reshape([disc_noise(fc, gain_dbi, math.hypot(x, y) * q, 1.0, q, size) for q in np.ravel(radius)], np.shape(radius))
+    return float(out) if np.ndim(out) == 0 else out
 
 
 def sun_noise(fc, gain_dbi, offset_deg=0.0, flux=None, distance=AU, diameter=None):
@@ -161,12 +231,15 @@ def scintillation(fc, sun_angle):
     """Scintillation index m (rms of the power over its mean) of a link that passes ``sun_angle`` degrees from the Sun.
 
     0: steady, 1: the deep fading of a channel without a direct wave. JPL's curves, fitted to solar conjunctions at
-    8.4 and 32 GHz; between and beyond these two bands the index is interpolated in the logarithm of the frequency, which
-    is our own choice. Beyond 4 degrees it falls with the power -1.6 of the angle. A storm of the Sun can double it."""
-    f = np.log(np.clip(np.asarray(fc, float), 1e9, 5e10))
+    8.4 and 32 GHz; between and above these two bands the index is interpolated in the logarithm of the frequency, which
+    is our own choice. Below 8.4 GHz the curve is stretched to reach 1 at 10.7 degrees at 327 MHz, where radio telescopes find
+    that peak (Manoharan, arXiv:1104.0143). That puts it at 3.2 degrees at 2.3 GHz, where Galileo's telemetry was lost from 2.9
+    degrees before to 5.8 degrees after a conjunction (JPL's TDA report 42-129A). Beyond 4 degrees (8.4 GHz) the index falls with the
+    power -1.6 of the angle. A storm of the Sun can double it."""
+    f = np.log(np.clip(np.asarray(fc, float), 1e8, 5e10))
     (fx, x), (fk, k) = _INDEX.items()
     w = (f - math.log(fx)) / math.log(fk / fx)
-    turn = np.exp(np.log(x[4]) + w * math.log(k[4] / x[4]))                        # where the fading saturates
+    turn = x[4] * np.exp(np.where(w < 0, 0.621 * (math.log(fx) - f), w * math.log(k[4] / x[4])))     # where the fading saturates
     ax, ak = np.asarray(sun_angle) * x[4] / turn, np.asarray(sun_angle) * k[4] / turn
     u = np.clip(w, 0, 1)                                                              # outside the two bands: the curve of the nearer one, stretched
     m = np.exp((1 - u) * np.log(_index(x, ax)) + u * np.log(_index(k, ak)))
@@ -349,7 +422,7 @@ def _air_density(h):
     return p / (_KB * t), t
 
 
-def mars_ionosphere(zenith_angle: float = 45.0, time: str = "morning", season: str = "near", storm: float = 0.0) -> Ionosphere:
+def mars_ionosphere(zenith_angle: float = 45.0, time: str = "morning", season: str = "near", storm: float = 0.0, activity: float = 75.0) -> Ionosphere:
     """The ionosphere of Mars.
 
     ``zenith_angle``: of the Sun in degrees, 0 at noon under the Sun, above about 100 night. ``time``: ``"morning"`` or
@@ -361,6 +434,9 @@ def mars_ionosphere(zenith_angle: float = 45.0, time: str = "morning", season: s
     for 10 days: a layer of 1e10 electrons per m3 at 90 km that reaches down to 60 km (Sanchez-Cano et al., J. Geophys. Res. Space
     Phys. 124, 2019). The other values scale its density. It lies over the whole planet, day and night.
 
+    ``activity``: F10.7 as in :func:`solar_flux`; MAVEN measured in years with few spots, about 75. The peak grows with its power 0.26
+    and the lower layer with 0.46 (Fox and Yeager, Icarus 200, 2009): 200 gives 29 and 57 % more electrons there.
+
     Collisions: those of Schunk and Nagy (*Ionospheres*) for carbon dioxide. A later study of 3 to 5 MHz found measured absorption and
     models apart by a factor of 3.7 (Harada et al., Space Weather 2023): trust the absorption in dB only within that factor."""
     if (time, season) not in _LAYERS:
@@ -368,7 +444,8 @@ def mars_ionosphere(zenith_angle: float = 45.0, time: str = "morning", season: s
     h = np.arange(0.0, 500e3 + 1, 500.0)
     n = np.zeros(len(h))
     if zenith_angle < 110:
-        for peak, z0, k, scale in _LAYERS[time, season]:
+        for (peak, z0, k, scale), grows in zip(_LAYERS[time, season], (0.26, 0.46)):
+            peak = peak * (activity / 75.0) ** grows
             ch = max(_chapman(float(zenith_angle), (3389.5 + z0) / scale), 1.0)
             y = (h / 1e3 - z0 - scale * math.log(ch)) / scale
             n += peak * ch ** -k * np.exp(0.5 * (1 - y - np.exp(np.minimum(-y, 50.0))))
