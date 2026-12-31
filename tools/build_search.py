@@ -174,6 +174,10 @@ def main():
     recs.append({"k": "demo", "s": "Atlas", "t": "Mars and the Moon", "u": "worlds/",
                  "d": "Radio on two other worlds, with a globe, 24 places, a link to the Earth and a solar storm to try.",
                  "x": "Radio on Mars and the Moon: rover, relay satellites, link to the Earth, solar storm, ionosphere, conjunction, dust, radio maps of Jezero, Gale, Apollo 17, the lunar south pole."})
+    recs.append({"k": "demo", "s": "Atlas", "t": "Under water and at sea", "u": "sea/",
+                 "d": "How submarines, ships and underwater vehicles talk: sound, light, coils and very long waves at 28 real places. Send a text through the sea and hear it arrive.",
+                 "x": "Underwater communication: submarine, ship, boat, diver, vehicle, AUV, ROV, sensor, buoy, sonar, acoustic modem, sound speed, echoes, noise of the sea, optical link, magnetic induction, "
+                      "VLF, evaporation duct, radio past the horizon, Mariana Trench, Strait of Gibraltar, Dover, Singapore, Rotterdam, Bermuda, Baltic, Black Sea, Arctic."})
     # The live twin, a page with one large demo
     tw = (ROOT / "twin" / "index.html").read_text()
     recs.append({"k": "demo", "s": "Live demo", "t": "Live digital twin of a piece of Chicago", "u": "twin/",
