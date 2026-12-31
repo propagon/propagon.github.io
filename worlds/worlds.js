@@ -1,4 +1,4 @@
-// Mars and the Moon: the globe, the places with their radio maps, the landscapes, and two demos (py/world_demos.py).
+// Mars and the Moon: the globe, the places with their radio maps, the landscapes, and three demos (py/world_demos.py).
 (() => {
 const $ = id => document.getElementById(id), D = Math.PI / 180;
 const BASE = new URL('../', document.currentScript.src);
@@ -199,22 +199,38 @@ function runner(id, fn) {
 }
 const kpi = (id, items) => { $(id).innerHTML = items.map(([v, l]) => `<span><b>${v}</b>${l}</span>`).join(''); };
 const rate = r => r >= 1e9 ? (r / 1e9).toFixed(1) + ' Gbit/s' : r >= 1e6 ? (r / 1e6).toFixed(r < 1e7 ? 1 : 0) + ' Mbit/s' : r >= 1e3 ? (r / 1e3).toFixed(r < 1e4 ? 1 : 0) + ' kbit/s' : r.toFixed(0) + ' bit/s';
-const NAMES = { 'as it is': 'As it is', 'coding over minutes': 'Coding over minutes', '70 m antenna': '70 m dish on the Earth', 'four 34 m antennas': 'Four 34 m dishes together', 'Ka-band': '32 GHz instead of 8.4 GHz',
+const NAMES = { 'as it is': 'As it is', 'coding over minutes': 'Coding over minutes', '70 m antenna': '70 m dish on the Earth', 'four 34 m antennas': 'Four 34 m dishes together', 'Ka-band': 'The higher band, 32 or 26 GHz',
   'relay ahead of the Earth (L4)': 'Relay ahead of the Earth', 'relay behind the Earth (L5)': 'Relay behind the Earth' };
+const bars = (rows, note) => {                                                    // [name, value, words, small text]; the first bar is grey
+  const l = rows.map(q => Math.log10(Math.max(q[1], 1))), lo = Math.min(...l) - 0.3, hi = Math.max(...l);
+  return rows.map((q, i) => `<div class="wbar${i ? '' : ' now'}"><span>${q[0]}</span><i style="width:${(100 * (l[i] - lo) / (hi - lo)).toFixed(1)}%"></i><b>${q[2]}</b>${q[3] ? `<small>${q[3]}</small>` : ''}</div>`).join('') + `<p class="wnote">${note}</p>`;
+};
+const FACTORS = 'The bars grow by factors: twice the length can mean a hundred times as much.';
+const mbit = b => b >= 1e9 ? (b / 1e9).toFixed(b < 1e10 ? 1 : 0) + ' Gbit' : (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + ' Mbit';
+const RELAYS = { one: 'One orbiter', three: 'Three orbiters', still: 'One that stands still' };
+runner('rd-run', async () => {
+  const kind = $('rd-r').value, r = await call('rover_day', { place: $('rd-p').value, relays: kind }), h = x => x >= 1 ? x.toFixed(x < 10 ? 1 : 0) + ' h' : Math.round(60 * x) + ' min';
+  kpi('rd-kpi', [[mbit(r.volume), 'in one day'], [kind === 'still' ? 'always' : r.passes.toFixed(1), kind === 'still' ? 'in view' : 'passes a day'], [h(r.minutes / 60), 'of contact a day'], [r.gap_h ? h(r.gap_h) : 'none', 'longest wait']]);
+  lineChart($('rd-c1'), { xLabel: 'Hours of one day on Mars', yLabel: 'Data rate (Mbit/s)', unit: 'Mbit/s', yRange: [0, 2.2], series: [{ name: RELAYS[kind], x: r.hours, y: r.rate.map(v => v / 1e6) }] });
+  $('rd-c2').innerHTML = bars(r.ways.map(q => [q.name, q.bits, mbit(q.bits), q.note]), FACTORS);
+  $('rd-note').textContent = (kind === 'still' ? 'A satellite 17,000 km over the equator turns with Mars and stays in view. None exists yet; we gave it an antenna of 25 dBi. ' : 'The orbits have the real height and tilt, but the time of each pass is made up. ')
+    + 'Antennas of 3 dBi on the rover and 0 dBi on the orbiter, 3 dB in reserve, satellites used above 10°. JPL planned 100 to 1,150 Mbit a day for Curiosity through one orbiter.';
+});
+function bandNames() {
+  const moon = $('pl-w').value === 'moon';
+  $('pl-b').options[0].textContent = moon ? '8.5 GHz (X)' : '8.4 GHz (X)'; $('pl-b').options[1].textContent = moon ? '26 GHz (Ka)' : '32 GHz (Ka)';
+}
+$('pl-w').addEventListener('change', bandNames); bandNames();
 runner('pl-run', async () => {
   const w = $('pl-w').value, day = $('pl-d').value || '2026-01-09';
-  const r = await call('planet_link', { world: w, day, band: $('pl-b').value, station: $('pl-s').value, burst: Number($('pl-u').value) });
+  const r = await call('planet_link', { world: w, day, band: $('pl-b').value, station: $('pl-s').value, burst: Number($('pl-u').value), weather: Number($('pl-h').value) });
   kpi('pl-kpi', [[rate(r.rate), 'data rate'], [w === 'mars' ? (r.light_s / 60).toFixed(1) + ' min' : r.light_s.toFixed(2) + ' s', 'one way'], [r.sun_angle + '°', 'from the Sun in the sky'],
     [r.noise + ' K', 'noise in the receiver'], [r.margin + ' dB', 'kept back for fading']]);
   const y = r.rates.map(v => Math.max(v, 1) / 1e6), at = Date.parse(day + 'T00:00Z');
   lineChart($('pl-c1'), { xLabel: 'Days from ' + day, yLabel: 'Data rate (Mbit/s)', unit: 'Mbit/s', yLog: true, yRange: [10 ** Math.floor(Math.log10(Math.min(...y))), 10 ** Math.ceil(Math.log10(Math.max(...y)) + 1e-9)], series: [{ name: 'Data rate, quiet Sun', x: r.days, y }] });
   lineChart($('pl-c2'), { xLabel: 'Time (s)', yLabel: 'Level (dB)', unit: 'dB', yRange: [-40, 12], series: [{ name: 'Level', x: r.fading.map((_, i) => i / 10), y: r.fading }] });
   $('pl-fix').hidden = !r.remedies.length;
-  if (r.remedies.length) {
-    const lo = Math.log10(Math.min(...r.remedies.map(q => q.rate))) - 0.3, hi = Math.log10(Math.max(...r.remedies.map(q => q.rate)));
-    $('pl-c3').innerHTML = r.remedies.map((q, i) => `<div class="wbar${i ? '' : ' now'}"><span>${NAMES[q.name] || q.name}</span><i style="width:${(100 * (Math.log10(q.rate) - lo) / (hi - lo)).toFixed(1)}%"></i><b>${rate(q.rate)}</b>${q.note ? `<small>${q.note[0].toUpperCase() + q.note.slice(1)}.</small>` : ''}</div>`).join('')
-      + '<p class="wnote">The bars grow by factors: twice the length can mean a hundred times the rate.</p>';
-  }
+  if (r.remedies.length) $('pl-c3').innerHTML = bars(r.remedies.map(q => [NAMES[q.name] || q.name, q.rate, rate(q.rate), q.note ? q.note[0].toUpperCase() + q.note.slice(1) + '.' : '']), FACTORS);
   const n = r.conjunctions[0], says = [];
   if (r.behind && r.m > 0.3) says.push(`Mars stands behind the Sun, and the signal flickers strongly (index ${r.m} of at most 1).`);
   if (n) says.push(`Mars is within 2.3° of the Sun from ${n.start} to ${n.end}, closest on ${n.day} at ${n.angle}°.`);
@@ -232,6 +248,9 @@ runner('ma-run', async () => {
   lineChart($('ma-c2'), { xLabel: 'Frequency (MHz)', yLabel: 'Loss (dB)', unit: 'dB', xLog: true, yLog: true, xRange: [1, 3000], yRange: [1e-4, 1e3], series: both(q => q.loss.map(v => v === null ? NaN : Math.max(v, 1e-4))) });
 });
 
-fetch(new URL('data/worlds/index.json', BASE)).then(r => r.json()).then(j => { places = j.places; show(world); }).catch(() => { $('w-list').textContent = 'The list of places could not be loaded.'; });
+fetch(new URL('data/worlds/index.json', BASE)).then(r => r.json()).then(j => {
+  places = j.places; show(world);
+  $('rd-p').replaceChildren(...places.filter(p => p.world === 'mars').map(p => new Option(p.name, p.id, p.id === 'gale', p.id === 'gale')));
+}).catch(() => { $('w-list').textContent = 'The list of places could not be loaded.'; });
 show(world); requestAnimationFrame(turn);
 })();

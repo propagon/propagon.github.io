@@ -366,6 +366,14 @@ def _cubic(t):
     return np.stack([((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t])
 
 
+def goes_around(info: dict) -> tuple:
+    """Whether a projected GeoTIFF covers every longitude, so that its last column meets its first one, and
+    whether it does so from pole to pole."""
+    p = MapProjection(info)
+    around = p.kind == "equirectangular" and abs(2 * math.pi * p.radius * math.cos(p.lat0) / info["dx"] - info["width"]) < 1.5
+    return around, around and abs(math.pi * p.radius / info["dy"] - info["height"]) < 1.5
+
+
 def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None = None):
     """Heights of a projected GeoTIFF (path or URL) at any places, by cubic
     interpolation. Only the parts of the file around the places are read, from a
@@ -373,10 +381,18 @@ def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None =
     info = coarser_copy(src, info or geotiff_info(src), spacing)
     lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
     x, y = MapProjection(info).to_map(lat.ravel(), lon.ravel())
-    off = 0.0 if info["pixel_is_point"] else 0.5
+    off, W = 0.0 if info["pixel_is_point"] else 0.5, info["width"]
     c, r = (x - info["x0"]) / info["dx"] - off, (info["y0"] - y) / info["dy"] - off
+    around, poles = goes_around(info)
+    if around:                                             # the map of a whole world has no edge in the east or west
+        c = c % W
+        if c.max() - c.min() > W / 2:
+            c = np.where(c < W / 2, c + W, c)
+        c = c + W * (c.min() < 1)
+    if poles:
+        r = np.clip(r, 1, info["height"] - 3)
     j, i = np.floor(c).astype(int) - 1, np.floor(r).astype(int) - 1
-    if j.min() < 0 or i.min() < 0 or j.max() + 4 > info["width"] or i.max() + 4 > info["height"]:
+    if j.min() < 0 or i.min() < 0 or (j.max() + 4 > W and not around) or i.max() + 4 > info["height"]:
         raise ValueError("a place is outside the map")
     r0, r1, c0, c1 = i.min(), i.max() + 4, j.min(), j.max() + 4
     if (r1 - r0) * (c1 - c0) > 1.2e8:
@@ -385,7 +401,9 @@ def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None =
     for m in range(4):
         np.minimum.at(spans[:, 0], i + m - r0, j)
         np.maximum.at(spans[:, 1], i + m - r0, j + 4)
-    z = read_window(src, r0, r1, c0, c1, info, cache_dir, spans=spans)
+    # columns beyond the last one come again from the first one
+    z = np.concatenate([read_window(src, r0, r1, max(c0 - q, 0), min(c1 - q, W), info, cache_dir, spans=np.clip(spans - q, max(c0 - q, 0), min(c1 - q, W)))
+                        for q in range(c0 // W * W, c1, W)], 1)
 
     wr, wc = _cubic(r - i - 1), _cubic(c - j - 1)
     out = sum(wr[a] * wc[b] * z[i - r0 + a, j - c0 + b] for a in range(4) for b in range(4))

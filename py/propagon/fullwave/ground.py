@@ -229,23 +229,25 @@ class LayeredGround:
 
     @classmethod
     def from_profile(cls, eps, depth: float, layers: int = 24, name: str = "graded ground", below=()):
-        """Ground that changes smoothly: ``eps(z)`` (complex, ``z`` in m below the
-        surface, arrays allowed) down to ``depth``, constant below. The layers
-        get thicker with depth and change gradually from one to the next, which is
-        right for long and short waves. ``below``: ``(depth in m, material)`` of solid
-        ground further down."""
+        """Ground that changes smoothly: ``eps(z)`` (``z`` in m below the surface,
+        an array; complex numbers, or a list of functions of the frequency in Hz)
+        down to ``depth``, constant below. The layers get thicker with depth and
+        change gradually from one to the next, which is right for long and short
+        waves. ``below``: ``(depth in m, material)`` of solid ground further down."""
         node = depth * (np.arange(layers + 1) / layers) ** 1.6
-        e = np.broadcast_to(np.asarray(eps(node), complex), node.shape)
+        e = eps(node)
+        if not (isinstance(e, list) and callable(e[0])):
+            e = [complex(v) for v in np.broadcast_to(np.asarray(e, complex), node.shape)]
         half = np.diff(node) / 2
         thick = np.r_[half[0], half[1:] + half[:-1]]
-        stack, ramp, at = [(complex(v), float(t)) for v, t in zip(e, thick)], list(half), depth - half[-1]
+        stack, ramp, at = [(v, float(t)) for v, t in zip(e, thick)], list(half), depth - half[-1]
         for z, material in below:
             if z <= at + half[-1]:
                 raise ValueError("solid ground must start below the graded part")
-            stack.append((complex(e[-1]) if len(stack) == layers else last, float(z - at)))
+            stack.append((e[-1] if len(stack) == layers else last, float(z - at)))
             ramp.append(0.0)
             at, last = z, material
-        return cls(stack + [(last if below else complex(e[-1]), None)], name, ramp)
+        return cls(stack + [(last if below else e[-1], None)], name, ramp)
 
     @property
     def thickness(self):

@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="worlds.css?v=0b3cca24">
+<link rel="stylesheet" href="worlds.css?v=d70f6f2c">
 </head>
 <body>
 <header class="site" data-page="worlds" data-base="../">
@@ -101,6 +101,20 @@
   </svg><figcaption>Illustration, not to scale. The picture of the Moon is real: NASA's Lunar Reconnaissance Orbiter.</figcaption></figure></div>
 </section>
 
+<section class="wsec" id="day">
+  <h2>How much can a rover send in a day?</h2>
+  <p class="wlead">Pick a place on Mars and the relays that serve it. The rover has the 8.5 W radio of Curiosity, and the satellite the radio that NASA's orbiter carries. The rate follows the distance in steps from 1 kbit/s to 2 Mbit/s, and the hills hide the satellite when it stands low.</p>
+  <div class="controls">
+    <label>Place<select id="rd-p"><option value="gale" selected>Gale crater</option></select></label>
+    <label>Relays<select id="rd-r"><option value="one" selected>One orbiter</option><option value="three">Three orbiters</option><option value="still">One that stands still</option></select></label>
+    <button class="btn" type="button" id="rd-run">Run</button>
+  </div>
+  <p class="wstat" data-runtime-status>Runs Propagon in your browser. The first run takes 10 to 20 seconds.</p>
+  <div class="kpis" id="rd-kpi"></div>
+  <div class="grid2"><div class="card"><h4>Data rate to the relays over one day</h4><div id="rd-c1"></div></div><div class="card wday"><h4>Data in one day, by way</h4><div id="rd-c2"></div></div></div>
+  <p class="wnote" id="rd-note"></p>
+</section>
+
 <section class="wsec" id="try">
   <h2>Try a link to the Earth</h2>
   <p class="wlead">Pick a day. On 9 January 2026 Mars stood behind the Sun, and in February 2027 it is close and easy to reach. The link has the power and the dish of NASA's Mars Reconnaissance Orbiter, or of a small lander on the Moon.</p>
@@ -108,6 +122,7 @@
     <label>World<select id="pl-w"><option value="mars" selected>Mars</option><option value="moon">Moon</option></select></label>
     <label>Day<input type="date" id="pl-d" value="2026-01-09" min="2000-01-01" max="2049-12-31"></label>
     <label>Frequency<select id="pl-b"><option value="X" selected>8.4 GHz (X)</option><option value="Ka">32 GHz (Ka)</option></select></label>
+    <label>Weather at the station<select id="pl-h"><option value="0" selected>Clear sky</option><option value="0.9">Clouds, 9 days in 10 are better</option><option value="0.99">Rain, 99 days in 100 are better</option></select></label>
     <label>Station<select id="pl-s"><option value="34 m" selected>34 m dish</option><option value="70 m">70 m dish, 8.4 GHz only</option></select></label>
     <label>Sun<select id="pl-u"><option value="0" selected>Quiet</option><option value="10000">Strong burst, 10,000 units</option><option value="100000">Extreme burst, 100,000 units</option></select></label>
     <button class="btn" type="button" id="pl-run">Run</button>
@@ -131,21 +146,41 @@
   <div class="grid2"><div class="card"><h4>Electrons over the ground</h4><div id="ma-c1"></div></div><div class="card"><h4>Loss on the way straight up</h4><div id="ma-c2"></div></div></div>
 </section>
 
+<section class="wsec" id="checked">
+  <h2>Checked against real missions</h2>
+  <p class="wlead">We typed the numbers of real spacecraft into Propagon and compared what comes out with NASA's own tables and with measurements.</p>
+  <div class="wtable"><table><thead><tr><th>What</th><th>Published</th><th>Propagon</th><th>Source</th></tr></thead><tbody>
+<tr><th scope="row">Signal of the CubeSat MarCO at Mars<small>2018, in a 34 m dish on the Earth</small></th><td data-l="Published">-145.5 dBm</td><td data-l="Propagon">-145.5 dBm</td><td><a href="https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf">JPL, link table</a></td></tr>
+<tr><th scope="row">Commands from the Earth to MarCO<small>2018</small></th><td data-l="Published">-129.0 dBm</td><td data-l="Propagon">-128.7 dBm</td><td><a href="https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf">JPL, link table</a></td></tr>
+<tr><th scope="row">Signal of Mars Global Surveyor<small>1997, on its way to Mars</small></th><td data-l="Published">-151.1 dBm</td><td data-l="Propagon">-151.1 dBm</td><td><a href="https://descanso.jpl.nasa.gov/DPSummary/MGS_07Aug01.pdf">JPL, link table</a></td></tr>
+<tr><th scope="row">Data that the lander Phoenix sent<small>2008, per pass of an orbiter</small></th><td data-l="Published">59 Mbit</td><td data-l="Propagon">54 Mbit</td><td><a href="https://descanso.jpl.nasa.gov/DPSummary/PhxArticle_--RC101013DocX_COMPRESSED_AcronFixBU.pdf">JPL, measured</a></td></tr>
+<tr><th scope="row">Noise of the Moon in a 34 m dish<small>8.4 GHz, looking at its middle</small></th><td data-l="Published">189 K</td><td data-l="Propagon">190 K</td><td><a href="https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf">JPL, measured</a></td></tr>
+<tr><th scope="row">The same at 2.3 GHz</th><td data-l="Published">136 K</td><td data-l="Propagon">147 K</td><td><a href="https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf">JPL, measured</a></td></tr>
+<tr><th scope="row">Heat of the whole Moon<small>radio telescopes, 1 to 100 GHz</small></th><td data-l="Published">210 to 233 K</td><td data-l="Propagon">206 to 227 K, at most 3.1 % apart</td><td><a href="https://arxiv.org/abs/1312.5956">arXiv:1312.5956</a></td></tr>
+<tr><th scope="row">Waves over hills near the lunar south pole<small>160 lines of ground, 1.8 and 5.9 GHz</small></th><td data-l="Published">Program of another group</td><td data-l="Propagon">Typical difference 0 to 1 dB, single places 3 to 7 dB</td><td><a href="https://arxiv.org/abs/2610.34554">LunarRF, 2026</a></td></tr>
+<tr><th scope="row">Radio experiment of Apollo 17<small>1972, 2 to 16 MHz</small></th><td data-l="Published">Measured on the Moon</td><td data-l="Propagon">Within 2.7 dB</td><td><a href="../docs/full-wave-planets/#ground">How we compared</a></td></tr>
+<tr><th scope="row">Mars and the Moon in the sky<small>30 years</small></th><td data-l="Published">JPL's ephemeris DE440</td><td data-l="Propagon">Within 0.05° and 0.02°</td><td><a href="../docs/mars-and-moon/#checks">The guide</a></td></tr>
+  </tbody></table></div>
+  <p class="wnote">A link table is a calculation too: JPL's engineers made it before the flight and checked it afterwards. The published heights of the lunar hills are 100 m apart, but the other group used all of them. This alone changes our own result by 3 to 7 dB in single places. Two rows are not independent: the ground under Apollo 17 comes from a study of the same recordings, and our formula for the path of the Moon was fitted to an older table of JPL. The commands that repeat these checks are in <a href="../docs/mars-and-moon/#checks">the guide</a>.</p>
+</section>
+
 <section class="wsec" id="effects">
   <h2>What disturbs radio there</h2>
   <p class="wlead">Everything we found in the literature, what Propagon does with it, and how far you can trust the numbers.</p>
   <div class="wtable"><table><thead><tr><th>Effect</th><th>What it does</th><th>In Propagon</th><th>How sure</th></tr></thead><tbody>
 <tr><th scope="row">Distance<small>Mars</small></th><td>A message needs 3 to 22 minutes one way, and the signal is up to 50 times weaker at the far end of the orbit than at the near one.</td><td><span class="wpill on">Modelled</span></td><td>Very sure. Compared with JPL's planet tables: direction within 0.05°, distance within 0.1 %.</td></tr>
+<tr><th scope="row">The Earth turns<small>Both</small></th><td>A station loses Mars and the Moon every day when they set. Three stations around the world take turns.</td><td><span class="wpill on">Modelled</span></td><td>Very sure. Eleven large stations are built in, with their hours of contact.</td></tr>
 <tr><th scope="row">The Sun in the way<small>Mars</small></th><td>Every 26 months Mars passes behind the Sun. The hot gas around the Sun makes the signal flicker for about two weeks, and spacecraft get no new commands.</td><td><span class="wpill on">Modelled</span></td><td>Good. The curves are NASA's, from earlier passes. A storm of the Sun can double the flicker.</td></tr>
-<tr><th scope="row">Radio noise of the Sun<small>Both</small></th><td>The Sun is a radio source. In a burst it can be 10,000 times louder at 1.4 GHz, and an antenna that points near it hears little else.</td><td><span class="wpill on">Modelled</span></td><td>Quiet Sun within about 10 %. The size of a burst that comes once in 100 years is uncertain by a factor of 4.</td></tr>
+<tr><th scope="row">Radio noise of the Sun<small>Both</small></th><td>The Sun is a radio source. In a burst it can be 10,000 times louder at 1.4 GHz, and an antenna that points near it hears little else. In years with many sunspots it is up to three times louder all the time.</td><td><span class="wpill on">Modelled</span></td><td>Quiet Sun within about 10 %. The size of a burst that comes once in 100 years is uncertain by a factor of 4.</td></tr>
 <tr><th scope="row">Ionosphere of Mars<small>Mars</small></th><td>Sunlight charges the thin upper air. By day it turns short waves below about 4 MHz back to the ground, so they can reach beyond the horizon. Satellite signals pass.</td><td><span class="wpill on">Modelled</span></td><td>Good by day, from 219 profiles of NASA's MAVEN. At night the layer is thin, patchy and often missing.</td></tr>
 <tr><th scope="row">Particle storms<small>Mars</small></th><td>Fast particles from the Sun charge the air below 100 km. In September 2017 radars at 3 to 5 MHz were blind for ten days. Relays at 400 MHz lose less than 0.1 dB.</td><td><span class="wpill on">Modelled</span></td><td>The height fits what was measured. The loss in dB is known only within a factor of about 4.</td></tr>
 <tr><th scope="row">Hills and craters<small>Both</small></th><td>There are no towers, and the horizon is near: 8 km on Mars and 6 km on the Moon from a 10 m mast. The ground decides where a radio reaches.</td><td><span class="wpill on">Modelled</span></td><td>Within about 3 dB of the radio experiment of Apollo 17.</td></tr>
 <tr><th scope="row">Earth low or hidden<small>Moon</small></th><td>At the poles the Earth rises and sets once a month, a few degrees high. On the far side it never rises, and only a relay satellite helps.</td><td><span class="wpill on">Modelled</span></td><td>Very sure where the height maps are fine, less behind hills between their points.</td></tr>
-<tr><th scope="row">Warm Moon in the beam<small>Moon</small></th><td>A dish on the Earth that points at the Moon also hears the warm ground, about 225 K. This can be ten times the noise of its receiver.</td><td><span class="wpill on">Modelled</span></td><td>Good. One mean temperature, not its change over the month.</td></tr>
-<tr><th scope="row">Dust and air<small>Mars</small></th><td>Even the great dust storm of 2018 takes far less than 1 dB on the way up to a satellite. It does starve solar panels.</td><td><span class="wpill on">Modelled</span></td><td>The loss is small in every study. The size of the grains is disputed, and you can set it.</td></tr>
+<tr><th scope="row">Warm Moon in the beam<small>Moon</small></th><td>A dish on the Earth that points at the Moon also hears the warm ground: about 190 K at the middle of the Moon and 60 K at its pole. This can be ten times the noise of its receiver.</td><td><span class="wpill on">Modelled</span></td><td>Good: 1 % off a measurement at 8.4 and 32 GHz, 8 % at 2.3 GHz. It follows the place and the time of day.</td></tr>
+<tr><th scope="row">Dust and air<small>Mars</small></th><td>Even the great dust storm of 2018 takes far less than 1 dB on the way up to a satellite. It does starve solar panels. The thin air swallows only narrow bands, for example at 115, 183 and 231 GHz.</td><td><span class="wpill on">Modelled</span></td><td>The loss is small in every study. The size of the grains is disputed, and you can set it.</td></tr>
 <tr><th scope="row">Gas over the Moon<small>Moon</small></th><td>Sunlight lifts a few electrons off the ground. They matter only below about 0.22 MHz, says the ITU.</td><td><span class="wpill on">Modelled</span></td><td>Uncertain: orbiters found different amounts. Too thin to matter for any real link.</td></tr>
-<tr><th scope="row">Rain on the Earth<small>Both</small></th><td>Rain at the ground station weakens Ka-band signals. The stations stand in dry places for this reason.</td><td><span class="wpill half">In part</span></td><td>You enter the rain loss yourself.</td></tr>
+<tr><th scope="row">Rain on the Earth<small>Both</small></th><td>Rain and clouds at the ground station weaken Ka-band signals. The stations stand in dry places for this reason.</td><td><span class="wpill on">Modelled</span></td><td>Good at NASA's three stations, where JPL measured it for years. Elsewhere it is a rough guess.</td></tr>
+<tr><th scope="row">Loose rocks<small>Both</small></th><td>Rocks break up the echo from the ground. At 26 GHz the echo is gone, and at 400 MHz the rocks do not matter.</td><td><span class="wpill on">Modelled</span></td><td>Fair on Mars, where landers counted the rocks. A guess on the Moon.</td></tr>
 <tr><th scope="row">Magnetic rock<small>Mars</small></th><td>Old magnetic rock in the south turns the wave a little. Circular antennas do not notice.</td><td><span class="wpill half">In part</span></td><td>Formula only. There is no map of the magnetic field yet.</td></tr>
 <tr><th scope="row">Electric dust<small>Mars</small></th><td>Rubbing dust grains may charge up and crackle in a radio.</td><td><span class="wpill">Not modelled</span></td><td>Not modelled. No measurement that scientists agree on.</td></tr>
 <tr><th scope="row">Flicker in the ionosphere<small>Mars</small></th><td>Uneven layers could make satellite signals flicker, as they do near the equator of the Earth.</td><td><span class="wpill">Not modelled</span></td><td>Not modelled. Hardly measured.</td></tr>
@@ -182,7 +217,7 @@
 </footer>
 <script src="../assets/charts.js?v=056171c0"></script>
 <script src="../assets/runtime.js?v=0791a19e"></script>
-<script src="worlds.js?v=37de350f"></script>
+<script src="worlds.js?v=989ece25"></script>
 <script src="../assets/chrome.js?v=ff7d7009"></script>
 </body>
 </html>
