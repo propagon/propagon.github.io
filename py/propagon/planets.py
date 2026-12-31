@@ -34,7 +34,7 @@ from .terrain import MapProjection, Terrain, coarser_copy, geotiff_info, goes_ar
 
 _C = 299792458.0
 __all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "skyline", "travel", "lunar_soil", "martian_soil", "rock",
-           "regolith", "rock_roughness", "mars_air", "mars_pressure", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "lunar_temperature", "ground_temperature",
+           "regolith", "rock_roughness", "mars_field", "mars_air", "mars_pressure", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "mars_clouds", "lunar_temperature", "ground_temperature",
            "moon_brightness", "DISCS", "disc_temperature", "sky_temperature", "antenna_temperature"]
 
 
@@ -126,7 +126,8 @@ HEIGHT_MAPS = {
                            "ESA/DLR/FU Berlin, Mars Express HRSC; NASA/GSFC, Mars Orbiter Laser Altimeter; USGS"),
     "jezero-1m": HeightMap("mars", 1.0, _S3 + "mars2020_trn/HiRISE/JEZ_hirise_soc_006_DTM_MOLAtopography_DeltaGeoid_1m_Eqc_latTs0_lon0_blend40.tif",
                            "Perseverance's landing site in Jezero crater", "NASA/JPL-Caltech/University of Arizona, HiRISE; USGS"),
-    "gale-1m": HeightMap("mars", 1.0, _S3 + "MSL_Gale_DEM_Mosaic_1m_v3.tif", "Curiosity's part of Gale crater",
+    # Not 1 m everywhere: gaps between the images are filled with flat blocks of 20 m from coarser maps, and the ground jumps by up to 12 m at their edges.
+    "gale-1m": HeightMap("mars", 1.0, _S3 + "MSL_Gale_DEM_Mosaic_1m_v3.tif", "Curiosity's part of Gale crater, with blocks of 20 m where the 1 m images have gaps",
                          "NASA/JPL-Caltech/University of Arizona, HiRISE; USGS"),
 }
 _INFO: dict = {}
@@ -138,20 +139,25 @@ def _info(name):
     return _INFO[name]
 
 
-def _choose(world, lat, lon, spacing, source, skip=None):
-    """The map to use: the coarsest that is fine enough, else the finest that covers the places."""
+def _by_fit(world, spacing):
+    """The maps of a world, the best for this spacing first: fine enough and quick to read, then the coarsest that is fine enough, then the finest of the rest."""
+    names = sorted((n for n, m in HEIGHT_MAPS.items() if m.world == world.name.lower()), key=lambda n: -HEIGHT_MAPS[n].spacing)
+    if not names:
+        raise ValueError(f"no height maps of {world.name} here; for the Earth use propagon.terrain.fetch_dem")
+    fine = [n for n in names if spacing is not None and HEIGHT_MAPS[n].spacing <= spacing * 1.001]
+    return sorted(fine, key=lambda n: not HEIGHT_MAPS[n].copies) + [n for n in names[::-1] if n not in fine]
+
+
+def _choose(world, lat, lon, spacing, source):
+    """The map to use: the best of :func:`_by_fit` that covers all places."""
     if source is not None:
         if source not in HEIGHT_MAPS and not str(source).lower().endswith((".tif", ".tiff")):
             raise ValueError(f"unknown height map {source!r}; one of {', '.join(HEIGHT_MAPS)} or the path of a GeoTIFF")
         return source
-    names = sorted((n for n, m in HEIGHT_MAPS.items() if m.world == world.name.lower()), key=lambda n: -HEIGHT_MAPS[n].spacing)
-    if not names:
-        raise ValueError(f"no height maps of {world.name} here; for the Earth use propagon.terrain.fetch_dem")
-    fits = [n for n in names if n != skip and _covered(_info(n), lat, lon).all()]
-    if not fits:
-        raise ValueError("no height map covers this place")
-    fine = [n for n in fits if spacing is not None and HEIGHT_MAPS[n].spacing <= spacing * 1.001]
-    return ([n for n in fine if HEIGHT_MAPS[n].copies] or fine or fits[-1:])[0]
+    for name in _by_fit(world, spacing):
+        if _covered(_info(name), lat, lon).all():
+            return name
+    raise ValueError("no height map covers this place")
 
 
 def _spacing(info) -> float:
@@ -244,8 +250,8 @@ def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, rea
     ``azimuths``: a number of directions all around, or a list in degrees from
     north. ``reach``: how far to look in m, by default as far as a mountain of 6 km
     sticks out over a smooth horizon. Close ground is read from the finest map and
-    far ground from coarser ones. Near the poles nothing outside the map of the
-    polar region is read. Returns the azimuths and the angles."""
+    far ground, or what lies outside of that map, from coarser ones. Returns the
+    azimuths and the angles."""
     w = _world(world)
     az = np.arange(azimuths) * 360.0 / azimuths if np.ndim(azimuths) == 0 else np.asarray(azimuths, float)
     R, here = w.effective_radius, (lat, lon)
@@ -261,9 +267,10 @@ def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, rea
         z = np.full(la.shape, np.nan)
         if not known or HEIGHT_MAPS[near].copies or step <= 16 * b:
             z = _heights(near, la, lo, cache_dir, step, inside=True)
-        out = np.isnan(z)
-        if known and out.any() and np.abs(la).max() < 80:                   # the global maps are slow to read near the poles
-            z[out] = _heights(_choose(w, la[out], lo[out], max(step, 100.0), None, near), la[out], lo[out], cache_dir, step)
+        for name in _by_fit(w, max(step, 100.0)) if known else ():
+            out = np.isnan(z)
+            if name != near and out.any():
+                z[out] = _heights(name, la[out], lo[out], cache_dir, step, inside=True)
         up = np.degrees(np.arctan2((R + z) * np.cos(r / R) - eye, (R + z) * np.sin(r / R)))
         top = np.fmax(top, np.where(np.isnan(up), -90.0, up).max(1))
         start, step = stop, 4 * step
@@ -389,6 +396,55 @@ def regolith(world):
     return MATERIALS[key]
 
 
+# ---- magnetic rock of Mars -------------------------------------------------------------
+@functools.lru_cache(maxsize=1)
+def _mars_rock():
+    q = json.loads((Path(__file__).parent / "data" / "mars_field.json").read_text(encoding="utf-8"))
+    g, h = np.zeros((2, q["degree"] + 1, q["degree"] + 1))
+    for n, (a, b) in enumerate(zip(q["g"], q["h"]), 1):
+        g[n, :n + 1], h[n, :n + 1] = a, b
+    return q["radius_m"], g * q["unit_nt"] * 1e-9, h * q["unit_nt"] * 1e-9
+
+
+def mars_field(lat, lon, height=150e3):
+    """Magnetic field of the rocks of Mars in tesla, shape ``(..., 3)``: towards north, east and down.
+
+    Mars has no global field today, but old rock is still magnetic, most of all in the south near 180 degrees east: up to about 1.2e-6 T at
+    150 km and 1e-5 T at the ground, where the Earth has 3 to 6e-5 T. A compass points another way at every place. ``lat`` and ``lon`` in degrees (planetocentric,
+    east positive), ``height`` in m over the level of height 0; they may be arrays that fit together.
+
+    Model of Langlais et al. (J. Geophys. Res. Planets 124, 2019), made from the measurements of Mars Global Surveyor and MAVEN
+    from 90 km upwards. It shows nothing smaller than about 160 km, so trust it at the height of the ionosphere and not at the ground: the lander InSight
+    measured about 2e-6 T where the model gives 3e-7 T, and the rover Zhurong 1e-8 to 3e-8 T where it gives 8e-8 T (Du et al., Nature Astronomy 7, 2023)."""
+    lat, lon, height = np.broadcast_arrays(*(np.asarray(v, float) for v in (lat, lon, height)))
+    a, g, h = _mars_rock()
+    flat = np.clip(lat, -89.999, 89.999).ravel()
+    r = MARS.equatorial_radius - (MARS.equatorial_radius - 3376200.0) * np.sin(np.radians(flat)) ** 2 + height.ravel()
+    spots, which = np.unique(np.stack([flat, r]), axis=1, return_inverse=True)        # places that differ only in longitude share the sums over n
+    c, s = np.sin(np.radians(spots[0])), np.cos(np.radians(spots[0]))                 # of the angle from the north pole
+    m = np.arange(len(g))[:, None]
+    before, now = np.zeros((2, len(g), len(c)))                                       # Schmidt's Legendre functions of the last two degrees
+    now[0] = 1.0
+    up, south, east = np.zeros((3, 2, len(g), len(c)))                                # factors of cos(m lon) and sin(m lon)
+    for n in range(1, len(g)):
+        old = np.sqrt(np.maximum((n - 1.0) ** 2 - m * m, 0))
+        root = np.sqrt(np.maximum(float(n * n) - m * m, 0))
+        new = np.where(m < n, ((2 * n - 1) * c * now - old * before) / np.maximum(root, 1.0), 0.0)
+        new[n] = s * now[n - 1] * (1.0 if n == 1 else math.sqrt(1 - 0.5 / n))
+        slope = (n * c * new - root * now) / s
+        w = (a / spots[1]) ** (n + 2)
+        for k, q in enumerate((g[n][:, None] * w, h[n][:, None] * w)):
+            up[k] += (n + 1) * q * new
+            south[k] -= q * slope
+            east[k] += q * m * new / s
+        before, now = now, new
+    turn = m * np.radians(lon.ravel())
+    cos, sin = np.cos(turn), np.sin(turn)
+    which = np.ravel(which)
+    b = [np.sum(cos * v[0][:, which] + sin * v[1][:, which], 0) for v in (up, south)] + [np.sum(sin * east[0][:, which] - cos * east[1][:, which], 0)]
+    return np.stack([-b[1], b[2], -b[0]], -1).reshape(lat.shape + (3,))
+
+
 # ---- the air of Mars -------------------------------------------------------------------
 def _carbon_monoxide(f, P, T, ppm):
     """Loss in dB/km by the lines of carbon monoxide at 115.27 GHz and its multiples, up to 1.38 THz. Their strength follows from the dipole moment of 0.1098 D and
@@ -484,8 +540,9 @@ def mars_dust(optical_depth: float = 0.5, radius_um: float = 1.5, permittivity: 
 
 def dust_cloud(mass_g_m3: float, permittivity: complex | None = None, density: float = 3.0, radius_um: float = 1.5):
     """Dust of a given mass in the air as a :class:`~propagon.volumes.Medium`: ``mass_g_m3`` grams per cubic metre of grains of
-    ``density`` g/cm3. For margins from older handbooks, which start from a mass: JPL Publication 02-5 takes 0.4 g/m3 over 10 km with
-    1.55 - 6.3j. The whole storm of 2018 held about 50 g over every square metre, some 0.005 g/m3 near the ground."""
+    ``density`` g/cm3. For margins from older handbooks, which start from a mass: JPL Publication 02-5 takes 0.4 g/m3 over 10 km. It does not name the
+    material; its 3 dB at 32 GHz need grains that absorb about 40 times more than basalt, and later papers use 1.55 - 6.3j.
+    The whole storm of 2018 held about 50 g over every square metre, some 0.005 g/m3 near the ground."""
     from .volumes import Medium, _Equal
     r = radius_um * 1e-6
     e = complex(_basalt(3.0, 19.0)) if permittivity is None else complex(permittivity)
@@ -507,15 +564,38 @@ def mars_zenith_loss_db(fc: float, elevation_deg: float = 90.0, optical_depth: f
     return dict(gas=gas * way, dust=float(mars_dust(optical_depth, radius_um, permittivity, scale_height).loss_db(fc)) * scale_height * way)
 
 
+def mars_clouds(fc: float, water_ice: float = 5.0, snow: float = 1.0, frost: float = 0.0, elevation_deg: float = 90.0) -> dict:
+    """What the weather of Mars takes from a wave besides dust: a dict with ``water_ice``, ``snow`` and ``frost`` in dB.
+
+    ``water_ice``: grams in a cloud over each square metre, up to 5 above the lander Phoenix (Dickinson et al. 2010, doi 10.1029/2010GL044317), as crystals of
+    40 um. ``snow``: optical depth of the dry ice (carbon dioxide) that falls near the poles in winter, up to about 1 (Hayne et al. 2012,
+    doi 10.1029/2011JE004040), as grains of 50 um. Neither reaches a thousandth of a dB below 40 GHz, and no rain falls on Mars. ``frost``: metres of solid dry ice on top of the
+    antenna. This is the only weather besides dust that can matter: above 80 degrees of latitude 1.5 to 2 m pile up in winter (measured by the laser of Mars Global Surveyor). Solid
+    dry ice has a permittivity of 2.26 and a loss tangent below 0.005, the limit of the measurement (2.2 to 12 GHz, Simpson et al. 1980, doi
+    10.1029/JB085iB10p05481): snow and frost are upper limits. The Moon has no weather."""
+    from .dielectrics import ice
+    from .volumes import Medium, _Equal
+    way, dry = 1 / math.sin(math.radians(elevation_deg)), 2.26 * (1 - 0.005j)
+
+    def fall(r, volume, e):                                                            # grains of radius r, volume in m over the ground
+        return float(Medium("ice", _Equal(2 * r, volume / 1000 / (4 / 3 * math.pi * r ** 3), e)).loss_db(fc)) * 1000 * way
+    deep = 20 * math.log10(math.e) * 2 * math.pi * fc / _C * -np.sqrt(dry).imag
+    return dict(water_ice=fall(20e-6, water_ice / 917e3, complex(ice(fc, -60))), snow=fall(50e-6, 4 / 3 * 50e-6 * snow / 2, dry), frost=float(deep * frost))
+
+
 # ---- temperatures and noise ------------------------------------------------------------
 @functools.lru_cache(maxsize=16)
-def lunar_temperature(latitude: float = 0.0, months: int = 6, scale: float = 0.06):
+def lunar_temperature(latitude: float = 0.0, months: int = 8, scale: float = 0.06):
     """Temperature of flat lunar ground over a day of 29.5 Earth days.
 
     Returns ``hour (24,)`` of the lunar day (12: noon), ``depth (N,)`` in m and
     ``T (24, N)`` in K. The heat equation with the parameters of Hayne et al. (JGR Planets
-    122, 2017, Table A1); ``scale``: over which depth in m the soil gets dense."""
-    P, S, sigma, steps = 2.55024e6, 1361.0, 5.670374419e-8, 1800
+    122, 2017, Table A1); ``scale``: over which depth in m the soil gets dense. Over a year the Sun moves by 1.54 degrees north and south, which changes the mean of the year
+    by less than 1 K up to 88 degrees of latitude. Closer to a pole the ground is taken as at 88.5 degrees: 4 K above the mean of a real year at the pole itself.
+
+    The ground below half a metre needs hundreds of lunar days to settle. After each of the first ``months / 2`` days the temperatures are therefore set to the
+    profile in which the mean flow at every depth is the heat from inside the Moon: 8 days then agree with 700 within 0.05 K."""
+    P, S, sigma, steps, inside = 2.55024e6, 1361.0, 5.670374419e-8, 1800, 0.018
     c = np.array([-3.6125, 2.7431, 2.3616e-3, -1.2340e-5, 8.9093e-9])
     d = np.r_[0, np.cumsum(0.006 * 1.16 ** np.arange(24))]                                      # layers grow with depth, to 1.3 m
     rho = 1800 - 700 * np.exp(-d / scale)
@@ -523,23 +603,29 @@ def lunar_temperature(latitude: float = 0.0, months: int = 6, scale: float = 0.0
     gap, lat = np.diff(d), math.radians(latitude)
     thick = np.r_[gap[0] / 2, (gap[1:] + gap[:-1]) / 2, gap[-1] / 2]
     T = np.full(len(d), max(255.0 * max(math.cos(lat), 0.02) ** 0.25, 60.0))
+    up = np.maximum(max(math.cos(lat), 0.0269) * np.cos(2 * math.pi * np.arange(steps) / steps), 0.0)      # starts at noon; 0.0269: sine of 1.54 degrees
+    a = np.arccos(up)
+    sun = S * up * np.maximum(1 - (0.12 + 0.06 * (a / (math.pi / 4)) ** 3 + 0.25 * (a / (math.pi / 2)) ** 8), 0.0)
     dt, hours = P / steps, np.zeros((24, len(d)))
-    for n in range(months * steps):
-        up = max(math.cos(lat) * math.cos(2 * math.pi * n / steps), 0.0)                         # starts at noon
-        a = math.acos(up)
-        sun = S * up * max(1 - (0.12 + 0.06 * (a / (math.pi / 4)) ** 3 + 0.25 * (a / (math.pi / 2)) ** 8), 0.0)
-        k = kc * (1 + 2.7 * (T / 350) ** 3)
-        flow = 0.5 * (k[1:] + k[:-1]) * np.diff(T) / gap                                          # upwards
-        heat = np.r_[flow, 0.018] - np.r_[0.0, flow]
-        cap = rho * thick * (c[0] + T * (c[1] + T * (c[2] + T * (c[3] + T * c[4]))))
-        new = T + dt * heat / cap
-        t = T[0]                                                                                  # the top radiates: implicit, by Newton's method
-        for _ in range(4):
-            t -= (t - new[0] - dt / cap[0] * (sun - 0.95 * sigma * t ** 4)) / (1 + dt / cap[0] * 4 * 0.95 * sigma * t ** 3)
-        new[0] = t
-        T = new
-        if n >= (months - 1) * steps and (n - (months - 1) * steps) % (steps // 24) == 0:
-            hours[(12 + (n - (months - 1) * steps) // (steps // 24)) % 24] = T
+    for month in range(months):
+        mean, lead = np.zeros(len(gap)), np.zeros(len(gap))
+        for n in range(steps):
+            k = kc * (1 + 2.7 * (T / 350) ** 3)
+            k = 0.5 * (k[1:] + k[:-1])
+            flow = k * np.diff(T) / gap                                                          # upwards
+            mean, lead = mean + flow, lead + k
+            heat = np.r_[flow, inside] - np.r_[0.0, flow]
+            cap = rho * thick * (c[0] + T * (c[1] + T * (c[2] + T * (c[3] + T * c[4]))))
+            new = T + dt * heat / cap
+            t = T[0]                                                                              # the top radiates: implicit, by Newton's method
+            for _ in range(4):
+                t -= (t - new[0] - dt / cap[0] * (sun[n] - 0.95 * sigma * t ** 4)) / (1 + dt / cap[0] * 4 * 0.95 * sigma * t ** 3)
+            new[0] = t
+            T = new
+            if month == months - 1 and n % (steps // 24) == 0:
+                hours[(12 + n // (steps // 24)) % 24] = T
+        if month < months // 2:
+            T = T + np.r_[0.0, np.cumsum((inside - mean / steps) * gap / (lead / steps))]
     return np.arange(24.0), d, hours
 
 
@@ -583,8 +669,8 @@ def moon_brightness(fc: float, latitude=0.0, hour=12.0, elevation=90.0):
     from the table ``data/moon_brightness.json`` (``tools/make_moon_brightness.py``).
 
     ``hour``: local time there, 12 is noon; ``elevation``: degrees over the ground under which it is seen (90: from above, 0: at the limb).
-    Its mean over the disc and the month is within 5 K of what radio telescopes found from 1 to 100 GHz, 203 to 226 K (Krotikov and Pelyushenko
-    1987, Table 2 of arXiv:1312.5956); a later study has 233 K at 1.4 GHz, 8 K more."""
+    Its mean over the disc and the month is 2 to 6 K below what radio telescopes found from 1 to 100 GHz, 210 to 226 K (Krotikov and Pelyushenko
+    1987, Table 2 of arXiv:1312.5956); a later study has 233 K at 1.4 GHz, 13 K more. Flat ground: craters and slopes near the poles are warmer or colder."""
     t = _moon_table()
     x = float(np.interp(math.log(fc), np.log(1e9 * t["ghz"]), np.arange(len(t["ghz"]))))
     i = min(int(x), len(t["ghz"]) - 2)

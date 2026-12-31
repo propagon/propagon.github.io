@@ -199,7 +199,7 @@ function runner(id, fn) {
 }
 const kpi = (id, items) => { $(id).innerHTML = items.map(([v, l]) => `<span><b>${v}</b>${l}</span>`).join(''); };
 const rate = r => r >= 1e9 ? (r / 1e9).toFixed(1) + ' Gbit/s' : r >= 1e6 ? (r / 1e6).toFixed(r < 1e7 ? 1 : 0) + ' Mbit/s' : r >= 1e3 ? (r / 1e3).toFixed(r < 1e4 ? 1 : 0) + ' kbit/s' : r.toFixed(0) + ' bit/s';
-const NAMES = { 'as it is': 'As it is', 'coding over minutes': 'Coding over minutes', '70 m antenna': '70 m dish on the Earth', 'four 34 m antennas': 'Four 34 m dishes together', 'Ka-band': 'The higher band, 32 or 26 GHz',
+const NAMES = { 'as it is': 'As it is', 'coding over 10 seconds': 'A code over 10 seconds', '70 m antenna': '70 m dish on the Earth', 'four 34 m antennas': 'Four 34 m dishes together', 'Ka-band': 'The higher band, 32 or 26 GHz',
   'relay ahead of the Earth (L4)': 'Relay ahead of the Earth', 'relay behind the Earth (L5)': 'Relay behind the Earth' };
 const bars = (rows, note) => {                                                    // [name, value, words, small text]; the first bar is grey
   const l = rows.map(q => Math.log10(Math.max(q[1], 1))), lo = Math.min(...l) - 0.3, hi = Math.max(...l);
@@ -224,7 +224,7 @@ $('pl-w').addEventListener('change', bandNames); bandNames();
 runner('pl-run', async () => {
   const w = $('pl-w').value, day = $('pl-d').value || '2026-01-09';
   const r = await call('planet_link', { world: w, day, band: $('pl-b').value, station: $('pl-s').value, burst: Number($('pl-u').value), weather: Number($('pl-h').value) });
-  kpi('pl-kpi', [[rate(r.rate), 'data rate'], [w === 'mars' ? (r.light_s / 60).toFixed(1) + ' min' : r.light_s.toFixed(2) + ' s', 'one way'], [r.sun_angle + '°', 'from the Sun in the sky'],
+  kpi('pl-kpi', [[rate(r.rate), r.proven ? 'data rate' : 'data rate, at most'], [w === 'mars' ? (r.light_s / 60).toFixed(1) + ' min' : r.light_s.toFixed(2) + ' s', 'one way'], [r.sun_angle + '°', 'from the Sun in the sky'],
     [r.noise + ' K', 'noise in the receiver'], [r.margin + ' dB', 'kept back for fading']]);
   const y = r.rates.map(v => Math.max(v, 1) / 1e6), at = Date.parse(day + 'T00:00Z');
   lineChart($('pl-c1'), { xLabel: 'Days from ' + day, yLabel: 'Data rate (Mbit/s)', unit: 'Mbit/s', yLog: true, yRange: [10 ** Math.floor(Math.log10(Math.min(...y))), 10 ** Math.ceil(Math.log10(Math.max(...y)) + 1e-9)], series: [{ name: 'Data rate, quiet Sun', x: r.days, y }] });
@@ -233,6 +233,7 @@ runner('pl-run', async () => {
   if (r.remedies.length) $('pl-c3').innerHTML = bars(r.remedies.map(q => [NAMES[q.name] || q.name, q.rate, rate(q.rate), q.note ? q.note[0].toUpperCase() + q.note.slice(1) + '.' : '']), FACTORS);
   const n = r.conjunctions[0], says = [];
   if (r.behind && r.m > 0.3) says.push(`Mars stands behind the Sun, and the signal flickers strongly (index ${r.m} of at most 1).`);
+  if (!r.proven) says.push('So close to the Sun real receivers lost the signal although it was strong enough: in 1997 the spacecraft NEAR got only half of its messages through at 1.3°. Take the data rates as upper limits.');
   if (n) says.push(`Mars is within 2.3° of the Sun from ${n.start} to ${n.end}, closest on ${n.day} at ${n.angle}°.`);
   says.push('Data rate with a code close to the limit of theory and 3 dB in reserve. The real orbiter is slower when Mars is near, because its radio stops at 6 Mbit/s.');
   if (w === 'moon') says[says.length - 1] = 'A lander with 5 W and a dish of 0.5 m, with a code close to the limit of theory and 3 dB in reserve. The warm Moon adds ' + Math.round(r.moon_noise) + ' K of noise.';
