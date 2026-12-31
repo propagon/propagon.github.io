@@ -1,4 +1,4 @@
-"""Demos of the page /worlds/: links from Mars and the Moon, and the ionosphere of Mars."""
+"""Demos of the page /worlds/: links from Mars and the Moon, the ionosphere of Mars, and the way down through its air."""
 import math
 import time
 from datetime import datetime, timedelta, timezone
@@ -23,7 +23,7 @@ def planet_link(world="mars", day="2026-01-09", band="X", station="34 m", burst=
     if world == "moon":                                                            # a lander with a dish of 0.5 m and 5 W
         fc = MOON_BANDS[band]
         power, gain = 5.0, ds.dish_gain(0.5, fc)
-    more = dict(station=station if band == "X" else "34 m", weather=float(weather) or None)
+    more = dict(station=station if band == "X" else "34 m", weather=float(weather) or None, block_bits=0)      # one deep fade destroys a block of the code
     link = ds.Link(world, fc, power, gain, burst_sfu=float(burst), **more)
     at = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
     now, v = link.budget(at), ds.view(world, at)
@@ -31,6 +31,9 @@ def planet_link(world="mars", day="2026-01-09", band="X", station="34 m", burst=
     days = np.arange(-span / 2, span / 2 + step / 2, step)
     q = ds.Link(world, fc, power, gain, **more).budget([at + timedelta(days=float(d)) for d in days])
     help_ = ds.remedies(link, at) if world == "mars" else []
+    for r in help_:
+        if r["name"] == "coding over 10 seconds":
+            r["note"] = "the usual codes do not do this, and the receiver must still follow the phase"
     nxt = [c for c in ds.conjunctions(at - timedelta(days=40), at + timedelta(days=860)) if c["end"] >= at] if world == "mars" else []
     m = float(now["scintillation"])
     fading = 20 * np.log10(np.abs(sw.conjunction_fading(fc, float(now["sun_angle"]), 60, 10, seed=1, m=m)) + 1e-6) if m > 0 else np.zeros(600)
@@ -71,6 +74,28 @@ def rover_day(place="gale", relays="one"):
     r = q["rate"][:n:3]
     return dict(ms=round(1e3 * (time.perf_counter() - t0)), volume=_sig(q["volume"]), passes=round(q["passes"], 1), minutes=round(q["minutes"], 1), gap_h=round(gap, 1),
                 best=_sig(q["best_pass"]), hours=np.round(np.arange(len(r)) * 3 * step / 3600, 3).tolist(), rate=r.tolist(), ways=[dict(w, bits=_sig(w["bits"])) for w in ways])
+
+
+# What JPL measured on the way down (IPN Progress Reports 42-150, 42-179, 42-197 and 42-233): seconds after the entry at which the signal was weak and lost.
+SEEN = {("Pathfinder", "X"): dict(weak=[49, 80], lost=[49, 80], says="Lost."), ("Opportunity", "X"): dict(says="Nothing was lost."),
+        ("Phoenix", "relay"): dict(weak=[60, 110], says="10 to 22 dB weaker, never lost."), ("Curiosity", "X"): dict(says="Nothing was lost."),
+        ("Curiosity", "relay"): dict(weak=[30, 95], lost=[40, 80], says="Weaker, and lost from 40 to 80 s."),
+        ("Perseverance", "relay"): dict(weak=[48, 110], lost=[60, 90], says="Weaker, and lost from about 60 to 90 s."),
+        ("Schiaparelli", "relay"): dict(length=57, says="Lost. We only know how long."), ("InSight", "relay"): dict(length=52, says="Weaker, then lost. We only know how long.")}
+
+
+def way_down(lander="Perseverance", band="relay", air=1.0):
+    """A lander in the air of Mars: below which frequency the hot gas around it stops a wave, second by second, and when it stops this radio."""
+    t0, fc = time.perf_counter(), {"relay": 401.6e6, "X": 8.43e9, "Ka": 32e9}[band]
+    w = ds.landing(lander, air=float(air))
+    end = 30 * math.ceil((w.silence(401.6e6)["side"][1] + 15) / 30)
+    k = np.flatnonzero(w.time <= end)[::10]
+    ways = {}
+    for d, span in w.silence(fc).items():
+        ways[d] = dict(span=None if span is None else [round(x) for x in span], height=None if span is None else [round(float(x) / 1e3) for x in np.interp(span, w.time, w.height)],
+                       limit=[_sig(x, 4) for x in np.sqrt(80.6 * w.electrons(d)[k]) / 1e9])
+    return dict(ms=round(1e3 * (time.perf_counter() - t0)), ghz=fc / 1e9, end=end, time=np.round(w.time[k]).tolist(), worst=_sig(w.critical_frequency() / 1e9, 2),
+                kmh=round(3.6 * float(w.speed[0]), -2), braking=round(float(w.braking.max()), 1), measured=SEEN.get((lander, band)), **ways)
 
 
 def mars_air(zenith=30.0, storm=0.0, fc_mhz=400.0):
