@@ -162,6 +162,7 @@ def main():
     link_secs = page_sections(ROOT / "link" / "index.html", "link/")
     sys_secs = page_sections(ROOT / "system" / "index.html", "system/")
     stack_secs = page_sections(ROOT / "stack" / "index.html", "stack/")
+    under_secs = page_sections(ROOT / "underground" / "index.html", "underground/")
     for label, secs in (("Live demo", demos), ("Propagon Link demo", link_secs), ("Propagon System demo", sys_secs), ("Network stack demo", stack_secs),
                         ("Home", page_sections(ROOT / "index.html", ""))):
         for sid, r in secs.items():
@@ -174,6 +175,9 @@ def main():
     recs.append({"k": "demo", "s": "Atlas", "t": "Mars and the Moon", "u": "worlds/",
                  "d": "Radio on two other worlds, with a globe, 24 places, a link to the Earth and a solar storm to try.",
                  "x": "Radio on Mars and the Moon: rover, relay satellites, link to the Earth, solar storm, ionosphere, conjunction, dust, radio maps of Jezero, Gale, Apollo 17, the lunar south pole."})
+    recs.append({"k": "demo", "s": "Atlas", "t": "Under the ground", "u": "underground/",
+                 "d": "Fly through tunnels on the Moon and Mars, a metro and a real mine in 3D, with 19 places and three demos to try.",
+                 "x": "Radio in tunnels, lava tubes, caves, mines, metros, road tunnels and pipes on the Earth, the Moon and Mars: settlement, colony, corner, crossing, bend, train, roof, buried sensor in soil, rescue call through rock, magnetic loop, leaky feeder."})
     # The live twin, a page with one large demo
     tw = (ROOT / "twin" / "index.html").read_text()
     recs.append({"k": "demo", "s": "Live demo", "t": "Live digital twin of a piece of Chicago", "u": "twin/",
@@ -183,7 +187,7 @@ def main():
         if u == "twin/":
             return ["demo", "Live demo: a piece of Chicago and its twin", u]
         page, _, sid = u.partition("#")
-        table = {"demos/": demos, "link/": link_secs, "system/": sys_secs, "stack/": stack_secs}.get(page)
+        table = {"demos/": demos, "link/": link_secs, "system/": sys_secs, "stack/": stack_secs, "underground/": under_secs}.get(page)
         if table is None or sid not in table:
             return None
         return ["demo", "Live demo: " + table[sid]["t"], u]
