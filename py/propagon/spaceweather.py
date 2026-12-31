@@ -385,6 +385,7 @@ def moon_ionosphere(peak: float = 3e8, scale: float = 15e3) -> Ionosphere:
     """Electrons over the sunlit Moon: ``peak`` per m3 at the ground, falling to 1/e over ``scale`` m.
 
     3e8 is what 4 % of the measurements of the Kaguya orbiter agree with (Imamura et al. 2012); the others saw nothing, and
-    theory expects 1e6 to 1e7. Even at 3e8 only waves below 0.16 MHz are turned back."""
+    theory expects 1e6 to 1e7. At 3e8 only waves below 0.16 MHz are turned back. Recommendation ITU-R P.2170-0 (2025)
+    gives about 220 kHz as the most at the ground, which is ``peak=6e8``, and treats the Moon's surroundings as free space above it."""
     h = np.arange(0.0, 150e3 + 1, 250.0)
     return Ionosphere(h, peak * np.exp(-h / scale), np.zeros(len(h)), 1737.4e3, "Moon, day")
