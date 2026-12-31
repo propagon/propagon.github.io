@@ -46,7 +46,7 @@ def planet_link(world="mars", day="2026-01-09", band="X", station="34 m", burst=
 def rover_day(place="gale", relays="one"):
     """What a rover with 8.5 W sends in one day on Mars: through relays, and straight to the Earth."""
     t0, p, days, step = time.perf_counter(), ds.places("mars")[place], 10, 20.0
-    kinds = {"one": (ds.mars_orbiters("Mars Reconnaissance Orbiter"), 0.0), "three": (ds.mars_orbiters(), 0.0),
+    kinds = {"one": (ds.mars_orbiters("Mars Reconnaissance Orbiter"), 0.0), "two": (ds.mars_orbiters(), 0.0),
              "still": (ds.mars_orbiters("stationary", longitudes=(p["lon"],)), 25.0)}
 
     def day(kind):
@@ -66,7 +66,7 @@ def rover_day(place="gale", relays="one"):
         direct[name] = float(np.sort(np.asarray(b["data_rate"]) * np.asarray(s["visible"]))[-8:].sum() * 900.0)
     ways = [dict(name="Straight to the Earth, Mars far away", bits=direct["far"], note="With 15 W and a small dish into a 34 m station, for two hours. Sending longer costs a rover too much power."),
             dict(name="Straight to the Earth, Mars close", bits=direct["near"], note=""),
-            dict(name="One orbiter", bits=runs["one"]["volume"], note=""), dict(name="Three orbiters", bits=runs["three"]["volume"], note=""),
+            dict(name="One orbiter", bits=runs["one"]["volume"], note=""), dict(name="Both orbiters", bits=runs["two"]["volume"], note=""),
             dict(name="One that stands still", bits=runs["still"]["volume"], note="Not built yet.")]
     r = q["rate"][:n:3]
     return dict(ms=round(1e3 * (time.perf_counter() - t0)), volume=_sig(q["volume"]), passes=round(q["passes"], 1), minutes=round(q["minutes"], 1), gap_h=round(gap, 1),

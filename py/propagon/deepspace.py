@@ -349,15 +349,16 @@ def mars_season(times):
 
 
 # ---- relays ----------------------------------------------------------------------------
-# Height of the lowest and highest point in km and inclination in degrees; nominal orbits, not positions of a given day.
+# Height of the lowest and highest point in km and inclination in degrees; nominal orbits, not positions of a given day. At work at the end of 2026: Mars
+# Reconnaissance Orbiter and Trace Gas Orbiter (Mars Express helps out at times). Mars Odyssey ran out of fuel, and its mission ended on 7 December 2026.
 MARS_ORBITERS = {"Mars Reconnaissance Orbiter": (255, 320, 92.7), "Mars Odyssey": (400, 400, 93.1), "Trace Gas Orbiter": (400, 400, 74.0),
                  "stationary": (17038.5, 17038.5, 0.0)}
 
 
-def mars_orbiters(names=("Mars Reconnaissance Orbiter", "Mars Odyssey", "Trace Gas Orbiter"), longitudes=(0.0, 120.0, 240.0),
-                  epoch="2027-01-01") -> Constellation:
-    """Relay satellites of Mars as a :class:`~propagon.orbit.Constellation`: names of :data:`MARS_ORBITERS`. ``"stationary"``
-    gives one satellite over each of the ``longitudes`` of the equator, 17,039 km high, which turn with Mars.
+def mars_orbiters(names=("Mars Reconnaissance Orbiter", "Trace Gas Orbiter"), longitudes=(0.0, 120.0, 240.0), epoch="2027-01-01") -> Constellation:
+    """Relay satellites of Mars as a :class:`~propagon.orbit.Constellation`: names of :data:`MARS_ORBITERS`, by default the two that serve the rovers at the
+    end of 2026. ``"Mars Odyssey"`` did so until December 2026. ``"stationary"`` gives one satellite over each of the ``longitudes`` of the equator,
+    17,039 km high, which turn with Mars; none has been built yet.
 
     Orbits have the real height and tilt, but the place of each satellite on its orbit is made up:
     use them for how often and how long a relay is in view, not for the passes of a given day."""
@@ -761,7 +762,7 @@ def remedies(link: Link, time) -> list:
         out.append(row("coding over minutes", link, v, "in theory: it adds minutes of delay, and the receiver must still follow the phase", 1.0))
     if link.fc < 20e9 and isinstance(link.station, str):
         if link.station != "70 m":
-            out.append(row("70 m antenna", dataclasses.replace(link, station="70 m"), v, "three exist in the world"))
+            out.append(row("70 m antenna", dataclasses.replace(link, station="70 m"), v, "three exist in the world, and the one at Goldstone is out of service since September 2025"))
         four = row("four 34 m antennas", dataclasses.replace(link, station="34 m"), v, "their signals are added")
         out.append({**four, "data_rate": min(4 * four["data_rate"], link.max_rate)})
         high = 26.25e9 if moon else 32e9

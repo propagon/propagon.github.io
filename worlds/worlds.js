@@ -142,7 +142,7 @@ async function open(p) {
     ['Earth in the sky', p.earth_visible ? `${pc(p.earth_visible)} of the time, up to ${Math.round(p.earth_highest)}° high` : 'never'],
     ['Sun in the sky', `${pc(p.sun_visible)} of the time`]];
   if (p.world === 'mars') {
-    rows.push(['Relays in low orbit', `one of three is in view ${pc(p.relay.share)} of the time; the longest wait is ${p.relay.longest_gap_h} hours`]);
+    rows.push(['Relays in low orbit', `one of the two at work is in view ${pc(p.relay.share)} of the time; the longest wait is ${p.relay.longest_gap_h} hours`]);
     rows.push(['Relay that stands still', p.stationary_elevation > 10 ? `a satellite 17,000 km over the equator would stand ${Math.round(p.stationary_elevation)}° high all day (none exists yet)` : 'too low or not in view']);
   } else rows.push(['Planned NASA relay', p.relay.share ? `in view ${pc(p.relay.share)} of the time; the longest wait is ${p.relay.longest_gap_h} hours` : 'not in view: its orbit serves the south']);
   const dash = 'one point every ' + p.spacing_m + ' m';
@@ -207,7 +207,7 @@ const bars = (rows, note) => {                                                  
 };
 const FACTORS = 'The bars grow by factors: twice the length can mean a hundred times as much.';
 const mbit = b => b >= 1e9 ? (b / 1e9).toFixed(b < 1e10 ? 1 : 0) + ' Gbit' : (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + ' Mbit';
-const RELAYS = { one: 'One orbiter', three: 'Three orbiters', still: 'One that stands still' };
+const RELAYS = { one: 'One orbiter', two: 'Both orbiters', still: 'One that stands still' };
 runner('rd-run', async () => {
   const kind = $('rd-r').value, r = await call('rover_day', { place: $('rd-p').value, relays: kind }), h = x => x >= 1 ? x.toFixed(x < 10 ? 1 : 0) + ' h' : Math.round(60 * x) + ' min';
   kpi('rd-kpi', [[mbit(r.volume), 'in one day'], [kind === 'still' ? 'always' : r.passes.toFixed(1), kind === 'still' ? 'in view' : 'passes a day'], [h(r.minutes / 60), 'of contact a day'], [r.gap_h ? h(r.gap_h) : 'none', 'longest wait']]);
