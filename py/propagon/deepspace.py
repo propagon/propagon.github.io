@@ -33,8 +33,8 @@ import numpy as np
 from .orbit import EARTH_RADIUS, Constellation, _utc, ecef_to_enu, gmst, julian_date
 from .planets import MARS, MOON, _world
 
-__all__ = ["AU", "SUN_RADIUS", "STATIONS", "MARS_ORBITERS", "BANDS", "CODES", "ELECTRA", "SIGNALS", "View", "Link", "Uplink", "RelayLink", "position", "view", "conjunctions", "sky",
-           "station_sky", "sun_height", "local_time", "mars_season", "mars_orbiters", "relay_view", "contact", "stationary_view", "navigation_satellites", "navigation", "dish_gain",
+__all__ = ["AU", "SUN_RADIUS", "STATIONS", "MARS_ORBITERS", "BANDS", "CODES", "ELECTRA", "SIGNALS", "LANDERS", "View", "Link", "Uplink", "RelayLink", "Landing", "position", "view", "conjunctions", "sky",
+           "station_sky", "sun_height", "local_time", "mars_season", "mars_orbiters", "relay_view", "contact", "stationary_view", "landing", "navigation_satellites", "navigation", "dish_gain",
            "noise_free_delay", "allowed", "weather_loss_db", "clock_rate", "clock_gain", "remedies", "places"]
 
 C = 299792458.0
@@ -561,6 +561,89 @@ class RelayLink:
         each = np.array([rate[i:j].sum() * step for i, j in zip(edge[::2], edge[1::2])])
         return dict(volume=float(rate.sum() * step / days), per_pass=float(each.mean()) if len(each) else 0.0, best_pass=float(each.max(initial=0.0)),
                     passes=len(each) / days, minutes=float((rate > 0).sum() * step / 60 / days), rate=rate)
+
+
+# ---- landing on Mars -------------------------------------------------------------------
+# Spacecraft that sent all the way down: speed in m/s through the air, angle below the horizon in degrees, mass over drag times area in kg/m2, and lift over drag,
+# where they were 3522.2 km from the middle of Mars. From NASA's Planetary Mission Entry Vehicles Quick Reference Guide 4.1 (2023), with the angles of Pathfinder
+# and Schiaparelli turned from the stars to the air, which moves with Mars. The angle of Opportunity is JPL's (IPN Progress Report 42-150C).
+LANDERS = {"Pathfinder": (7480.0, 13.6, 61.5, 0.0), "Opportunity": (5390.0, 12.0, 89.0, 0.0), "Phoenix": (5600.0, 13.0, 65.0, 0.0),
+           "Curiosity": (5800.0, 16.0, 146.0, 0.24), "Schiaparelli": (5790.0, 13.0, 75.2, 0.0), "InSight": (5523.0, 12.0, 65.0, 0.0),
+           "Perseverance": (5330.0, 16.18, 143.2, 0.248)}
+
+
+@dataclasses.dataclass
+class Landing:
+    """The way of a spacecraft through the air of Mars (:func:`landing`): ``time`` in s after it was 3522.2 km from the middle of Mars, ``height`` in m over the
+    mean radius, ``speed`` in m/s through the air, ``density`` of that air in kg/m3 and ``braking`` in units of the Earth's gravity."""
+
+    time: np.ndarray
+    height: np.ndarray
+    speed: np.ndarray
+    density: np.ndarray
+    braking: np.ndarray
+
+    def electrons(self, direction="side") -> np.ndarray:
+        """Electrons per m3 in the hot gas around the spacecraft at each ``time``: on the way of a wave that leaves to the ``"side"`` or straight to the
+        ``"back"``, or before the heat shield (``"front"``). JPL's formula for Mars (IPN Progress Report 42-150C, equations 18 and 19); to the side the
+        geometric mean of front and back, which is the curve that JPL drew for Perseverance (42-233B). It was fitted in 1964 for 4.3 to 9.1 km/s and for an air with
+        a third of the carbon dioxide that Mars has; JPL still used it for Curiosity and Perseverance and calls it good to a factor of ten."""
+        front, back = (n * 1e6 * (self.density / 1e3) ** 0.95 * (self.speed / 1e3) ** k for n, k in ((1.5e10, 11.8), (1.83e9, 10.37)))
+        return {"front": front, "side": np.sqrt(front * back), "back": back}[direction]
+
+    def critical_frequency(self, direction="side") -> float:
+        """Hz: a wave below it is stopped at the worst moment. The factor of ten in the electrons is one of three here."""
+        return float(math.sqrt(80.6 * self.electrons(direction).max()))
+
+    def silence(self, fc) -> dict:
+        """When the gas stops a wave of ``fc`` Hz: first and last second after the entry, or ``None``, towards the ``"back"`` and the ``"side"``. The signal
+        fades then or breaks off; how deep it falls, the formula does not tell. Ten times more or fewer electrons move each end by 9 to 17 s."""
+        out = {}
+        for way in ("back", "side"):
+            shut = self.time[self.electrons(way) > float(fc) ** 2 / 80.6]
+            out[way] = (float(shut[0]), float(shut[-1])) if len(shut) else None
+        return out
+
+
+def landing(spacecraft: str = "Perseverance", *, speed=None, angle=None, ballistic=None, lift=None, air: float = 1.0) -> Landing:
+    """How a spacecraft falls through the air of Mars, until 450 m/s, where a parachute opens, or the ground::
+
+        landing("Curiosity").silence(401.6e6)                  # {'back': (40, 95), 'side': (28, 102)}: seconds after the entry
+        landing("Curiosity").silence(8.4e9)                    # None: these waves pass
+        landing("Curiosity", ballistic=400).silence(401.6e6)   # the same way in with a heavier craft
+
+    At five to seven km/s the air in front glows and gives off electrons. For about a minute they stop the relay radio at 401.6 MHz.
+
+    ``spacecraft``: one of :data:`LANDERS`; its numbers can be changed one by one: ``speed`` in m/s through the air and ``angle`` in degrees below the horizon at the start,
+    ``ballistic``: mass over drag times area in kg/m2, ``lift`` over drag, held upward. ``air``: density against that of a mean day (6.1 hPa and 210 K at
+    the ground, 140 K above 60 km); high up the real air can have half or twice as much. Mars does not turn under the craft in this model.
+
+    Compared with what JPL measured (``tools/check_missions.py landing``): with four landers the signal faded or broke off at a time between those of ``side`` and
+    ``back`` and came back between the two others, to within 7 s, and with two more this took as long as ``back`` says, to within 6 s. At 8.4 GHz Opportunity
+    and Curiosity lost nothing, as computed. Nothing here was fitted to them. Pathfinder is the warning: its antenna looked to the back, where the formula
+    stays below the limit, and yet it was lost at 8.4 GHz. JPL calls a wave safe only at three times :meth:`Landing.critical_frequency`."""
+    from .spaceweather import _air_density
+    v, down, load, up = (a if b is None else float(b) for a, b in zip(LANDERS[spacecraft], (speed, angle, ballistic, lift)))
+    h = np.arange(0.0, 200e3 + 1, 1000.0)
+    ln_rho = np.log(air * _air_density(h)[0] * 44.0 * 1.66053907e-27)
+    gm, radius, g0, dt = _GM["mars"], 3389.5e3, 9.80665, 0.1
+
+    def change(s):
+        v, a, r = s
+        rho = math.exp(np.interp(r - radius, h, ln_rho))
+        drag, g = 0.5 * rho * v * v / load, gm / r ** 2
+        return np.array([-drag - g * math.sin(a), drag * up / v + (v / r - g / v) * math.cos(a), v * math.sin(a)]), rho, drag / g0
+
+    s, t, rows = np.array([v, -math.radians(down), 3522.2e3]), 0.0, []
+    while s[0] > 450 and s[2] > radius:
+        if s[2] > 3530e3 or t > 3600:
+            raise ValueError("this way is too flat: the spacecraft leaves the air again")
+        k1, rho, braking = change(s)
+        rows.append((t, s[2] - radius, s[0], rho, braking))
+        k2 = change(s + dt / 2 * k1)[0]
+        k3 = change(s + dt / 2 * k2)[0]
+        s, t = s + dt / 6 * (k1 + 2 * k2 + 2 * k3 + change(s + dt * k3)[0]), t + dt
+    return Landing(*np.array(rows).T)
 
 
 # ---- link budget -----------------------------------------------------------------------

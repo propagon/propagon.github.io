@@ -162,6 +162,7 @@ def main():
     link_secs = page_sections(ROOT / "link" / "index.html", "link/")
     sys_secs = page_sections(ROOT / "system" / "index.html", "system/")
     stack_secs = page_sections(ROOT / "stack" / "index.html", "stack/")
+    under_secs = page_sections(ROOT / "underground" / "index.html", "underground/")
     for label, secs in (("Live demo", demos), ("Propagon Link demo", link_secs), ("Propagon System demo", sys_secs), ("Network stack demo", stack_secs),
                         ("Home", page_sections(ROOT / "index.html", ""))):
         for sid, r in secs.items():
@@ -177,6 +178,13 @@ def main():
     recs.append({"k": "demo", "s": "Atlas", "t": "Satellites over real cities", "u": "satellites/",
                  "d": "Fly a satellite over 101 real places and see who can reach it from the street. Files to download.",
                  "x": "Satellite channel library: NTN, satcom, LEO pass, line of sight, elevation, skyline, Doppler, S band, Ka band, 2, 20 and 30 GHz, sat-1, dataset."})
+    recs.append({"k": "demo", "s": "Atlas", "t": "Under the ground", "u": "underground/",
+                 "d": "Fly through tunnels on the Moon and Mars, a metro and a real mine in 3D, with 19 places and three demos to try.",
+                 "x": "Radio in tunnels, lava tubes, caves, mines, metros, road tunnels and pipes on the Earth, the Moon and Mars: settlement, colony, corner, crossing, bend, train, roof, buried sensor in soil, rescue call through rock, magnetic loop, leaky feeder."})
+    recs.append({"k": "demo", "s": "Atlas", "t": "Under water and at sea", "u": "sea/",
+                 "d": "How submarines, ships and underwater vehicles talk: sound, light, coils and very long waves at 28 real places. Send a text through the sea and hear it arrive.",
+                 "x": "Underwater communication: submarine, ship, boat, diver, vehicle, AUV, ROV, sensor, buoy, sonar, acoustic modem, sound speed, echoes, noise of the sea, optical link, magnetic induction, "
+                      "VLF, evaporation duct, radio past the horizon, Mariana Trench, Strait of Gibraltar, Dover, Singapore, Rotterdam, Bermuda, Baltic, Black Sea, Arctic."})
     # The live twin, a page with one large demo
     tw = (ROOT / "twin" / "index.html").read_text()
     recs.append({"k": "demo", "s": "Live demo", "t": "Live digital twin of a piece of Chicago", "u": "twin/",
@@ -186,7 +194,7 @@ def main():
         if u == "twin/":
             return ["demo", "Live demo: a piece of Chicago and its twin", u]
         page, _, sid = u.partition("#")
-        table = {"demos/": demos, "link/": link_secs, "system/": sys_secs, "stack/": stack_secs}.get(page)
+        table = {"demos/": demos, "link/": link_secs, "system/": sys_secs, "stack/": stack_secs, "underground/": under_secs}.get(page)
         if table is None or sid not in table:
             return None
         return ["demo", "Live demo: " + table[sid]["t"], u]
