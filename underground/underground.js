@@ -77,7 +77,7 @@ async function show(id) {
   chosen = id; document.querySelectorAll('#u-list button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id));
   let p; try { p = await place(id); } catch { $('u-place').textContent = 'This place could not be loaded.'; return; }
   if (chosen !== id) return;
-  const head = `<h3>${esc(p.name)}</h3><p class="wlead">${esc(p.what)}</p>`, foot = `<p class="wnote">${esc(p.sizes)} ${links(p)}</p>${LATER.includes(p.id) ? '<p class="wnote"><b>These numbers will change.</b> The waves that uneven walls scatter are not in them yet. An update in progress adds them: there will be more signal far away and behind corners.</p>' : ''}`;
+  const head = `<h3>${esc(p.name)}</h3><p class="wlead">${esc(p.what)}</p>`, foot = `<p class="wnote">${esc(p.sizes)} ${links(p)}</p>${LATER.includes(p.id) ? '<p class="wnote"><b>These numbers will change.</b> The waves that uneven walls scatter are not in them yet. An update in progress adds them.</p>' : ''}`;
   await (p.tunnel ? tunnel : ground)(p, head, foot);
 }
 async function tunnel(p, head, foot) {
