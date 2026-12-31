@@ -70,15 +70,17 @@ def burst_flux(years: float) -> float:
 
 def _pattern(gain, fc, size, theta):
     """Gain (linear) of an antenna at ``theta`` degrees from its axis: an even round dish near the axis, and beyond its first
-    side lobes the envelope 32 - 25 log10(theta) dBi of ITU-R S.465. Antennas below 10 dBi: the same in all directions."""
+    side lobes 26 - 25 log10(theta) dBi. That is the envelope of ITU-R S.465 less 6 dB, because noise adds up over peaks and gaps of
+    the side lobes. With it the noise of the quiet Sun in a 34 m dish follows the measurements at DSS-13 (DSN handbook 810-005,
+    module 105, eqs. 10 and 11) from 0.35 to 3 degrees. Antennas below 10 dBi: the same in all directions."""
     g0, th = 10 ** (gain / 10), np.asarray(theta, float)
     if gain < 10:
         return np.full(th.shape, g0)
     size = size or C / fc / math.pi * math.sqrt(g0 / 0.6)
     u = math.pi * size * fc / C * np.sin(np.radians(np.minimum(th, 90.0)))
     main = g0 * np.exp(-(u / 2.0) ** 2 * 1.02)                                    # half the power at u = 1.62, as an even dish
-    far = np.maximum(10 ** 3.2 * np.maximum(th, 1e-3) ** -2.5, 0.1)
-    far = np.minimum(np.where(th < 48, far, 0.1), g0 * 10 ** -1.76)               # below the first side lobe of an even dish
+    far = np.maximum(10 ** 2.6 * np.maximum(th, 1e-3) ** -2.5, 0.1)
+    far = np.minimum(np.where(th < 28, far, 0.1), g0 * 10 ** -1.76)               # below the first side lobe of an even dish
     return np.where(u < 2.0, main, np.maximum(main, far))
 
 

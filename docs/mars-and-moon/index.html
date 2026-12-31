@@ -156,13 +156,29 @@ s["visible"].mean()                          # share of time with the Earth in v
 <p>Planets follow JPL's approximate elements, and the Moon a short series that we fitted to JPL's ephemeris DE421. Over 30 years the direction of Mars differs from DE421 by at most 0.05 degrees and that of the Moon by 0.015 degrees. This is enough for a radio link. Do not steer a spacecraft with it.</p>
 <h2 id="relays">Relay satellites</h2>
 <p><code>ds.mars_orbiters()</code> gives the three relays in low orbit, and <code>ds.mars_orbiters("stationary")</code> satellites that stand still over the equator, 17,000 km high. Both are ordinary <a href="../orbits/">constellations</a>, and the <a href="../full-wave-planets/">waves over the hills</a> work with them. The low orbits have the real height and tilt, but the place of each satellite on its orbit is made up. Use them for how often a relay is in view, not for the passes of a given day. <code>ds.relay_view(times, 60)</code> follows a relay on the orbit of the Earth that looks around the Sun.</p>
+<pre><code>from propagon.orbit import Constellation
+
+gale = ds.places("mars")["gale"]
+low = Constellation.custom(altitude_m=400e3, inclination=93, body="mars")
+ds.contact(low, gale["lat"], gale["lon"], skyline=gale["skyline"])["minutes"]   # 37 a day; 51 on smooth ground
+ds.stationary_view("mars", gale["lat"], gale["lon"], gale["skyline"])  # best height in the sky, range of longitudes
+ds.RelayLink(height=400e3).budget(30)["data_rate"]                     # 3.4 Mbit/s for a rover radio of 8.5 W</code></pre>
+<h2 id="ground">From mast to rover</h2>
+<p><code>propagon.surface</code> solves the wave over many lines of real ground and sums them up: how fast the loss grows with distance, how much it varies, and what share of the places a radio reaches.</p>
+<pre><code>from propagon import surface
+
+s = surface.ground_lines("mars", 18.4447, 77.4508, fc=433e6, height=10,
+                         receiver=1.5, source="jezero-1m", spacing=2)
+s.fit(433e6), s.fit(433e6, "hidden")         # exponent, spread, loss over free space
+s.coverage(433e6, limit_db=130)              # share of places at every distance</code></pre>
+<p>For the Moon there is also the model of the ITU, Recommendation P.2170 of 2025: <code>propagon.itu.p2170</code> for a line of ground and <code>p2170_area</code> for an area of known roughness. One constant is printed as 63.798. The other formulas of the text need 151.03, and so do NTIA's model for the Earth and our full-wave solver, which the printed value misses by up to 22 dB. We use 151.03. The ITU has not confirmed this, and <code>constant=63.798</code> gives the result as printed. The model is a median over many similar lines. For one given line, use the full-wave solver.</p>
 <h2 id="sun">The Sun as noise</h2>
 <p>An antenna with gain <i>G</i> towards the Sun picks up the noise temperature</p>
 <p style="text-align:center"><i>T</i> = <i>S λ² G</i> / (8π <i>k</i>)</p>
-<p>where <i>S</i> is the radio flux of the Sun. For a narrow beam the code adds up the disc of the Sun piece by piece. The quiet Sun is measured from 245 MHz to 15 GHz. Above, we hold its temperature constant. For a burst you give the flux:</p>
+<p>where <i>S</i> is the radio flux of the Sun. For a narrow beam the code adds up the disc of the Sun piece by piece. The side lobes of the dish are set to fit the noise that NASA measured with a 34 m dish beside the Sun. The noise there also depends on the struts of the dish and can be four times higher in some directions. The quiet Sun is measured from 245 MHz to 15 GHz. Above, we hold its temperature constant. For a burst you give the flux:</p>
 <pre><code>from propagon import spaceweather as sw
 
-sw.sun_noise(8.42e9, 68.3, offset_deg=2.0)   # a 34 m dish, 2 degrees off: 22 K
+sw.sun_noise(8.42e9, 68.3, offset_deg=2.0)   # a 34 m dish, 2 degrees off: 5 K
 sw.sun_noise(1.4e9, 3, flux=1e6)             # the burst of December 2006: 26,000 K
 sw.burst_flux(years=10)                      # the burst that comes once in 10 years</code></pre>
 <h2 id="conjunction">The Sun in the way</h2>
@@ -183,7 +199,7 @@ storm.loss_db(400e6)           # 0.01 dB: the relays worked</code></pre>
 <p>By day there are two layers with the shape of Chapman's theory. Their heights and densities come from 219 profiles of the MAVEN spacecraft. At night there is one weak layer. A storm adds electrons at 90 km, where they often hit the molecules of the air and lose the energy of the wave. The index of refraction follows from the formula of Appleton and Hartree without a magnetic field.</p>
 <h2 id="help">What helps</h2>
 <ul>
-  <li><b>A higher frequency.</b> At 32 GHz the gas near the Sun disturbs the signal much less. On 9 January 2026 the rate is 100 times that at 8.4 GHz, with a third of the power.</li>
+  <li><b>A higher frequency.</b> At 32 GHz the gas near the Sun disturbs the signal much less. On 9 January 2026 the rate is about 70 times that at 8.4 GHz, with a third of the power.</li>
   <li><b>Longer codes.</b> A code that spreads each message over minutes needs no reserve for fading. This is a limit from theory: the receiver must also follow the phase of the flickering signal.</li>
   <li><b>Larger or more dishes.</b> A 70 m dish or four of 34 m bring a factor of about 4.</li>
   <li><b>A relay that looks around the Sun.</b> It keeps contact at a low rate. None exists yet.</li>
@@ -199,6 +215,8 @@ storm.loss_db(400e6)           # 0.01 dB: the relays worked</code></pre>
     <tr><td>Electrons over Mars at night</td><td>0.25 · 10¹⁵ per m²</td><td>about 0.3 · 10¹⁵</td></tr>
     <tr><td>Height where a storm absorbs most</td><td>70 km</td><td>70 km</td></tr>
     <tr><td>Loss at 5 MHz in a storm, up and down</td><td>77 dB</td><td>at least 13 dB</td></tr>
+    <tr><td>Sun noise in a 34 m dish, 8.4 GHz, 1 and 2 degrees off</td><td>32 and 5 K</td><td>25 and 6 K at most (one dish, quiet Sun)</td></tr>
+    <tr><td>Noise of a 34 m station looking straight up, 8.4 GHz</td><td>21 K</td><td>18 to 24 K</td></tr>
     <tr><td>Mars Reconnaissance Orbiter at its farthest</td><td>1.3 Mbit/s</td><td>about 0.6 Mbit/s in use</td></tr>
   </tbody></table></div>
 <h2 id="limits">Limits</h2>
@@ -211,10 +229,10 @@ storm.loss_db(400e6)           # 0.01 dB: the relays worked</code></pre>
 </ul>
 <h2 id="sources">Sources</h2>
 <ul>
-  <li>Sun and solar wind: NASA/JPL, <i>DSN Telecommunications Link Design Handbook</i>, 810-005, module 106.</li>
+  <li>Sun and solar wind: NASA/JPL, <i>DSN Telecommunications Link Design Handbook</i>, 810-005, modules 101, 104, 105 and 106.</li>
   <li>Quiet Sun: Tan et al., Astrophys. J. 808, 61, 2015. Bursts: <a href="https://arxiv.org/abs/1901.09262">arXiv:1901.09262</a>, <a href="https://arxiv.org/abs/2205.09265">arXiv:2205.09265</a>.</li>
   <li>Ionosphere of Mars: Felici et al., <a href="https://arxiv.org/abs/2312.00734">arXiv:2312.00734</a>. Collisions: <a href="https://arxiv.org/abs/2408.03075">arXiv:2408.03075</a>. Storm of 2017: Sánchez-Cano et al., J. Geophys. Res. Space Phys. 124, 2019. Absorption: Harada et al., Space Weather, 2023.</li>
-  <li>Electrons over the Moon: at most about 220 kHz plasma frequency at the ground, <a href="https://www.itu.int/rec/R-REC-P.2170/en">Recommendation ITU-R P.2170</a>, 2025.</li>
+  <li>Links on the Moon and electrons over it: at most about 220 kHz plasma frequency at the ground, <a href="https://www.itu.int/rec/R-REC-P.2170/en">Recommendation ITU-R P.2170</a>, 2025.</li>
   <li>Links from Mars: <a href="https://arxiv.org/abs/2211.14245">arXiv:2211.14245</a>.</li>
   <li>Planets: Standish and Williams, JPL. Turning of Mars and the Moon: NASA NAIF, pck00011.</li>
   <li>Pictures of the globes: USGS, NASA Viking orbiters; NASA/GSFC/Arizona State University, LROC. Height maps: see <a href="../full-wave-planets/">Radio on the Moon and Mars</a>.</li>
@@ -223,7 +241,7 @@ storm.loss_db(400e6)           # 0.01 dB: the relays worked</code></pre>
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/mars-and-moon.html">Edit this page on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../full-wave-planets/"><span>Previous</span>The Moon and Mars</a><a class="next" href="../live-twin/"><span>Next</span>The live twin</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#sky">Where things are</a><a href="#relays">Relay satellites</a><a href="#sun">The Sun as noise</a><a href="#conjunction">The Sun in the way</a><a href="#ionosphere">The ionosphere of Mars and solar storms</a><a href="#help">What helps</a><a href="#checks">How well it fits</a><a href="#limits">Limits</a><a href="#sources">Sources</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#sky">Where things are</a><a href="#relays">Relay satellites</a><a href="#ground">From mast to rover</a><a href="#sun">The Sun as noise</a><a href="#conjunction">The Sun in the way</a><a href="#ionosphere">The ionosphere of Mars and solar storms</a><a href="#help">What helps</a><a href="#checks">How well it fits</a><a href="#limits">Limits</a><a href="#sources">Sources</a></nav>
 </div>
 </main>
 <footer class="site">

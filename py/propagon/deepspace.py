@@ -30,11 +30,11 @@ from pathlib import Path
 
 import numpy as np
 
-from .orbit import Constellation, _utc, gmst, julian_date
+from .orbit import Constellation, _utc, ecef_to_enu, gmst, julian_date
 from .planets import MARS, MOON, _world
 
 __all__ = ["AU", "SUN_RADIUS", "STATIONS", "MARS_ORBITERS", "View", "Link", "position", "view", "conjunctions", "sky", "station_sky", "sun_height",
-           "mars_season", "mars_orbiters", "relay_view", "dish_gain", "noise_free_delay", "remedies", "places"]
+           "mars_season", "mars_orbiters", "relay_view", "contact", "stationary_view", "RelayLink", "dish_gain", "noise_free_delay", "remedies", "places"]
 
 C = 299792458.0
 AU = 1.495978707e11
@@ -70,9 +70,9 @@ _MOON_WOBBLE = np.array([
 
 # Ground stations of NASA's Deep Space Network: latitude, longitude, height in m
 STATIONS = {"goldstone": (35.426, -116.890, 970.0), "madrid": (40.431, -4.248, 830.0), "canberra": (-35.402, 148.981, 690.0)}
-# Antennas of these stations: gain in dBi and noise temperature in K when they look up through clear air at 8.42 and 32 GHz.
-# DSN Telecommunications Link Design Handbook 810-005, modules 104 and 206.
-_DISHES = {"34 m": dict(diameter=34.0, X=(68.3, 23.0), Ka=(79.0, 42.0)), "70 m": dict(diameter=70.0, X=(74.4, 18.0))}
+# Antennas of these stations: gain in dBi and noise temperature in K of antenna and receiver, without air, at 8.42 and 32 GHz. Middle of the
+# stations in the DSN handbook 810-005: 34 m in module 104 rev. Q, Table 9 and appendix A; 70 m in module 101 rev. I, Tables 2 and 4.
+_DISHES = {"34 m": dict(diameter=34.0, X=(68.3, 15.5), Ka=(79.0, 18.0)), "70 m": dict(diameter=70.0, X=(74.6, 11.7))}
 
 
 # ---- time and places -------------------------------------------------------------------
@@ -352,6 +352,84 @@ def relay_view(times, lead: float = 60.0, body="mars") -> tuple:
     return _look(earth, s, speed[0], single), _look(s, far, speed[1], single)
 
 
+def contact(satellites: Constellation, lat: float, lon: float, skyline=None, min_elevation: float = 0.0, days: float = 30.0, step: float = 30.0,
+            start=None) -> dict:
+    """How long relay satellites are in view of a place on their world: ``minutes`` per local day in which at least one is seen,
+    ``passes`` per local day, ``longest_pass`` and ``longest_gap`` in minutes.
+
+    ``skyline = (azimuths, elevations)`` from :func:`propagon.planets.skyline` hides what stands behind the hills; without it the
+    ground is smooth. ``min_elevation`` in degrees holds as well (use -90 with a skyline from a mountain top, where the horizon lies below 0).
+    ``days``: local days to follow, ``step`` in s."""
+    world = _world(satellites.body or "earth")
+    n = int(round(days * world.day / step))
+    t0 = satellites.epoch if start is None else _utc(start)
+    seen = np.zeros(n, bool)
+    if skyline is not None:
+        a, h = (np.asarray(q, float) for q in skyline)
+        order = np.argsort(a % 360)
+        a, h = (a % 360)[order], h[order]
+    for i in range(0, n, 20000):
+        sec = (t0 - satellites.epoch).total_seconds() + step * np.arange(i, min(i + 20000, n))
+        p = ecef_to_enu(satellites.ecef(sec), lat, lon, 0.0, world.radius)
+        el = np.degrees(np.arctan2(p[..., 2], np.hypot(p[..., 0], p[..., 1])))
+        up = el > min_elevation
+        if skyline is not None:
+            up &= el > np.interp(np.degrees(np.arctan2(p[..., 0], p[..., 1])) % 360, a, h, period=360)
+        seen[i:i + len(sec)] = up.any(0) if up.shape[-1] == len(sec) else up.any(-1)
+    edge = np.flatnonzero(np.diff(np.r_[False, seen, False].astype(int)))
+    rise, fall = edge[::2], edge[1::2]
+    gaps = np.diff(np.r_[0, np.c_[rise, fall].ravel(), n])[::2]
+    return dict(minutes=float(seen.mean() * world.day / 60), passes=len(rise) / days, longest_pass=float((fall - rise).max(initial=0) * step / 60),
+                longest_gap=float(gaps.max() * step / 60))
+
+
+def stationary_view(world, lat: float, lon: float, skyline=None) -> dict:
+    """Satellites over the equator that turn with their world, as seen from a place: ``height`` of their orbit in m, the
+    ``best_elevation`` in degrees, and the ``longitudes`` of the equator (degrees of the circle) over which a satellite is in view."""
+    w = _world(world)
+    if w.name == "Moon":
+        raise ValueError("the Moon turns too slowly: a stationary orbit would lie where the Earth pulls satellites away")
+    a = (w.gm / w.rotation ** 2) ** (1 / 3)
+    east = np.radians(lon + np.arange(0, 360, 0.25))
+    p = ecef_to_enu(np.stack([a * np.cos(east), a * np.sin(east), 0 * east], -1), lat, lon, 0.0, w.radius)
+    p = p.reshape(-1, 3)
+    el, az = np.degrees(np.arctan2(p[:, 2], np.hypot(p[:, 0], p[:, 1]))), np.degrees(np.arctan2(p[:, 0], p[:, 1])) % 360
+    floor = 0.0 if skyline is None else np.interp(az, np.asarray(skyline[0], float) % 360, np.asarray(skyline[1], float), period=360)
+    return dict(height=a - w.radius, best_elevation=float(el.max()), longitudes=float(np.mean(el > floor) * 360))
+
+
+@dataclasses.dataclass
+class RelayLink:
+    """A link between the ground of a world and a satellite over it, in free space.
+
+    ``height`` of the satellite in m or ``"stationary"``; ``noise_k``: of the receiver and what its antenna sees; ``bandwidth`` in Hz;
+    ``losses_db``: pointing, polarization, circuits; ``gap_db``: how far the code stays from Shannon's limit."""
+
+    world: object = "mars"
+    height: object = 400e3
+    fc: float = 401.6e6
+    power_w: float = 8.5
+    tx_gain_dbi: float = 0.0
+    rx_gain_dbi: float = 0.0
+    noise_k: float = 500.0
+    bandwidth: float = 2e6
+    losses_db: float = 0.0
+    gap_db: float = 3.0
+
+    def budget(self, elevation_deg=30.0) -> dict:
+        """``distance`` m, ``delay`` s one way, ``free_space_db``, ``snr_db``, ``data_rate`` bit/s, and ``doppler``: Hz at most, when
+        the satellite passes the horizon on a round orbit, without the turning of the world."""
+        w, e = _world(self.world), np.radians(np.asarray(elevation_deg, float))
+        still = self.height == "stationary"
+        h = stationary_view(w, 0, 0)["height"] if still else float(self.height)
+        r = np.sqrt((w.radius * np.sin(e)) ** 2 + 2 * w.radius * h + h * h) - w.radius * np.sin(e)
+        free = 20 * np.log10(4 * math.pi * r * self.fc / C)
+        snr = 10 * math.log10(self.power_w) + self.tx_gain_dbi + self.rx_gain_dbi - self.losses_db - free - _BOLTZMANN_DB - 10 * math.log10(self.noise_k * self.bandwidth)
+        rate = self.bandwidth * np.log2(1 + 10 ** ((snr - self.gap_db) / 10))
+        doppler = 0.0 if still else math.sqrt(w.gm / (w.radius + h)) * w.radius / (w.radius + h) * self.fc / C
+        return dict(distance=r, delay=r / C, free_space_db=free, snr_db=snr, data_rate=rate, doppler=doppler)
+
+
 # ---- link budget -----------------------------------------------------------------------
 def dish_gain(diameter: float, fc: float, efficiency: float = 0.6) -> float:
     """Gain in dBi of a dish of ``diameter`` m."""
@@ -390,14 +468,16 @@ class Link:
     outage: float = 0.01
 
     def antenna(self):
-        """Gain in dBi, noise temperature in K under clear air, and diameter in m of the ground station."""
+        """Gain in dBi, noise temperature in K under clear air at ``elevation``, and diameter in m of the ground station."""
+        from .absorption import slant_path_loss_db
         if not isinstance(self.station, str):
             return tuple(float(v) for v in self.station)
         d, f = _DISHES[self.station], self.fc / 1e9
         band = "X" if f < 20 else "Ka"
         if band not in d:
             raise ValueError(f"the {self.station} antenna has no receiver near {f:.0f} GHz")
-        return d[band][0] + 20 * math.log10(f / (8.42 if band == "X" else 32.0)), d[band][1], d["diameter"]
+        through = 10 ** (-float(slant_path_loss_db(f, self.elevation)) / 10)
+        return (d[band][0] + 20 * math.log10(f / (8.42 if band == "X" else 32.0)), d[band][1] + 275 * (1 - through) + 2.725 * through, d["diameter"])
 
     def budget(self, times, seen: View | None = None) -> dict:
         """The link at the ``times``: ``free_space_db``, ``air_db``, ``noise_k``, ``pr_n0_db`` (dB-Hz), ``scintillation``
