@@ -140,7 +140,7 @@
 <p class="lead-s">What each version of Propagon corrected, and which known errors are still in it, so that you can decide which one to install.</p>
 <div class="callout">
 <b>Which version should I install?</b>
-<p><b>The newest one, 9.3.1.</b> A new version corrects errors of the older ones, and we know of no error that only the newest one has. It has 1 known error and 7 known limits, listed below.</p>
+<p><b>The newest one, 9.3.1.</b> A new version corrects errors of the older ones, and we know of no error that only the newest one has. It has 1 known error and 8 known limits, listed below.</p>
 <pre><code>python -m pip install --upgrade propagon</code></pre>
 <p><b>In the middle of a study?</b> Choose your version below. If nothing in the list concerns what you use, you can stay on it until you are done, so that your numbers stay comparable. If something does, update and compute those results again.</p>
 <p>This prints the version you have: <code>python -c "import propagon; print(propagon.__version__)"</code></p>
@@ -177,6 +177,13 @@
 <p>With <code>scattering=True</code> the ray tracer keeps the 400 strongest tiles of a transmitter. In cities, users deep in shadow can lack scattered power or have no path at all.</p>
 <p><b>Matters if:</b> You trace cities with <code>scattering=True</code> and look at users out of sight.</p>
 <p><b>What to do:</b> From 9.3.0 on, <code>RayTracer(tiles_per_user=400)</code> draws the tiles for each receiver. Before, raise <code>max_tiles</code>, which costs time.</p>
+</div>
+<div class="ki" id="roofs-and-trees" data-a="4" data-b="41" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 1.13.0, still in 9.3.1</p>
+<h3>No waves over several roofs, and no trees in the city library</h3>
+<p>The ray tracer follows a wave around one edge only. Behind two or more roof edges it can find no path at all, or only weak ones off walls. The city library has buildings and terrain, but no trees, so a street behind trees comes out too strong. In central London the ray tracer found no path for 5 to 10 % of the measured values, and was 14 to 19 dB too strong where only the scene had a free view.</p>
+<p><b>Matters if:</b> You trace cities with streets behind several rows of houses, or with many trees.</p>
+<p><b>What to do:</b> Compare with <a href="../ray-tracing/#measured-city">the measurements in London</a> before you rely on single places. Trees can be added by hand, see <a href="../full-wave-volumes/">trees and forests</a>.</p>
 </div>
 <div class="ki" id="large-towns" data-a="34" data-b="41" data-kind="limit">
 <p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 8.0.0, still in 9.3.1</p>
