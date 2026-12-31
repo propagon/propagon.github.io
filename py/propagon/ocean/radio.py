@@ -14,9 +14,9 @@ in the form of transmission lines of Michalski and Mosig, IEEE Trans. Antennas P
 Places are ``(x, y, depth)`` in m with the depth downward; a negative depth is a height above the water. Time convention ``exp(+j w t)``, thus loss is a
 negative imaginary part of the permittivity.
 
-:func:`long_wave` gives the field of a station on land for 10 to 60 kHz over thousands of kilometres, between the sea and the ionosphere,
-:func:`below_surface` what is left of it in the water, and :func:`listen_below` how well a submarine hears it through the noise of the
-thunderstorms of the world (Recommendation ITU-R P.372-16).
+:func:`long_wave` gives the field of a station on land for 10 to 60 kHz over thousands of kilometres, between the sea and the ionosphere, and
+:func:`deep_wave` for 40 to 300 Hz, which reach submarines more than 100 m deep. :func:`below_surface` is what is left of them in the water, and
+:func:`listen_below` how well a submarine hears them through the noise of the thunderstorms of the world (Recommendation ITU-R P.372-16).
 
 Limits: a flat surface without waves, antennas much smaller than their distance, seabed and water that are the same everywhere.
 """
@@ -35,7 +35,8 @@ from ..fullwave.ground import _root, bessel_j012
 from .water import conductivity as _sigma
 from .water import permittivity as _eps
 
-__all__ = ["RadioSea", "Loop", "Electrodes", "skin_depth", "long_wave", "below_surface", "thermal_noise_dbm", "storm_noise", "storm_field", "listen_below"]
+__all__ = ["RadioSea", "Loop", "Electrodes", "skin_depth", "long_wave", "deep_wave", "below_surface", "thermal_noise_dbm", "storm_noise", "storm_field",
+           "listen_below"]
 
 MU0, EPS0 = 4e-7 * math.pi, 8.8541878128e-12
 _X, _W = np.polynomial.legendre.leggauss(10)
@@ -420,4 +421,43 @@ def long_wave(fc, distances, power: float = 1000.0, night: bool = False, ground=
     got = got + [_straight(w, eps[s], np.array([d, 0, zr - zs]))[2, 2] for d in far]
     angle = np.minimum(far / 6.371e6, 3.1)
     out = np.abs(got) * moment / math.sqrt(2) * np.sqrt(angle / np.sin(angle))           # waves on a ball spread less than on a plane
+    return out if np.ndim(distances) else float(out[0])
+
+
+def deep_wave(fc, distances, current: float = 300.0, length: float = 22.5e3, conductivity: float = 2.4e-4, night: bool = False):
+    """Field in V/m (effective value) at the surface from a station for deep submarines, 40 to 300 Hz, at ``distances`` from 1,000 to 12,000 km, in m. It is
+    376.73 ohm times the level magnetic field, which drives the wave in the water, for :func:`listen_below` with ``bandwidth=1`` and ``length=300``.
+
+    The station is a level wire of this ``length`` in m, both ends in the ground, with an effective ``current`` in A. The worse the ground under it conducts
+    (``conductivity`` in S/m), the more it sends. The defaults are one wire of the former station of the US Navy in Wisconsin. The distance counts along the wire;
+    at an angle to it the field is weaker by the cosine.
+
+    Waves this long fit between the ground and the ionosphere in one way only. The conductivity of the air grows with height as Bannister (IEEE J. Oceanic Eng. 9,
+    179, 1984) takes it: ``2.5e5 exp(0.3 (z - 70))`` by day, ``2.5e5 exp(0.4 (z - 90))`` by night up to 90 km, where a layer with 8e-6 S/m across the
+    magnetic field begins. Only one sense of rotation gets into that layer; one that conducts twice as well without a magnetic field takes the same power.
+    The way is over sea, and the field of the wire comes from that of an upright antenna by reciprocity (0.6 dB off at 1,000 km, 0.2 dB at 2,000 km).
+
+    Limits: day or night on the whole way, no wave from the other side of the Earth, which mixes in further away."""
+    f, far = float(fc), np.atleast_1d(np.asarray(distances, float))
+    if not 40 <= f <= 300 or far.min() < 0.999e6 or far.max() > 1.201e7:
+        raise ValueError("this model holds from 40 to 300 Hz and from 1,000 to 12,000 km")
+    w, (beta, height) = 2 * math.pi * f, (0.4, 90.0) if night else (0.3, 70.0)
+    low = height + (math.log(w / 2.5e5) - 5) / beta                                      # km; the air below hardly conducts
+    top = 90.0 if night else height + (math.log((3e5 * beta) ** 2 / (4 * w) / 2.5e5) + 5) / beta
+    z = np.concatenate([np.linspace(0, low, 12, endpoint=False), np.linspace(low, top, 60)])
+    mid = np.append((z[:-1] + z[1:]) / 2, top)
+    grows = 2.5e5 * np.exp(beta * (mid - height))
+    if night:
+        grows[-1] = 2 * 8e-6 / EPS0
+    eps = [complex(e) for e in (1 - 1j * grows / w + 2 * mid / 6371.0)[::-1]] + [complex(70.0, -5.0 / (w * EPS0))]
+    edge, k, s = [float(v) * 1e3 for v in z[::-1]], w * math.sqrt(MU0 * EPS0), len(eps) - 2
+    way, wt = _path(np.array([_root(w * w * MU0 * EPS0 * e) for e in eps]), float(far.max()), 0.0, max(2.5 * k, 60 / float(far.min())), soft=True)
+    rows = _integrands(way, w, eps, edge, 1.0, 2.0, s, s)
+    rows = [rows[_ENTRIES.index(e)] * wt for e in ((2, 2, 0), (4, 2, 1))]
+    out = np.empty(len(far))
+    for i, d in enumerate(far):
+        jn, near = bessel_j012(way * d), _straight(w, eps[s], np.array([d, 0, 1.0]))
+        up, level = rows[0] @ jn[0] + near[2, 2], rows[1] @ jn[1] + near[4, 2]           # fields of an upright antenna of 1 A m
+        out[i] = abs(level) ** 2 / abs(up) * math.sqrt(d / 6.371e6 / math.sin(d / 6.371e6))
+    out *= current * length * 376.730313668 ** 2 / math.sqrt(abs(complex(10.0, -conductivity / (w * EPS0))))
     return out if np.ndim(distances) else float(out[0])

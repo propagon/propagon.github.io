@@ -72,6 +72,7 @@ cv.addEventListener('keydown', e => {
 
 // ---- places ----
 const num = v => Math.round(v).toLocaleString('en-US');
+const few = v => v < 10 ? v.toFixed(1) : num(v);
 const far = m => m >= 1e4 ? num(m / 1e3) + ' km' : m >= 1e3 ? (m / 1e3).toFixed(1) + ' km' : num(m) + ' m';
 const rate = r => r >= 1e9 ? (r / 1e9).toFixed(0) + ' Gbit/s' : r >= 1e6 ? (r / 1e6).toFixed(r < 1e7 ? 1 : 0) + ' Mbit/s' : r >= 1e3 ? (r / 1e3).toFixed(r < 1e4 ? 1 : 0) + ' kbit/s' : r.toFixed(0) + ' bit/s';
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -267,12 +268,20 @@ runner('m-run', async () => {
   heatmap($('m-c1'), { title: 'Tones that arrive', x: r.times, y: r.freq, z: r.picture, xLabel: 'Time (s)', yLabel: 'Frequency (kHz)', unit: 'dB', lo: -45, hi: 0 });
   lineChart($('m-c2'), { title: 'Arrivals of one tone', xLabel: 'Milliseconds after the first', yLabel: 'Level (dB, strongest is 0)', unit: 'dB', yRange: [-40, 3], xRange: [-0.03 * Math.max(...r.late, 1), 1.03 * Math.max(...r.late, 1)], series: [{ name: 'Level', x: r.late, y: r.level, stems: true }] });
 });
+const deep = () => Number($('l-f').value) < 1;                                         // the station for deep water has a wire, not a mast
+$('l-f').addEventListener('change', () => { $('l-p').parentNode.hidden = deep(); $('l-a').parentNode.hidden = !deep(); });
 runner('l-run', async () => {
-  const r = await call('listen', { khz: Number($('l-f').value), km: Number($('l-d').value), power: Number($('l-p').value), night: Number($('l-n').value), ...JSON.parse($('l-w').value) });
+  const r = await call('listen', { khz: Number($('l-f').value), km: Number($('l-d').value), power: Number($('l-p').value), wire: Number($('l-a').value), night: Number($('l-n').value), ...JSON.parse($('l-w').value) });
   $('l-more').hidden = false;
-  kpi('l-kpi', [[r.deepest ? r.deepest.toFixed(1) + ' m' : 'not at all', 'deepest place to listen'], [r.field < 0.1 ? (r.field * 1e3).toFixed(0) + ' µV/m' : r.field.toFixed(2) + ' mV/m', 'strength in the air'], [r.skin.toFixed(1) + ' m', 'of water take two thirds of the wave']]);
-  lineChart($('l-c1'), { title: 'Signal over noise by depth', xLabel: 'Depth of the antenna (m)', yLabel: 'Signal over noise (dB)', unit: 'dB', yRange: [-30, Math.max(30, 5 * Math.ceil(Math.max(...r.usual) / 5) + 5)], xRange: [0, 25], directLabels: false, refs: [{ y: 0, name: 'limit' }],
-    series: [{ name: 'usual hour', x: r.depth.filter(v => v <= 25), y: r.usual.filter((_, i) => r.depth[i] <= 25) }, { name: 'stormy hour', x: r.depth.filter(v => v <= 25), y: r.stormy.filter((_, i) => r.depth[i] <= 25), color: '#e76624' }] });
+  $('l-h').textContent = r.slow ? 'Signal over noise, 1 Hz wide, wire of 300 m' : 'Signal over noise, 200 Hz wide, wire of 100 m';
+  kpi('l-kpi', [[r.deepest ? r.deepest.toFixed(r.slow ? 0 : 1) + ' m' : 'not at all', r.slow ? 'deepest place for one bit per minute' : 'deepest place to listen'],
+    [r.field < 0.1 ? few(r.field * 1e3) + ' µV/m' : r.field.toFixed(2) + ' mV/m', 'strength in the air'],
+    ...(r.slow ? [[few(r.bits), 'bits per minute at most, near the surface']] : []), [r.skin.toFixed(1) + ' m', 'of water take two thirds of the wave']]);
+  const low = r.slow ? -40 : -30, best = Math.max(...r.usual, ...r.stormy);
+  const end = Math.max(r.slow ? 100 : 5, ...r.depth.filter((_, i) => r.usual[i] >= low)), near = v => v.filter((_, i) => r.depth[i] <= end);           // to where the curve leaves the picture
+  lineChart($('l-c1'), { title: 'Signal over noise by depth', xLabel: 'Depth of the antenna (m)', yLabel: 'Signal over noise (dB)', unit: 'dB', xRange: [0, end], directLabels: false, refs: [{ y: r.least, name: r.slow ? '1 bit/min' : 'limit' }],
+    yRange: [low, Math.max(r.slow ? -5 : 30, 5 * Math.ceil(best / 5) + 5)],
+    series: [{ name: 'usual hour', x: near(r.depth), y: near(r.usual) }, { name: 'stormy hour', x: near(r.depth), y: near(r.stormy), color: '#e76624' }] });
 });
 runner('r-run', async () => {
   const duct = Number($('r-h').value), r = await call('ships', { ghz: Number($('r-f').value), duct, wind: 8 });

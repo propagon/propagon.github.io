@@ -60,17 +60,26 @@ def message(text="All well.", place="cartagena", distance=1000.0, wind=5.0, powe
                       sent_sound=_sound(x, modem.rate), heard_sound=_sound(y + noise, modem.rate), ms=round(1e3 * (time.perf_counter() - t0)))
 
 
-def listen(khz=20.0, km=5000.0, power=500.0, night=0, temperature=15.0, salinity=35.0):
-    """How strong a station on land is at sea, and how deep a wire behind a submarine still hears it."""
+def listen(khz=20.0, km=5000.0, power=500.0, night=0, temperature=15.0, salinity=35.0, wire=22.5):
+    """How strong a station on land is at sea, and how deep a wire behind a submarine still hears it: as strong as the noise in 200 Hz.
+
+    Below 1 kHz the station is a ``wire`` in km with 300 A, and the limit is one bit per minute. The Baltic is nowhere deeper than about 450 m.
+    """
     t0 = time.perf_counter()
-    fc = float(khz) * 1e3
-    field = float(ocean.long_wave(fc, float(km) * 1e3, float(power) * 1e3, night=bool(int(night))))
-    depth = np.arange(0, 40.01, 0.25)
+    fc, slow, dark = float(khz) * 1e3, float(khz) < 1, bool(int(night))
+    if slow:
+        field, take, least = ocean.deep_wave(fc, float(km) * 1e3, 300.0, float(wire) * 1e3, night=dark), dict(bandwidth=1, length=300), -19.4
+        depth = np.arange(0, 450.1 if float(salinity) < 20 else 600.1, 2.0)
+    else:
+        field, take, least = ocean.long_wave(fc, float(km) * 1e3, float(power) * 1e3, night=dark), dict(bandwidth=200), 0.0
+        depth = np.arange(0, 100.1, 0.25)
     water = dict(temperature=float(temperature), salinity=float(salinity))
-    rows = {h: ocean.listen_below(field, fc, depth, bandwidth=200, hours=h, **water) for h in (50, 10)}
-    ok = depth[rows[50] > 0]
-    return dict(ms=round(1e3 * (time.perf_counter() - t0)), field=_sig(field * 1e3), depth=depth.tolist(), usual=np.round(rows[50], 1).tolist(), stormy=np.round(rows[10], 1).tolist(),
-                deepest=float(ok[-1]) if len(ok) else 0.0, skin=_sig(float(ocean.skin_depth(fc, float(ocean.conductivity(temperature, salinity))))))
+    rows = {h: ocean.listen_below(float(field), fc, depth, hours=h, **take, **water) for h in (50, 10)}
+    ok = depth[rows[50] > least]
+    return dict(ms=round(1e3 * (time.perf_counter() - t0)), field=_sig(float(field) * 1e3), depth=depth.tolist(), slow=slow, least=least,
+                usual=np.round(rows[50], 1).tolist(), stormy=np.round(rows[10], 1).tolist(), deepest=float(ok[-1]) if len(ok) else 0.0,
+                skin=_sig(float(ocean.skin_depth(fc, float(ocean.conductivity(temperature, salinity))))),
+                bits=_sig(60 * 1.4427 * 10 ** (float(rows[50][0]) / 10)))
 
 
 def ships(ghz=10.0, sender=15.0, receiver=10.0, duct=0.0, wind=8.0):

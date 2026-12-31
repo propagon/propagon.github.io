@@ -155,7 +155,8 @@ rates["magnetic"]                            # 40 kbit/s, 1.7 kbit/s, nothing</c
     <tr><td>Sound</td><td>Submarines, vehicles and sensors far apart</td><td>6 to over 30 km</td><td>Echoes, 1.5 km per second, noise of waves and ships</td></tr>
     <tr><td>Light</td><td>Reading much data from a sensor, video from a robot</td><td>36 m in a harbour to 430 m in the clearest water</td><td>Murky water, daylight, aim</td></tr>
     <tr><td>Coils</td><td>Through mud, through the surface, close to walls</td><td>100 m, in shallow water up to 410 m</td><td>Salt water conducts, storms far away make noise</td></tr>
-    <tr><td>Very long waves</td><td>From land to submarines everywhere</td><td>Whole oceans, 12 to 39 m deep</td><td>One way only, some hundred bits per second</td></tr>
+    <tr><td>Very long waves (20 kHz)</td><td>From land to submarines everywhere</td><td>Whole oceans, 12 to 39 m deep</td><td>One way only, some hundred bits per second</td></tr>
+    <tr><td>The longest waves (76 Hz)</td><td>From land to submarines that stay deep</td><td>Whole oceans, deeper than 100 m</td><td>One way only, a few bits per minute</td></tr>
     <tr><td>Radio</td><td>Ships, buoys, coast, satellites</td><td>To the horizon, past it in damp air</td><td>Not under water</td></tr>
   </tbody></table></div>
 <p>The reach is the longest distance with 1,000 bit/s between two vehicles, from the worst to the best of our 28 places. It is a limit of theory, see <a href="#limits">Limits</a>.</p>
@@ -203,6 +204,12 @@ ocean.skin_depth(20e3)                       # 1.8 m of water for 8.7 dB</code><
 <pre><code>field = ocean.long_wave(20e3, 5000e3, power=500e3)     # 1.1 mV/m after 5,000 km
 ocean.listen_below(field, 20e3, [5, 10, 14, 16])       # 21, 19, 3, -7 dB over the noise</code></pre>
 <p>The noise comes from the thunderstorms of the whole world. It fades with depth as the signal does. Below some metres the noise of the receiver is left, and there the reach ends.</p>
+<p>Waves of 40 to 300 Hz go much deeper. Their station is a long wire with both ends in poorly conducting ground:</p>
+<pre><code>field = ocean.deep_wave(76, 5000e3)          # 9.7 µV/m, 300 A in 22.5 km
+deep = [0, 100, 200]                         # m
+snr = ocean.listen_below(field, 76, deep, bandwidth=1, length=300)
+60 * 1.44 * 10 ** (snr / 10)                 # at most 2.4, 2.4 and 0.5 bits per minute</code></pre>
+<p>The submarine pulls a wire of 300 m behind it here. The US Navy had such stations in Wisconsin and Michigan until 2004.</p>
 <h2 id="air">Radio over the sea</h2>
 <pre><code>usual = ocean.SeaRadio(10e9, height=15, wind=8)
 usual.loss_db(40e3, 10)                      # 180 dB, behind the horizon
@@ -234,6 +241,8 @@ bay.ways(source=5, receiver=5, distance=[10, 100, 1000])</code></pre>
     <tr><td>Light in harbour water, 5 to 16 m</td><td>Published simulation</td><td>Light that a wider view adds up to 17 % lower; median delays within 15 %, except the shortest one (0.03 instead of 0.02 ns)</td></tr>
     <tr><td>Coils on the seabed off Gran Canaria, 2 to 5 m</td><td>Measurement</td><td>2.1 dB (rms)</td></tr>
     <tr><td>Very long waves over the sea</td><td>LWPC, the program of the US Navy</td><td>0.9 dB by day, 6 dB by night (rms)</td></tr>
+    <tr><td>Waves of 45, 75 and 156 Hz, loss per 1,000 km by day and by night</td><td>Measurements of the US Navy</td><td>Within 9 %, nothing tuned</td></tr>
+    <tr><td>Field of the US Navy's station in Wisconsin by night, 76 Hz, 1,600 to 11,500 km away</td><td>Measurement, mean of a month</td><td>1.4 dB (rms), nothing tuned</td></tr>
     <tr><td>Radio past the horizon, 1 to 10 GHz, 30 to 70 km</td><td>Recommendation ITU-R P.526</td><td>Up to 1.2 dB apart</td></tr>
     <tr><td>Radio to a ship in the Yellow Sea, 5.8 GHz, 848 points</td><td>Measurement</td><td>8.5 and 7.7 dB (rms, two days), nothing tuned</td></tr>
   </tbody></table></div>
@@ -243,7 +252,8 @@ bay.ways(source=5, receiver=5, distance=[10, 100, 1000])</code></pre>
   <li>Data rates of sound and coils are limits of theory (Shannon). Sound modems on the market send 62.5 kbit/s over 300 m and 15 kbit/s over 2 to 6 km (<a href="https://arxiv.org/abs/2403.01009">arXiv:2403.01009</a>), a fifth to a fiftieth of the limits. Light is counted photon by photon, in the dark, with a perfect aim and at most 1 Gbit/s.</li>
   <li>Of the sound, only the length of the echoes was compared with a measurement at sea. We found no open measurement of its strength with enough detail to repeat it.</li>
   <li>How fast echoes flicker could not be confirmed. The model gives about 10 to 130 ms, and the measurement 5 to 14 ms, but in that one the boats moved as well.</li>
-  <li>By night the very long waves are 4 dB too weak on average, probably because the magnetic field of the Earth is not in the model.</li>
+  <li>By night the very long waves (18 kHz) are 4 dB too weak on average, probably because the magnetic field of the Earth is not in the model.</li>
+  <li>What a submarine hears of long waves is a limit of theory. The noise of the boat, and of a wire that moves, is not in it, thus real depths are smaller. On the other side, a receiver that cuts off the spikes of lightning hears more.</li>
   <li>Not modelled: ice, sound that bends sideways, turbulence in light, hulls and quay walls in the way, swell that hides a ship, breaking waves other than their noise and the mean loss in their bubbles, and radio scattered high in the air beyond the horizon.</li>
   <li>The water at a place is that of one day. Seasons change it, and with it how far sound goes.</li>
 </ul>
@@ -254,7 +264,7 @@ bay.ways(source=5, receiver=5, distance=[10, 100, 1000])</code></pre>
   <li>Measured sound channels off Cartagena: <a href="https://arxiv.org/abs/2411.11726">arXiv:2411.11726</a>.</li>
   <li>Light: Petzold 1972 (water), Fournier and Forand 1994 and Mobley et al., Applied Optics 41, 2002 (scattering), Li, Leeson and Li, Applied Optics 57, 2018 (the published simulation).</li>
   <li>Coils: Michalski and Mosig, IEEE Trans. Antennas Propagat. 45, 1997 (layers), <a href="https://arxiv.org/abs/1604.03694">arXiv:1604.03694</a> (measurement off Gran Canaria).</li>
-  <li>Very long waves: <a href="https://www.itu.int/rec/R-REC-P.684/en">Recommendation ITU-R P.684-8</a>, <a href="https://www.itu.int/rec/R-REC-P.372/en">P.372-16</a> (noise of storms), <a href="https://arxiv.org/abs/1503.05789">arXiv:1503.05789</a> (curves of LWPC).</li>
+  <li>Very long waves: <a href="https://www.itu.int/rec/R-REC-P.684/en">Recommendation ITU-R P.684-8</a>, <a href="https://www.itu.int/rec/R-REC-P.372/en">P.372-16</a> (noise of storms), <a href="https://arxiv.org/abs/1503.05789">arXiv:1503.05789</a> (curves of LWPC), <a href="https://zenodo.org/records/1274951">Bannister, IEEE J. Oceanic Eng. 9, 1984</a> (40 to 300 Hz, theory and measurements).</li>
   <li>Radio over the sea: <a href="https://www.itu.int/rec/R-REC-P.453/en">Recommendation ITU-R P.453-14</a>, Fairall et al., J. Climate 16, 2003 (air over water), Miller, Brown and Vegh 1984 (rough sea), Dockery and Kuttler, IEEE Trans. Antennas Propagat. 44, 1996 (the solver), <a href="https://arxiv.org/abs/2507.15969">arXiv:2507.15969</a> (measurement in the Yellow Sea).</li>
   <li>Places: <a href="https://www.gebco.net/">GEBCO Compilation Group</a>, GEBCO 2024 Grid; World Ocean Database, NOAA. Globe: ETOPO1, NOAA.</li>
 </ul>
