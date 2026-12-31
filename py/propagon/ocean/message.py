@@ -117,7 +117,7 @@ class HoppingModem:
     those delays and adds the echoes up.
 
     ``fc``: middle and ``bandwidth`` of the band in Hz, ``symbol``: length of a tone in s, ``rate``: samples per second, ``late`` in s: echoes that come
-    more than this before or after the strongest one are not added up."""
+    more than this before or after the strongest one are not added up. To add up echoes takes five pairs of tones, a band of 10 / ``symbol``."""
 
     def __init__(self, fc: float = 11520.0, bandwidth: float = 4160.0, symbol: float = 0.00625, rate: float = 48000.0, late: float = 0.5):
         self.fc, self.bandwidth, self.symbol, self.rate, self.late = fc, bandwidth, symbol, rate, late
@@ -162,7 +162,7 @@ class HoppingModem:
         last = max(len(x) - int((n * self.samples + 0.1 * self.rate) / (1 + stretch)), 1)  # the message must still fit behind it
         first = int(np.argmax(np.abs(match[:last]))) + (len(self._head) + int(0.1 * self.rate)) / (1 + stretch)
         # the power of every tone in steps of half a tone
-        most = int(2 * self.late / self.symbol)
+        most = int(2 * self.late / self.symbol) if self.pairs > 4 else 0                 # fewer pairs cannot tell echoes from chance
         begin = np.round(first + np.arange(-most, 2 * n + most) * self.samples / 2 / (1 + stretch)).astype(int)
         turn = np.exp(-2j * np.pi * np.arange(self.samples)[:, None] / self.rate * (1 + stretch) * self._tones(np.arange(2 * self.pairs)))
         x, power = np.concatenate([x, np.zeros(self.samples)]), []
@@ -176,7 +176,8 @@ class HoppingModem:
         strength = np.array([power[step + k, two].sum() for k in range(2 * most + 1)])
         usual = np.median(strength)
         strength = np.where(strength > (1 + 4 / math.sqrt(2 * n)) * usual, strength - usual, 0.0)
-        strength[most] = max(strength[most], 1e-300)
+        if not strength.any():
+            strength[most] = 1.0                                                         # nothing stands out: the strongest place of the sweep alone
         both = sum(strength[k] * power[step + k, two] for k in np.nonzero(strength > 0.05 * strength.max())[0])
         # tones in a fade or in a loud place count for less
         noise = np.bincount(hops, both.min(1), self.pairs) / np.maximum(np.bincount(hops, minlength=self.pairs), 1)
