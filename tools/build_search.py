@@ -178,6 +178,10 @@ def main():
     recs.append({"k": "demo", "s": "Atlas", "t": "Under the ground", "u": "underground/",
                  "d": "Fly through tunnels on the Moon and Mars, a metro and a real mine in 3D, with 19 places and three demos to try.",
                  "x": "Radio in tunnels, lava tubes, caves, mines, metros, road tunnels and pipes on the Earth, the Moon and Mars: settlement, colony, corner, crossing, bend, train, roof, buried sensor in soil, rescue call through rock, magnetic loop, leaky feeder."})
+    recs.append({"k": "demo", "s": "Atlas", "t": "Under water and at sea", "u": "sea/",
+                 "d": "How submarines, ships and underwater vehicles talk: sound, light, coils and very long waves at 28 real places. Send a text through the sea and hear it arrive.",
+                 "x": "Underwater communication: submarine, ship, boat, diver, vehicle, AUV, ROV, sensor, buoy, sonar, acoustic modem, sound speed, echoes, noise of the sea, optical link, magnetic induction, "
+                      "VLF, evaporation duct, radio past the horizon, Mariana Trench, Strait of Gibraltar, Dover, Singapore, Rotterdam, Bermuda, Baltic, Black Sea, Arctic."})
     # The live twin, a page with one large demo
     tw = (ROOT / "twin" / "index.html").read_text()
     recs.append({"k": "demo", "s": "Live demo", "t": "Live digital twin of a piece of Chicago", "u": "twin/",
