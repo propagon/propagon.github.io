@@ -1,4 +1,4 @@
-<p class="crumb-mod"><code>from propagon.stack import slices</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/slices.py">propagon/stack/slices.py</a></p>
+<p class="crumb-mod"><code>from propagon.stack import slices</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/slices.py">propagon/stack/slices.py</a></p>
 <p>Network slices: which slice a bearer belongs to, and how the slices share the resource blocks of a cell.</p>
 <p>A slice has the resource limits of the management model in TS 28.541 Clause 4.3.36 (RRMPolicyRatio, Release 19): a dedicated part that nobody else ever gets, a minimum that is guaranteed when the slice needs it, and a maximum. <a href="#SliceShares"><code>SliceShares</code></a> applies them on top of any scheduler, which still picks the users inside a slice and shares what is left.</p>
 <h2 id="contents">Contents</h2>
@@ -10,20 +10,20 @@
 <div class="api-obj">
 <h2 id="Slice" class="api-h"><span class="k">class</span>Slice</h2>
 <div class="api-sig"><b>Slice</b>(sst: int = 1, sd: int = -1)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/slices.py#L20">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/slices.py#L20">source</a></p>
 <p>A network slice by its identifier, the S-NSSAI (TS 23.003 Clause 28.4.2). <code>sst</code>: slice/service type, 0 to 255 (1: mobile broadband, 2: low latency, 3: Internet of Things); <code>sd</code>: slice differentiator, 0 to 0xFFFFFE, or -1 for none.</p>
 </div>
 <div class="api-obj">
 <h2 id="RrmPolicyRatio" class="api-h"><span class="k">class</span>RrmPolicyRatio</h2>
 <div class="api-sig"><b>RrmPolicyRatio</b>(minimum: float = 0.0, maximum: float = 100.0, dedicated: float = 0.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/slices.py#L37">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/slices.py#L37">source</a></p>
 <p>Share of a cell's resource blocks for one slice, in percent.</p>
 <p><code>minimum</code>: the slice gets this much when it needs it, and others may use what it leaves; <code>dedicated</code>: the part of the minimum that stays empty when the slice does not need it; <code>maximum</code>: the slice never gets more.</p>
 </div>
 <div class="api-obj">
 <h2 id="SliceShares" class="api-h"><span class="k">class</span>SliceShares</h2>
 <div class="api-sig"><b>SliceShares</b>(groups, ratios: dict | None = None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/slices.py#L70">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/slices.py#L70">source</a></p>
 <p>The resource shares of all slices in all cells. <code>groups</code>: resource block groups of every cell; <code>ratios</code>: slice -&gt; <a href="#RrmPolicyRatio"><code>RrmPolicyRatio</code></a> for every cell, or -&gt; a dict with one for <code>"DL"</code> and one for <code>"UL"</code>.</p>
 <p>Over time a slice uses its share to the group, also when the share of one slot is not a whole number of groups. Retransmissions count as well and can lift a slice above its maximum for a slot; the following slots make up for it.</p>
 <div class="api-meth">

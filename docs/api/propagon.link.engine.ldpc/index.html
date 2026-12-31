@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,7 +490,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.link.engine/">propagon.link.engine</a><span>/</span>Channel coding</p>
 <h1 class="mod">propagon.link.engine.ldpc</h1>
-<p class="crumb-mod"><code>from propagon.link.engine import ldpc</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py">propagon/link/engine/ldpc.py</a></p>
+<p class="crumb-mod"><code>from propagon.link.engine import ldpc</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/ldpc.py">propagon/link/engine/ldpc.py</a></p>
 <p>NR LDPC codes on tensors (TS 38.212 Clauses 5.2.2, 5.3.2, 5.4.2).</p>
 <p>Same base graphs, lifting sizes, encoder, decoders and rate matching as <a href="../../api/propagon.link.ldpc/"><code>propagon.link.ldpc</code></a>, on any device and batched over leading axes:</p>
 <ul><li><a href="#ldpc_encode"><code>ldpc_encode</code></a> - systematic encoding; the extension parities of all rows come out of one gather and one segmented sum;</li><li><a href="#ldpc_decode"><code>ldpc_decode</code></a> - layered decoding (<code>schedule="layered"</code>: the NumPy decoder's order and results, exact sum-product or min-sum variants, early stopping per block) or flooding (<code>"flooding"</code>: every check at once, one gather per iteration, the faster schedule on a GPU); both are differentiable with respect to the LLRs and to the min-sum <code>alpha</code> and <code>beta</code>, so they can sit inside a trained chain;</li><li><a href="#ldpc_rate_match"><code>ldpc_rate_match</code></a> / <a href="#ldpc_rate_recover"><code>ldpc_rate_recover</code></a> and <a href="#ldpc_observable"><code>ldpc_observable</code></a>.</li></ul>
@@ -514,13 +514,13 @@
     iterations: torch.Tensor,
     converged: torch.Tensor
 )</div>
-<p class="api-bases">Bases: <code>NamedTuple</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L118">source</a></p>
+<p class="api-bases">Bases: <code>NamedTuple</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/ldpc.py#L118">source</a></p>
 <p class="api-nodoc">No description yet.</p>
 </div>
 <div class="api-obj">
 <h2 id="LDPCEncoder" class="api-h"><span class="k">class</span>LDPCEncoder</h2>
 <div class="api-sig"><b>LDPCEncoder</b>(bg: int, Z: int)</div>
-<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L342">source</a></p>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/ldpc.py#L342">source</a></p>
 <p class="api-nodoc">No description yet.</p>
 <div class="api-meth">
 <h3 class="api-m" id="LDPCEncoder.forward">forward</h3>
@@ -542,7 +542,7 @@
     schedule: str = 'layered',
     trainable: bool = False
 )</div>
-<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L351">source</a></p>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/ldpc.py#L351">source</a></p>
 <p>Block form of <a href="#ldpc_decode"><code>ldpc_decode</code></a>; with <code>trainable=True</code> the min-sum <code>alpha</code> (nms) or <code>beta</code> (oms) is a parameter.</p>
 <div class="api-meth">
 <h3 class="api-m" id="LDPCDecoder.forward">forward</h3>
@@ -553,13 +553,13 @@
 <div class="api-obj">
 <h2 id="ldpc_encode" class="api-h"><span class="k">def</span>ldpc_encode</h2>
 <div class="api-sig"><b>ldpc_encode</b>(bits, bg: int, Z: int) -&gt; torch.Tensor</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L76">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/ldpc.py#L76">source</a></p>
 <p>Encode <code>c</code> (..., K) into <code>d</code> (..., N) (int8); filler bits must be 0.</p>
 </div>
 <div class="api-obj">
 <h2 id="syndrome" class="api-h"><span class="k">def</span>syndrome</h2>
 <div class="api-sig"><b>syndrome</b>(x, bg: int, Z: int) -&gt; torch.Tensor</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L107">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/ldpc.py#L107">source</a></p>
 <p>Parity checks <code>(..., rows Z)</code> of full codewords <code>x</code> (..., cols Z) (zero for a codeword).</p>
 </div>
 <div class="api-obj">
@@ -576,7 +576,7 @@
     early_stop: bool = True,
     schedule: str = 'layered'
 ) -&gt; LDPCResult</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L170">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/ldpc.py#L170">source</a></p>
 <p>Decode rate-recovered LLRs <code>llr</code> (..., N) of <code>d</code>; see <a href="../../api/propagon.link.ldpc/#ldpc_decode"><code>propagon.link.ldpc_decode</code></a>.</p>
 <p><code>schedule="layered"</code> gives the NumPy decoder's results; <code>"flooding"</code> updates every check at once. <code>alpha</code> / <code>beta</code> may be tensors (trainable). Early-stopped blocks keep the LLRs of the iteration where all their checks first held.</p>
 </div>
@@ -589,7 +589,7 @@
     n_filler: int = 0,
     max_iter: int = 20
 ) -&gt; torch.Tensor</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L273">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/ldpc.py#L273">source</a></p>
 <p>Bits of <code>c</code> (..., K) that channel information reaches (erasure decoding), as <a href="../../api/propagon.link.ldpc/#ldpc_observable"><code>propagon.link.ldpc_observable</code></a>.</p>
 </div>
 <div class="api-obj">
@@ -604,7 +604,7 @@
     n_filler: int = 0,
     ncb=None
 ) -&gt; torch.Tensor</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L310">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/ldpc.py#L310">source</a></p>
 <p>Bit selection and interleaving: <code>d</code> (..., N) -&gt; <code>f</code> (..., E).</p>
 </div>
 <div class="api-obj">
@@ -619,7 +619,7 @@
     ncb=None,
     buffer=None
 ) -&gt; torch.Tensor</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/link/engine/ldpc.py#L322">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/ldpc.py#L322">source</a></p>
 <p>Soft inverse of <a href="#ldpc_rate_match"><code>ldpc_rate_match</code></a> (repeats add, unsent bits 0, filler known), with optional HARQ <code>buffer</code> (..., N) to add to. Differentiable.</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -643,7 +643,7 @@
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=2c28385e"></script>
+<script src="../../../assets/chrome.js?v=d6e14488"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

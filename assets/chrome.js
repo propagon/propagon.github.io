@@ -24,7 +24,8 @@
   const extra = {
     parity: { label: 'Parity', at: 'releases' }, models: { label: 'Model hub', at: 'demos' },
     app: { label: 'Web app', at: 'demos' }, link: { label: 'Propagon Link', at: 'demos' }, system: { label: 'Propagon System', at: 'demos' },
-    stack: { label: 'Network stack', at: 'demos' },
+    stack: { label: 'Network stack', at: 'demos' }, twin: { label: 'Live twin', at: 'demos' },
+    privacy: { label: 'Privacy', at: 'releases' },
     forum: { label: 'Forum', at: 'releases' }, atlasdocs: { label: 'Atlas docs', at: 'atlas' },
   };
   // The top-bar menu of a page: its own name or its swipe stop, except for these.

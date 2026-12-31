@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,7 +490,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.stack/">propagon.stack</a><span>/</span>Direct links between devices</p>
 <h1 class="mod">propagon.stack.pc5</h1>
-<p class="crumb-mod"><code>from propagon.stack import pc5</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py">propagon/stack/pc5.py</a></p>
+<p class="crumb-mod"><code>from propagon.stack import pc5</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py">propagon/stack/pc5.py</a></p>
 <p>Direct links between devices (NR sidelink, reference point PC5): what the devices tell each other below the radio bearers.</p>
 <ul><li><a href="#ResourcePool"><code>ResourcePool</code></a>: the slots and sub-channels that the devices share, with the settings of TS 38.331; which bytes fit in a transmission, and the RRC message that configures the pool;</li><li><a href="#Sci1"><code>Sci1</code></a> and <a href="#Sci2"><code>Sci2</code></a>: sidelink control information in its two stages (TS 38.212 V20.0.0 Clauses 8.3.1.1, 8.4.1.1 and 8.4.1.2). Every device reads the first stage, which says what is sent and which resources are reserved for later; the second stage says from whom to whom;</li><li><a href="#encode_sl_pdu"><code>encode_sl_pdu</code></a> and <a href="#decode_sl_pdu"><code>decode_sl_pdu</code></a>: the MAC PDU of the sidelink shared channel (TS 38.321 V19.5.0 Clause 6.1.6);</li><li><a href="#ResourcePool.feedback"><code>ResourcePool.feedback</code></a>: where on the feedback channel (PSFCH) the answer to a transmission belongs (TS 38.213 V19.6.0 Clause 16.3);</li><li><a href="#zone_id"><code>zone_id</code></a> and <a href="#zone_distance"><code>zone_distance</code></a>: positions as a zone of the world, for messages that count within a range only (TS 38.331 V19.5.0 Clause 5.8.11);</li><li><a href="#bearer_message"><code>bearer_message</code></a>, <a href="#read_bearer_message"><code>read_bearer_message</code></a>: the PC5-RRC message with which a device tells another how its radio bearers are set up.</li></ul>
 <p>Which resources a device takes is in <a href="../../api/propagon.stack.mode2/"><code>propagon.stack.mode2</code></a>, the simulation in <a href="../../api/propagon.stack.sidelink/"><code>propagon.stack.sidelink</code></a>. Not implemented: resources given by a base station (Mode 1), synchronization signals, positioning, operation in unlicensed bands, and inter-UE coordination (SCI 2-C).</p>
@@ -513,7 +513,7 @@
 <div class="api-obj">
 <h2 id="Feedback" class="api-h"><span class="k">class</span>Feedback</h2>
 <div class="api-sig"><b>Feedback</b>(slot: int, prb: int, shift: int)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py#L71">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py#L71">source</a></p>
 <p>A resource of the feedback channel: <code>slot</code> (of the pool), <code>prb</code> (counted from the start of the pool) and the cyclic <code>shift</code> m0 of the pair; the answer adds 6 to it for ACK (TS 38.213 Tables 16.3-1 to -3).</p>
 </div>
 <div class="api-obj">
@@ -551,7 +551,7 @@
     ranges: tuple = RANGES,
     zone_m: int = 20
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py#L81">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py#L81">source</a></p>
 <p>A resource pool of the sidelink (SL-ResourcePool of TS 38.331).</p>
 <p><code>scs_khz</code>; <code>subchannels</code> of <code>subchannel_prb</code> resource blocks each, from <code>first_prb</code> of the carrier; <code>symbols</code>: symbols of a slot for the sidelink, with the first one (a copy of the second, for the gain control of the receiver) and the last one (a gap); <code>pscch</code>: (symbols, resource blocks) of the first control stage; <code>dmrs</code>: numbers of symbols with reference signals among which a device may choose; <code>tables</code>: MCS tables, <code>"qam64"</code> first; <code>beta</code>: four offsets for the size of the second control stage (indexes of TS 38.213 Table 9.3-2) and <code>scaling</code>, its largest share of the resource elements; <code>overhead</code>: resource elements per block that count as lost (0, 3, 6 or 9); <code>reserved_bits</code>: zeros at the end of the first control stage.</p>
 <p>Choice of resources: <code>max_reserve</code>: resources that one control message may name (2 or 3); <code>periods_ms</code>: times after which a reservation may repeat, empty when repeated reservations are not allowed; <code>sensing_ms</code>: how far a device looks back (100 or 1100); <code>threshold_dbm</code>: received power (RSRP) above which a reservation of another device counts, one number or 64 (for priority i of the other and j of the own message at i - 1 + 8 (j - 1)); <code>percentage</code>: share of the candidates that must remain (20, 35 or 50), <code>window</code>: smallest end of the selection window (1, 5, 10 or 20 ms), each one number or eight, one per priority; <code>sensing_rs</code>: which reference signals are measured (<code>"pscch"</code> or <code>"pssch"</code>); <code>preemption</code>: None, 0 (<code>enabled</code>: a more urgent message of another device takes a reserved resource away) or a priority level 1 to 8 below which the other message must lie.</p>
@@ -651,7 +651,7 @@
     layers: int = 1,
     psfch: bool = False
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py#L441">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py#L441">source</a></p>
 <p>First control stage, SCI format 1-A. <code>priority</code>: 1 (most urgent) to 8; <code>subchannel</code>: first sub-channel of the message, which the receiver knows from where it found the control channel; <code>length</code>: sub-channels; <code>more</code>: up to two later resources of the same block, each (slots later, first sub-channel); <code>period_ms</code>: all of them repeat after this time (0: they do not); <code>mcs</code> in <code>table</code>; <code>dmrs</code>: symbols with reference signals; <code>second</code>: format of the second stage, <code>"2-A"</code> or <code>"2-B"</code>; <code>beta</code>: which of the four offsets sets its size; <code>layers</code>: 1 or 2; <code>psfch</code>: the block size leaves room for a feedback channel.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Sci1.encode">encode</h3>
@@ -676,7 +676,7 @@
     zone: int | None = None,
     range_index: int = 0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py#L531">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py#L531">source</a></p>
 <p>Second control stage, SCI format 2-A or, with a <code>zone</code>, 2-B. <code>process</code>: HARQ process (0 to 15); <code>ndi</code>: new data indicator, which flips with every new block; <code>rv</code>: redundancy version; <code>source</code>: last 8 bits of the sender's Layer-2 identity; <code>destination</code>: last 16 bits of the destination's; <code>feedback</code>: the sender wants an answer on the feedback channel; <code>cast</code>: <code>"broadcast"</code>, <code>"groupcast"</code> (every member answers), <code>"unicast"</code> or <code>"nack only"</code> (a group where only those answer that got the control but not the data); <code>csi_request</code>: the sender asks how good the channel is; <code>zone</code> and <code>range_index</code>: zone of the sender and entry of <code>ResourcePool.ranges</code>, for groups where only receivers within the range answer.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Sci2.format"><span class="k">property</span>format</h3>
@@ -700,7 +700,7 @@
     cbr: tuple = (),
     cr_limit: tuple | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py#L646">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py#L646">source</a></p>
 <p>How a device may send (SL-UE-SelectedConfig and SL-PSSCH-TxParameters of TS 38.331): <code>mcs</code>: lowest and highest MCS; <code>subchannels</code>: fewest and most; <code>attempts</code>: most transmissions of a block, the first one included (1 to 32); <code>keep</code>: probability that a device goes on with its resources when its counter ends (0, 0.2, 0.4, 0.6 or 0.8); <code>reselect_after</code>: unused occasions in a row after which it gives them up (1 to 9, None: never); <code>cbr</code>: upper edges of the busy levels (0 to 1), and <code>cr_limit</code>: for each level the largest share of the pool that a device may take, or None without a limit.</p>
 <div class="api-meth">
 <h3 class="api-m" id="TxSettings.limit">limit</h3>
@@ -717,25 +717,25 @@
 <div class="api-obj">
 <h2 id="encode_sl_pdu" class="api-h"><span class="k">def</span>encode_sl_pdu</h2>
 <div class="api-sig"><b>encode_sl_pdu</b>(size: int, source: int, destination: int, sdus=(), ces=()) -&gt; bytes</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py#L580">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py#L580">source</a></p>
 <p>MAC PDU of exactly <code>size</code> bytes: subheader with the first 16 of the 24 bits of the sender's Layer-2 identity <code>source</code> and the first 8 of the <code>destination</code>; the control information carries the rest. <code>sdus</code>: (LCID, bytes), then <code>ces</code>: (LCID, bytes) control elements, then padding.</p>
 </div>
 <div class="api-obj">
 <h2 id="decode_sl_pdu" class="api-h"><span class="k">def</span>decode_sl_pdu</h2>
 <div class="api-sig"><b>decode_sl_pdu</b>(pdu: bytes) -&gt; tuple[int, int, list, list, int]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py#L600">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py#L600">source</a></p>
 <p>(first 16 bits of the source, first 8 bits of the destination, SDUs, control elements, padding bytes); SDUs and control elements as (LCID, bytes). ValueError when the PDU is malformed.</p>
 </div>
 <div class="api-obj">
 <h2 id="zone_id" class="api-h"><span class="k">def</span>zone_id</h2>
 <div class="api-sig"><b>zone_id</b>(x: float, y: float, length: float) -&gt; int</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py#L628">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py#L628">source</a></p>
 <p>Zone of a position (m) when the world is cut into squares with sides of <code>length</code> m; the numbers repeat after 64 squares (TS 38.331 Clause 5.8.11).</p>
 </div>
 <div class="api-obj">
 <h2 id="zone_distance" class="api-h"><span class="k">def</span>zone_distance</h2>
 <div class="api-sig"><b>zone_distance</b>(x, y, zone, length: float)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py#L635">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py#L635">source</a></p>
 <p>Distance (m) from a position to the centre of the nearest zone with number <code>zone</code> (TS 38.321 Clause 5.22.2.2.2); works on arrays.</p>
 </div>
 <div class="api-obj">
@@ -746,13 +746,13 @@
     arfcn: int = 0,
     prbs: int | None = None
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py#L710">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py#L710">source</a></p>
 <p>Value of SL-ConfigDedicatedNR-r16 with one frequency, one bandwidth part and one pool in which the device chooses its resources itself. <code>arfcn</code>: NR-ARFCN of the lowest subcarrier; <code>prbs</code>: width of the carrier (None: the pool).</p>
 </div>
 <div class="api-obj">
 <h2 id="read_sidelink" class="api-h"><span class="k">def</span>read_sidelink</h2>
 <div class="api-sig"><b>read_sidelink</b>(v: dict) -&gt; tuple[ResourcePool, TxSettings]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py#L735">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py#L735">source</a></p>
 <p>Pool and settings of a value of SL-ConfigDedicatedNR-r16 as <a href="#sidelink_config"><code>sidelink_config</code></a> writes it.</p>
 </div>
 <div class="api-obj">
@@ -763,13 +763,13 @@
     csi_latency: int | None = None,
     both_ways: bool = True
 ) -&gt; bytes</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py#L752">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py#L752">source</a></p>
 <p>RRCReconfigurationSidelink: a device tells the other one how to receive its data. <code>bearers</code>: list of <a href="../../api/propagon.stack.bearers/#RadioBearer"><code>RadioBearer</code></a> (data bearers on logical channels 4 to 19); <code>both_ways</code>: the other device answers on the same bearers; <code>csi_latency</code>: slots within which a report about the channel must come (3 to 160).</p>
 </div>
 <div class="api-obj">
 <h2 id="read_bearer_message" class="api-h"><span class="k">def</span>read_bearer_message</h2>
 <div class="api-sig"><b>read_bearer_message</b>(message: bytes) -&gt; tuple[list[RadioBearer], int | None, int]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/pc5.py#L776">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/pc5.py#L776">source</a></p>
 <p>(bearers, <code>csi_latency</code>, transaction identifier) of a message of <a href="#bearer_message"><code>bearer_message</code></a>. The message holds what both ends must know; the timers of a bearer are the choice of each device.</p>
 </div>
 <p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (11cfa03) by <code>tools/build_api.py</code>.</p>
@@ -789,7 +789,7 @@
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=2c28385e"></script>
+<script src="../../../assets/chrome.js?v=d6e14488"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>
