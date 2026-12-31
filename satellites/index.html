@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Satellites over cities · Propagon</title>
+<meta name="description" content="Fly a satellite over 101 real places in 53 countries and territories: ray-traced satellite channels at 2, 20 and 30 GHz, who sees the sky from the street, and the open files behind it. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css?v=4e161ae9">
+<link rel="stylesheet" href="../assets/chrome.css?v=333b3336">
+<link rel="stylesheet" href="satellites.css?v=a0941457">
+</head>
+<body>
+<header class="site" data-page="satellites" data-base="../">
+<nav aria-label="Main">
+  <a class="logo" href="../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../overview/" data-nav="overview">Overview</a><a href="../docs/" data-nav="docs">Docs</a><a href="../docs/api/" data-nav="api">API</a><a href="../atlas/" data-nav="atlas" aria-current="page">Atlas</a><a href="../demos/" data-nav="demos">Demos</a><a href="../docs/contributing/" data-nav="project">Project</a><a href="../releases/" data-nav="releases">Releases</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Satellites</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page sats">
+<section class="shero">
+  <span class="cap">Atlas · Satellites</span>
+  <h1 id="top">Satellites over real cities</h1>
+  <p class="lead">Can you reach a satellite from the street? It depends on the buildings around you. We traced the whole sky over 101 real places, from big city centres to small towns. Pick one and fly a satellite over it.</p>
+  <div class="astats" id="s-stats"></div>
+</section>
+
+<section class="satsec" id="fly">
+  <div class="satbar">
+    <label>Place<select id="s-place"></select></label>
+    <p class="skey" id="s-kinds"></p>
+  </div>
+  <div class="smap" id="s-map"></div>
+  <div class="shead"><h2 id="s-name">Loading…</h2><p id="s-sub"></p></div>
+  <div class="satbar" id="s-ctl">
+    <label>Satellite height<select id="s-alt"><option value="550">550 km</option><option value="1200">1,200 km</option></select></label>
+    <label>Highest point<span class="srange"><input type="range" id="s-top" min="15" max="90" step="5" value="60"><output id="s-topv"></output></span></label>
+    <label>Towards<select id="s-dir"><option value="90">North</option><option value="45">North-east</option><option value="0" selected>East</option><option value="-45">South-east</option><option value="-90">South</option><option value="-135">South-west</option><option value="180">West</option><option value="135">North-west</option></select></label>
+    <label>Frequency<select id="s-fc"><option value="2">2 GHz (phones)</option><option value="20">20 GHz (dishes)</option></select></label>
+  </div>
+  <div class="sviews">
+    <figure><figcaption>The streets, from above. Press a dot to stand there.</figcaption><canvas id="s-top-view" role="img" aria-label="Map of the buildings with 120 people on the streets"></canvas>
+      <p class="skey"><i class="see"></i>sees the satellite<i class="hid"></i>blocked by a building</p></figure>
+    <figure><figcaption id="s-domecap"></figcaption><canvas id="s-dome" role="img" aria-label="The sky, with the way of the satellite"></canvas>
+      <p class="skey"><span id="s-domekey"></span></p></figure>
+  </div>
+  <div class="splay"><button type="button" id="s-play">Play</button><input type="range" id="s-t" min="0" max="160" value="80" aria-label="Time in the pass"><output id="s-tv"></output></div>
+  <div class="sread" id="s-read" aria-live="off"></div>
+  <div class="scharts">
+    <figure><figcaption>People who see the satellite</figcaption><svg id="s-c1" viewBox="0 0 600 190" role="img" aria-label="Share of people who see the satellite over the pass"></svg></figure>
+    <figure><figcaption>Extra loss where you stand, compared with a free view</figcaption><svg id="s-c2" viewBox="0 0 600 190" role="img" aria-label="Extra loss at the chosen spot over the pass"></svg></figure>
+  </div>
+  <p class="snote">Calculated in your browser from the traced files. The satellite flies straight over a round Earth, and the turning of the Earth is left out here. The Python code includes it.</p>
+</section>
+
+<section class="satsec" id="files">
+  <h2>Get the files</h2>
+  <p class="slead">One file per place holds the buildings, 120 people and the strongest paths from 131 directions of the sky at 2, 20 and 30 GHz. Any satellite, constellation or high platform can fly over it without tracing again.</p>
+<pre class="scode"><code id="s-code"></code></pre>
+  <p class="slead"><a class="btn" id="s-dl" href="#">Download</a></p>
+  <details class="sall"><summary>All places</summary><div class="stable"><table><thead><tr><th>Place</th><th>Country</th><th>Kind</th><th>Sees a satellite at 30°</th><th>Size</th><th></th></tr></thead><tbody id="s-rows"></tbody></table></div></details>
+  <p class="snote">The code needs the Propagon release after 9.3.1. <a href="../docs/satellites-over-cities/">Read the guide</a>.</p>
+</section>
+
+<section class="satsec" id="trust">
+  <h2>How far to trust it</h2>
+  <p class="slead">These channels are simulated. Nobody has compared them with a real satellite yet.</p>
+  <ul class="slist">
+    <li><b>Left out:</b> trees, cars, people, rain, clouds and rooms. On a real street, fewer people see the satellite.</li>
+    <li><b>Seeing the satellite or not</b> agrees with a full new trace in at least 99.5 % of cases.</li>
+    <li><b>Blocked people:</b> the loss is typically 2 to 3 dB off a full new trace. Between towers it is worse: in the Chicago Loop, one link in ten is more than 17 dB off.</li>
+    <li><b>Building heights</b> come from open data. Where there are none, a typical height is assumed.</li>
+  </ul>
+  <h3>Next to the standard models</h3>
+  <p class="slead">Share of people outdoors who see a satellite, averaged over our places, at four heights in the sky.</p>
+  <div class="stable"><table id="s-cmp"></table></div>
+  <p class="snote">3GPP: TR 38.811. ITU: Recommendation P.2108, whose model also stands for things that our scenes leave out. For blocked people in cities, our loss is close to the ITU's and 11 to 23 dB below the 3GPP's.</p>
+  <p class="snote" id="s-credit"></p>
+</section>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="satellites.js?v=f8624dee"></script>
+<script src="../assets/chrome.js?v=209b060b"></script>
+</body>
+</html>

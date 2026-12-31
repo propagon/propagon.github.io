@@ -1,0 +1,49 @@
+<p>This guide goes with the page <a href="../../satellites/">Satellites over real cities</a>. A satellite is so far away that its wave reaches a few city blocks as a plane wave. Two satellites in the same direction then give the same paths between the buildings, whatever their orbit. We therefore trace a place once from directions all over the sky, and you fly any satellite through the result. The module <code>propagon.atlas.sky</code> comes with the release after 9.3.1.</p>
+<pre><code>from propagon import atlas
+
+atlas.search(satellite=True, country="Japan")     # the places of the satellite library
+sky = atlas.Sky.open("havana-sky")                # downloads the file once
+sats = atlas.example_constellation("leo-550")     # 1,584 satellites at 550 km
+
+f = sky.fly(sats, 2e9, times=range(0, 600))       # the highest satellite serves, for ten minutes
+f.gain_db, f.los, f.delay_s, f.doppler_hz         # one row per person, one column per second
+f.delay_spread_s, f.k_factor_db, f.handovers()</code></pre>
+<h2 id="satellites">Which satellites</h2>
+<p><code>fly</code> takes any <a href="../orbits/">constellation</a>. It also takes one satellite or high platform by its position and velocity in metres east, north and up of the centre of the place:</p>
+<pre><code>f = sky.fly(dict(position=[[0, 20e3, 20e3]]), 2e9)   # a platform 20 km up, to the north</code></pre>
+<p>The example constellations have the orbits that their operators filed, but the place of each satellite on its orbit is made up. They are not the satellites over you today.</p>
+<h2 id="channels">Channels for your antennas</h2>
+<p><code>f.paths(t)</code> gives the full paths of all people at one time step, with polarization, delay, directions and Doppler shift, as the <a href="../ray-tracing/">ray tracer</a> does. Put any antenna array on it:</p>
+<pre><code>p = f.paths(120)                                  # time step 120
+ch = p.to_channel(tx_array=satellite, rx_array=phone)</code></pre>
+<h2 id="inside">What is in a file</h2>
+<ul>
+  <li>The buildings and the ground within 400 m of the centre. A low satellite can be hidden by a building a few streets away.</li>
+  <li>120 people outdoors within 100 m of the centre, at 1.5 m.</li>
+  <li>131 directions: 24 around the horizon at 10 degrees, fewer higher up, and one straight up.</li>
+  <li>For each person the ten strongest paths within 30 dB, at 2, 20 and 30 GHz.</li>
+  <li>For each person the skyline in 360 directions. It decides who sees a satellite, in any direction.</li>
+</ul>
+<p>The files are ordinary <a href="../scenario-files/">scenario files</a>. They stay out of the normal search of the city library: add <code>satellite=True</code>, or <code>--satellite</code> on the command line.</p>
+<h2 id="own">Your own place</h2>
+<pre><code>sc = atlas.city_sky("my-street", 48.2082, 16.3738, out="my-street-sky.pgs")
+atlas.Sky(sc).statistics(2e9)                     # who sees the sky, and the loss of the others</code></pre>
+<p>On our four-core machine a place took 3 to 9 minutes, with four places traced at once.</p>
+<h2 id="accuracy">How accurate it is</h2>
+<p>We traced satellites in random directions again from scratch and compared them with <code>fly</code>:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Place</th><th>In view or not: differs</th><th>In view, median</th><th>Blocked, median (2 / 20 GHz)</th><th>Blocked, 90 % within (2 / 20 GHz)</th></tr></thead>
+<tbody>
+<tr><td>Karachi, suburb</td><td>0.07 %</td><td>0.4 dB</td><td>1.8 / 1.9 dB</td><td>7.1 / 9.3 dB</td></tr>
+<tr><td>Kano</td><td>0.35 %</td><td>0.3 dB</td><td>1.9 / 2.2 dB</td><td>6.5 / 8.6 dB</td></tr>
+<tr><td>Surabaya</td><td>0.42 %</td><td>0.3 dB</td><td>2.4 / 2.7 dB</td><td>8.3 / 11.4 dB</td></tr>
+<tr><td>Chicago Loop</td><td>0.14 %</td><td>0.3 to 0.4 dB</td><td>3.4 / 3.6 dB</td><td>17.1 / 17.5 dB</td></tr>
+</tbody></table></div>
+<p>Between high towers the way of a wave changes fast with the direction, and 131 directions are not enough to follow it. Trace the satellite itself when you need one exact link there.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+  <li>Nothing here has been compared with measurements of a real satellite.</li>
+  <li>Trees, vehicles, people, rain, clouds, the ionosphere and rooms are left out. <code>fly</code> adds the loss in clear air.</li>
+  <li>Compared with the standard models, blocked people in cities lose 12 to 17 dB (median) at 2 GHz. ITU-R P.2108 gives 12 to 21 dB and 3GPP TR 38.811 gives 26 to 34 dB. At 20 GHz it is 14 to 21 dB, against 17 to 26 and 33 to 44 dB.</li>
+  <li>Building heights come from open data. Where there are none, a typical height is assumed.</li>
+</ul>

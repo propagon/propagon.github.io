@@ -174,6 +174,9 @@ def main():
     recs.append({"k": "demo", "s": "Atlas", "t": "Mars and the Moon", "u": "worlds/",
                  "d": "Radio on two other worlds, with a globe, 24 places, a link to the Earth and a solar storm to try.",
                  "x": "Radio on Mars and the Moon: rover, relay satellites, link to the Earth, solar storm, ionosphere, conjunction, dust, radio maps of Jezero, Gale, Apollo 17, the lunar south pole."})
+    recs.append({"k": "demo", "s": "Atlas", "t": "Satellites over real cities", "u": "satellites/",
+                 "d": "Fly a satellite over 101 real places and see who can reach it from the street. Files to download.",
+                 "x": "Satellite channel library: NTN, satcom, LEO pass, line of sight, elevation, skyline, Doppler, S band, Ka band, 2, 20 and 30 GHz, sat-1, dataset."})
     # The live twin, a page with one large demo
     tw = (ROOT / "twin" / "index.html").read_text()
     recs.append({"k": "demo", "s": "Live demo", "t": "Live digital twin of a piece of Chicago", "u": "twin/",
