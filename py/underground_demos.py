@@ -33,13 +33,15 @@ def tunnel(shape="round", width=5.0, height=4.2, walls="mars", rough=0.01, fc_mh
         section = ug.rectangle(w, h)
     pieces = [ug.Piece(500, section)] if not bend else [ug.Piece(100, section), ug.Piece(100, section, radius=float(bend)), ug.Piece(300, section)]
     many = {150.0: 60, 450.0: 90, 900.0: 150}.get(float(fc_mhz), 200)
-    line = ug.Line(pieces, walls=WALLS[walls](), rough=ug.Rough(float(rough), 1.0 if rough > 0.03 else None) if rough else None, modes=many)
+    line = ug.Line(pieces, walls=WALLS[walls](), rough=ug.Rough(float(rough), 1.0 if rough > 0.03 else None) if rough else None, modes=many, rays=8000)
     tx, rx = (round(0.25 * w, 2), round(0.7 * h, 2)), (0.0, min(1.5, round(h / 2, 2)))
     f = line.solve(fc, tx=tx)
     d = (np.arange(1000) + (np.arange(1000) * 0.6180339887 + 0.3) % 1) / 2 + 0.3                         # two places in every metre, not evenly spaced
     d = np.minimum(d, 500.0)
-    db = f.loss(d, *rx)
-    x, loss = np.arange(5.0, 500, 10), -10 * np.log10(np.mean(10 ** (-db.reshape(50, 20) / 10), 1))
+    g, s = f.gain(d, *rx), f.scattered(d, *rx)                         # the guided waves, and the mean power of what rough walls scatter
+    x, loss = np.arange(5.0, 500, 10), -10 * np.log10(np.mean((np.abs(g) ** 2 + s).reshape(50, 20), 1))
+    draw = np.random.default_rng(1).normal(size=(2, len(d)))           # these arrive with random phases
+    db = -20 * np.log10(np.abs(g + np.sqrt(s / 2) * (draw[0] + 1j * draw[1])))
     fits = np.convolve(np.pad(db <= 100, 60, mode="edge"), np.ones(121) / 121, "valid") >= 0.95               # 95 % of the places in 60 m around
     reach = 500 if fits.all() else 5 * round(float(d[np.argmin(fits)]) / 5)
     ny = 72
@@ -50,7 +52,7 @@ def tunnel(shape="round", width=5.0, height=4.2, walls="mars", rough=0.01, fc_mh
     at = np.full(inside.sum(), 100.0)
     # rays to 3,000 points take a minute; the guided waves alone are within 0.3 dB in the mean at this distance
     e = f.at(at, y[inside], z[inside]) if shape == "box" or bend else f._read(f.parts[0], at, y[inside], z[inside])
-    level[inside] = 10 * np.log10((np.abs(e) ** 2).sum(-1) + 1e-30)
+    level[inside] = 10 * np.log10((np.abs(e) ** 2).sum(-1) + sum(f.scattered(at, y[inside], z[inside], q) for q in "hv") + 1e-30)
     top = np.percentile(level[inside], 99.5)
     grey = np.where(inside, np.clip((level - top + 30) / 30 * 254 + 1, 1, 255), 0).astype(np.uint8)
     basis = f.parts[0].basis
