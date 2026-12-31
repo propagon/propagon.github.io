@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Under the ground · Propagon</title>
+<meta name="description" content="Radio under the ground with Propagon: tunnels and lava tubes on the Moon and Mars, metros, mines, caves, buried sensors and rescue calls through rock. Fly through them in 3D and see the computed signal on the walls. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css?v=4e161ae9">
+<link rel="stylesheet" href="../assets/chrome.css?v=333b3336">
+<link rel="stylesheet" href="underground.css?v=66097cc9">
+</head>
+<body>
+<header class="site" data-page="underground" data-base="../">
+<nav aria-label="Main">
+  <a class="logo" href="../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../overview/" data-nav="overview">Overview</a><a href="../docs/" data-nav="docs">Docs</a><a href="../docs/api/" data-nav="api">API</a><a href="../atlas/" data-nav="atlas" aria-current="page">Atlas</a><a href="../demos/" data-nav="demos">Demos</a><a href="../docs/contributing/" data-nav="project">Project</a><a href="../releases/" data-nav="releases">Releases</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Underground</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page under">
+<section class="uhero" id="fly">
+  <canvas id="u-gl" tabindex="0" aria-label="A walk through a tunnel in 3D. The colours of the walls show the computed signal. All numbers are also in the list of places below."></canvas>
+  <div class="ushade"></div>
+  <div class="utext">
+    <span class="cap">Atlas · Under the ground</span>
+    <h1 id="top">Radio under<br>the ground</h1>
+    <p class="lead">The first towns on the Moon and Mars may lie in tunnels and caves, safe from radiation. Propagon computes how far a signal gets in them, around their corners and through their roofs. It does the same for metros, mines and caves on the Earth.</p>
+    <div class="uswitch" role="group" aria-label="Tunnel" id="u-pick"><button type="button" data-go="mars-lava-tube" aria-pressed="true">Cave on Mars</button><button type="button" data-go="moon-settlement" aria-pressed="false">Street on the Moon</button><button type="button" data-go="elizabeth-line" aria-pressed="false">Metro in London</button><button type="button" data-go="sitarjevec" aria-pressed="false">Real mine</button></div>
+  </div>
+  <div class="uhud">
+    <div class="uread"><b id="u-name">Loading…</b><span id="u-size"></span></div>
+    <div class="ubar"><button type="button" id="u-play" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z" fill="currentColor"/></svg></button>
+      <input type="range" id="u-x" min="0" max="1000" value="0" aria-label="Distance from the antenna"><span id="u-at"></span></div>
+    <div class="ukey"><span class="wswitch small" role="group" aria-label="Colours"><button type="button" data-mix="1" aria-pressed="true">Signal</button><button type="button" data-mix="0" aria-pressed="false">Rock</button></span>
+      <span class="wramp"><span id="u-lo"></span><i></i><span id="u-hi"></span></span></div>
+    <p class="unote" id="u-note">Drag to look around. The colour of the walls is the computed signal of one small antenna.</p>
+  </div>
+</section>
+
+<section class="wsec" id="homes">
+  <h2>Homes on the Moon and Mars</h2>
+  <p class="wlead">Nothing there stops the radiation from space. A few metres of rock do, and they keep the temperature even: in shaded pits on the Moon it stays <a href="https://www.nasa.gov/solar-system/nasas-lro-finds-lunar-pits-harbor-comfortable-temperatures/">near 17 °C</a>, while the open ground swings between -173 and 127 °C. So people may well live in tunnels, or in caves that lava has left behind. They will need radio there.</p>
+  <figure class="wfig"><svg viewBox="0 0 1200 470" role="img" aria-label="Illustration: a cut through the ground of the Moon with a mast on the surface, a pit that opens into a lava tube with houses, and a street with side rooms cut into the rock">
+    <defs><linearGradient id="ug-rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4c52"/><stop offset=".5" stop-color="#2b2d32"/><stop offset="1" stop-color="#15161a"/></linearGradient><radialGradient id="ug-glow" cx=".28" cy=".6" r=".8"><stop offset="0" stop-color="#fde725" stop-opacity=".5"/><stop offset=".35" stop-color="#5ec962" stop-opacity=".34"/><stop offset=".7" stop-color="#21918c" stop-opacity=".25"/><stop offset="1" stop-color="#3b528b" stop-opacity=".16"/></radialGradient><radialGradient id="ug-earth" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#7fb4ff"/><stop offset=".6" stop-color="#2358b8"/><stop offset="1" stop-color="#071633"/></radialGradient></defs>
+    <g fill="#ffffff77"><circle cx="90" cy="34" r="1.2"/><circle cx="260" cy="70" r="1"/><circle cx="470" cy="28" r="1.4"/><circle cx="640" cy="60" r="1"/><circle cx="820" cy="24" r="1.2"/><circle cx="960" cy="66" r="1"/><circle cx="1150" cy="40" r="1.3"/></g>
+    <circle cx="1088" cy="58" r="24" fill="url(#ug-earth)"/>
+    <path d="M0 130Q90 118 170 128T330 124L372 128L392 214L372 236L372 128H330Z" fill="none"/>
+    <path d="M0 132Q100 118 190 128T338 126L356 214Q250 196 150 214Q60 232 54 288Q50 352 150 372H560Q640 366 640 300Q636 236 548 216Q490 206 424 214L440 126Q560 116 690 128T940 122T1200 130V470H0Z" fill="url(#ug-rock)"/>
+    <path d="M356 214Q250 196 150 214Q60 232 54 288Q50 352 150 372H560Q640 366 640 300Q636 236 548 216Q490 206 424 214" fill="url(#ug-glow)" stroke="#ffffff55" stroke-width="1.5"/>
+    <g fill="#c9ced6"><path d="M150 372a34 34 0 0 1 68 0zM232 372a26 26 0 0 1 52 0zM470 372a34 34 0 0 1 68 0z" fill="#0c1017" stroke="#c9ced6" stroke-width="1.8"/><path d="M178 372v-14h12v14zM252 372v-12h11v12zM498 372v-14h12v14z" fill="#ffd98a"/></g>
+    <g stroke="#fff" stroke-width="2" fill="none"><path d="M390 372V300M382 306l8 -8l8 8M390 126V76M382 82l8 -8l8 8"/><path d="M390 298V130" stroke="#5b9eff" stroke-dasharray="6 6"/></g>
+    <path d="M372 288a26 26 0 0 0 0 26M362 282a38 38 0 0 0 0 38M408 288a26 26 0 0 1 0 26M418 282a38 38 0 0 1 0 38" stroke="#fde725" stroke-width="2" fill="none"/>
+    <rect x="730" y="262" width="430" height="66" fill="url(#ug-glow)" stroke="#ffffff66" stroke-width="1.5"/>
+    <g fill="#05070a" stroke="#ffffff66" stroke-width="1.5"><rect x="840" y="274" width="46" height="54"/><rect x="1010" y="274" width="46" height="54"/></g>
+    <g stroke="#fff" stroke-width="2" fill="none"><path d="M750 262v14M744 282l6 -7l6 7"/></g><path d="M764 272a18 18 0 0 1 0 18M772 266a28 28 0 0 1 0 30" stroke="#fde725" stroke-width="2" fill="none"/>
+    <g fill="#e6e9ee"><circle cx="796" cy="302" r="4"/><path d="M791 308h10l2 20h-4l-3 -10l-3 10h-4z"/><circle cx="960" cy="302" r="4"/><path d="M955 308h10l2 20h-4l-3 -10l-3 10h-4z"/></g>
+    <path d="M948 258V136" stroke="#5b9eff" stroke-width="2" stroke-dasharray="6 6"/><g transform="translate(948 118)" fill="#0a0c0f" stroke="#fff" stroke-width="1.6"><rect x="-14" y="-10" width="28" height="8"/><circle cx="-10" cy="3" r="4"/><circle cx="0" cy="3" r="4"/><circle cx="10" cy="3" r="4"/><path d="M6 -10V-24M1 -25h10"/></g>
+    <g class="wt"><text x="404" y="88" class="b">Mast at a pit</text><text x="70" y="404" class="b">Lava tube</text><text x="70" y="424">left by lava, up to hundreds of metres wide</text><text x="730" y="358" class="b">Street with side rooms</text><text x="730" y="378">cut into the rock, a few metres wide</text><text x="980" y="108" class="b">Rover</text><text x="1088" y="102" text-anchor="middle">Earth</text><text x="962" y="196" class="y2" id="u-roof1"></text><text x="962" y="214" class="y2" id="u-roof2"></text><text x="742" y="250" class="y1" id="u-street"></text></g>
+  </svg><figcaption>Illustration, not to scale. The numbers in it are computed for our own example street on the Moon, under 10 m of solid rock.</figcaption></figure>
+  <div class="wcards four" id="u-facts"></div>
+  <p class="wnote" id="u-facts-note"></p>
+  <p style="margin-top:22px"><a href="../worlds/" class="ulink">Radio on the surface of Mars and the Moon, and all the way to the Earth →</a></p>
+</section>
+
+<section class="wsec" id="places">
+  <h2>Places</h2>
+  <p class="wlead">Nineteen places under the ground, ready to use in Propagon. We say what is published about each of them and what we had to assume.</p>
+  <div class="wswitch" role="group" aria-label="Kind of place" id="u-group"></div>
+  <div class="wlist" id="u-list"></div>
+  <div class="uplace" id="u-place"></div>
+</section>
+
+<section class="wsec" id="try">
+  <h2>Try your own tunnel</h2>
+  <p class="wlead">Choose a shape and a frequency. Propagon solves the waves in it here in your browser.</p>
+  <div class="controls">
+    <label>Shape<select id="tu-s"><option value="round" selected>Bored tunnel, round</option><option value="arch">Arch on upright walls</option><option value="box">Rectangle</option></select></label>
+    <label>Width (m)<input type="number" id="tu-w" value="5" min="1.5" max="10" step="0.5"></label>
+    <label>Height (m)<input type="number" id="tu-h" value="4.2" min="1.5" max="8" step="0.1"></label>
+    <label>Walls<select id="tu-m"><option value="moon">Moon rock</option><option value="mars" selected>Mars rock</option><option value="concrete">Concrete</option><option value="granite">Granite, a little wet</option><option value="coal">Coal</option></select></label>
+    <label>Uneven by<select id="tu-r"><option value="0">0, perfect</option><option value="0.01" selected>1 cm</option><option value="0.05">5 cm</option><option value="0.15">15 cm, blasted rock</option></select></label>
+    <label>Frequency<select id="tu-f"><option value="150">150 MHz</option><option value="450">450 MHz</option><option value="900" selected>900 MHz</option><option value="2400">2.4 GHz</option></select></label>
+    <label>Bend after 100 m<select id="tu-b"><option value="0" selected>None</option><option value="300">Radius 300 m</option><option value="100">Radius 100 m</option></select></label>
+    <button class="btn" type="button" id="tu-run">Run</button>
+  </div>
+  <p class="wstat" data-runtime-status>Runs Propagon in your browser. The first run takes 10 to 20 seconds.</p>
+  <div class="kpis" id="tu-kpi"></div>
+  <div class="grid2"><div class="card"><h4>Loss along the tunnel</h4><div id="tu-c1"></div></div><div class="card"><h4>Signal across the tunnel, 100 m from the antenna</h4><div id="tu-c2" class="ucut"></div></div></div>
+  <p class="wnote" id="tu-note"></p>
+</section>
+
+<section class="wsec" id="buried">
+  <h2>Try a buried sensor</h2>
+  <p class="wlead">A sensor in the ground sends to a mast. Water in the soil is what stops it, not the soil itself.</p>
+  <div class="controls">
+    <label>Depth (cm)<input type="number" id="bu-d" value="40" min="5" max="500" step="5"></label>
+    <label>Water in the soil<select id="bu-w"><option value="0.05">5 %, dry</option><option value="0.2" selected>20 %, moist</option><option value="0.35">35 %, after rain</option></select></label>
+    <label>Soil<select id="bu-k"><option value="sandy loam">Sandy</option><option value="loam" selected>Loam</option><option value="silty clay">Clay</option></select></label>
+    <label>Frequency<select id="bu-f"><option value="169">169 MHz</option><option value="433">433 MHz</option><option value="868" selected>868 MHz</option><option value="2400">2.4 GHz</option></select></label>
+    <label>Height of the mast (m)<input type="number" id="bu-h" value="5" min="0.5" max="50" step="0.5"></label>
+    <button class="btn" type="button" id="bu-run">Run</button>
+  </div>
+  <div class="kpis" id="bu-kpi"></div>
+  <div class="grid2"><div class="card"><h4>Loss on the way to the mast</h4><div id="bu-c1"></div></div><div class="card"><h4>What the depth costs</h4><div id="bu-c2"></div></div></div>
+</section>
+
+<section class="wsec" id="rescue">
+  <h2>Try a call through the rock</h2>
+  <p class="wlead">Radio waves do not reach a trapped miner, but slow magnetic fields do. A loop of wire on the surface can send words, and a small loop under ground can answer.</p>
+  <div class="controls">
+    <label>Depth (m)<input type="number" id="re-d" value="700" min="20" max="1500" step="10"></label>
+    <label>Rock<select id="re-s"><option value="0.0003">Dry, 0.0003 S/m</option><option value="0.001" selected>Hard rock, 0.001 S/m</option><option value="0.01">Rock over coal, 0.01 S/m</option><option value="0.05">Clay, 0.05 S/m</option></select></label>
+    <label>Loop on the surface<select id="re-r"><option value="2">2 m radius</option><option value="20" selected>20 m radius</option><option value="60">60 m radius</option></select></label>
+    <label>Power<select id="re-p"><option value="10">10 W</option><option value="100" selected>100 W</option><option value="1000">1,000 W</option></select></label>
+    <button class="btn" type="button" id="re-run">Run</button>
+  </div>
+  <div class="kpis" id="re-kpi"></div>
+  <div class="grid2"><div class="card"><h4>Signal over noise, in 1 Hz</h4><div id="re-c1"></div></div>
+    <div class="uread2"><h3>How to read it</h3><p><b>45 dB and more</b> are enough for voice.</p><p><b>20 dB</b> carry a short text.</p><p><b>0 dB</b> are a beep that a patient listener can find.</p>
+      <p>High frequencies die in the rock. At low ones the storms of the whole Earth hum louder than the call. The best frequency lies in between, and the curve shows where.</p>
+      <p class="wnote">Theory for flat, even ground, with typical lightning noise after ITU-R P.372. We have not compared it with a real rescue.</p></div></div>
+</section>
+
+<section class="wsec" id="effects">
+  <h2>What disturbs radio under the ground</h2>
+  <p class="wlead">What the literature describes, what Propagon does with it, and how far you can trust the numbers.</p>
+  <div class="wtable"><table><thead><tr><th>Effect</th><th>What it does</th><th>In Propagon</th><th>How sure</th></tr></thead><tbody>
+<tr><th scope="row">Guided waves<small>Tunnels</small></th><td>High frequencies are trapped between the walls and fade slowly, often less than in open air. Low ones do not fit into the tunnel and die within metres.</td><td><span class="wpill on">Modelled</span></td><td>Good in smooth tunnels. Compared with a road tunnel in France, see below.</td></tr>
+<tr><th scope="row">Shape<small>Tunnels, caves</small></th><td>A round roof collects the waves along lines and turns a part of them on their side.</td><td><span class="wpill on">Modelled</span></td><td>Good. Two separate methods agree within about 1 dB, and the road tunnel in France is round too.</td></tr>
+<tr><th scope="row">Bends<small>Tunnels</small></th><td>The waves press against the outer wall and lose more there, most of all at high frequencies.</td><td><span class="wpill on">Modelled</span></td><td>Good for wide bends, compared with a full solution of the waves. Waves that come back are left out.</td></tr>
+<tr><th scope="row">Side streets<small>Mines, settlements</small></th><td>Around a corner the signal drops by tens of dB within a few metres.</td><td><span class="wpill half">In part</span></td><td>Exact for rectangular tunnels of one height with sharp corners. Round tunnels cannot have a crossing yet.</td></tr>
+<tr><th scope="row">Trains and lorries<small>Tunnels</small></th><td>They fill the tunnel, and only the gap beside them is left.</td><td><span class="wpill on">Modelled</span></td><td>The level agrees with a full solution within 0.1 dB. Real trains have windows, gaps and wheels.</td></tr>
+<tr><th scope="row">Uneven walls<small>Mines, caves</small></th><td>Bumps scatter the waves. High frequencies suffer most.</td><td><span class="wpill half">In part</span></td><td>The loss is modelled. The scattered waves themselves, which fill dark corners, are not.</td></tr>
+<tr><th scope="row">Water in soil<small>Sensors</small></th><td>Wet soil swallows radio. A sensor 40 cm deep loses about 20 dB more in wet loam than in dry loam (868 MHz).</td><td><span class="wpill on">Modelled</span></td><td>Soil after ITU-R P.527. Real fields vary from metre to metre.</td></tr>
+<tr><th scope="row">Dry rock<small>Moon, Mars, salt</small></th><td>Without water, rock is almost clear for low frequencies. Radio can pass a roof of many metres.</td><td><span class="wpill on">Modelled</span></td><td>Moon rock after ITU-R P.2170, Mars rock from the radar of the Perseverance rover. Cracks and layers are not known.</td></tr>
+<tr><th scope="row">Lightning noise<small>Rescue calls</small></th><td>Storms all over the Earth hum at low frequencies and drown weak calls.</td><td><span class="wpill on">Modelled</span></td><td>Typical values after ITU-R P.372. Real noise changes by the hour.</td></tr>
+<tr><th scope="row">Pipes, cables, doors<small>All</small></th><td>Metal can carry a signal far along a tunnel, or block it.</td><td><span class="wpill">Not modelled</span></td><td>Not modelled, apart from radiating cables with the numbers of their data sheet.</td></tr>
+  </tbody></table></div>
+</section>
+
+<section class="wsec" id="checks">
+  <h2>Compared with measurements</h2>
+  <p class="wlead">Researchers recorded the signal along 2.5 km of a road tunnel in the Massif Central in France. The orange line is their measurement, the blue one is Propagon. Nothing is fitted to the measurement but its zero level, which was not published.</p>
+  <div class="grid2 utop"><div class="card"><h4>900 MHz, mean over 100 m</h4><div id="ch-c1"></div></div><div><ul class="uchecks" id="ch-list"></ul></div></div>
+  <p class="wnote">Measurement read from figure 21 of <a href="https://arxiv.org/abs/2601.02007">arXiv 2601.02007</a> (CC BY 4.0), first published by Dudley, Lienard, Mahmoud and Degauque, IEEE Antennas and Propagation Magazine 49(2), 2007. The sources of the other measurements are in <a href="../docs/underground/#sources">the guide</a>.</p>
+</section>
+
+<section class="wsec" id="more">
+  <h2>Learn more</h2>
+  <div class="wcards">
+    <a href="../docs/underground/"><b>The guide</b><span>Code, equations and sources for everything on this page. The code needs the version after 9.3.1.</span></a>
+    <a href="../worlds/"><b>Mars and the Moon</b><span>Radio over their hills, up to satellites, through solar storms and home to the Earth.</span></a>
+    <a href="../docs/full-wave-walls/"><b>Walls and windows</b><span>What a wall with an inside does to a signal.</span></a>
+    <a href="https://github.com/propagon/propagon/discussions"><b>Know a tunnel?</b><span>If you have measurements from a tunnel, mine or cave, tell us. We would like to compare.</span></a>
+  </div>
+</section>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../assets/charts.js?v=056171c0"></script>
+<script src="../assets/runtime.js?v=0791a19e"></script>
+<script src="tunnel3d.js?v=b5958c23"></script>
+<script src="underground.js?v=a628c80f"></script>
+<script src="../assets/chrome.js?v=459488f2"></script>
+</body>
+</html>
