@@ -70,14 +70,12 @@ function filter(g) {
   if (here.length) show(here.some(p => p.id === chosen) ? chosen : here[0].id);
 }
 $('u-group').replaceChildren(...GROUPS.map(([g, t]) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.g = g; b.textContent = t; b.addEventListener('click', () => filter(g)); return b; }));
-// These numbers change with the update that adds the waves scattered by uneven walls. Then this line goes.
-const LATER = ['laerdal', 'sitarjevec', 'coal-mine', 'la-corona', 'moon-lava-tube', 'mars-lava-tube', 'moon-settlement'];
 const links = p => p.source.length ? 'Sources: ' + p.source.map((s, i) => `<a href="${esc(s)}">${esc(new URL(s).hostname.replace(/^www\./, ''))}</a>`).join(', ') + '.' : 'No source: this is our own design.';
 async function show(id) {
   chosen = id; document.querySelectorAll('#u-list button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id));
   let p; try { p = await place(id); } catch { $('u-place').textContent = 'This place could not be loaded.'; return; }
   if (chosen !== id) return;
-  const head = `<h3>${esc(p.name)}</h3><p class="wlead">${esc(p.what)}</p>`, foot = `<p class="wnote">${esc(p.sizes)} ${links(p)}</p>${LATER.includes(p.id) ? '<p class="wnote"><b>These numbers will change.</b> The waves that uneven walls scatter are not in them yet. An update in progress adds them.</p>' : ''}`;
+  const head = `<h3>${esc(p.name)}</h3><p class="wlead">${esc(p.what)}</p>`, foot = `<p class="wnote">${esc(p.sizes)} ${links(p)}</p>`;
   await (p.tunnel ? tunnel : ground)(p, head, foot);
 }
 async function tunnel(p, head, foot) {
@@ -87,6 +85,7 @@ async function tunnel(p, head, foot) {
   if (p.corner) { const c = p.corner[1]; rows.push(['Around the corner', `${c.away} m into a side street the signal is ${Math.round(c.side - c.main)} dB weaker than straight on`]); }
   $('u-place').innerHTML = `<div>${head}<dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><button type="button" class="btn" id="u-see">See it in 3D</button>
     <table class="ureach"><thead><tr><th>How far a radio reaches</th><th>Weak radio<small>can lose 100 dB, like Wi-Fi</small></th><th>Strong radio<small>can lose 140 dB, like a police radio</small></th></tr></thead><tbody>${p.reach.map(r => `<tr><th>${hz(r.fc)}</th><td>${whole(r.far[0])}</td><td>${whole(r.far[1])}</td></tr>`).join('')}</tbody></table>
+    <p class="wnote">Up to there, 95 of 100 places work in every 20 m. Behind it the signal has its first hole, but it may go on.</p>
     ${foot}</div><div><div class="ucuts">${p.cuts.map(c => `<figure><canvas role="img" aria-label="Signal across the tunnel ${c.at} m from the antenna"></canvas><figcaption>${c.at} m away</figcaption></figure>`).join('')}</div>
     <div class="wramp" style="margin:10px 0 24px"><span>30 dB weaker</span><i></i><span>strongest</span><small>signal across the tunnel, simulated</small></div><div class="card"><h4>Loss along the tunnel at ${hz(p.fc)}</h4><div id="u-loss"></div></div></div>`;
   $('u-see').hidden = !view;

@@ -44,8 +44,8 @@ def rock(permittivity: float, loss_tangent: float):
 
 
 def _moon(fc):
-    # ITU-R P.2170-0, eq. (C-10), for solid rock of 3.0 g/cm3 with 11 % of iron and titanium oxides: 0.0052 at 450 MHz, 0.0059 at 2.4 GHz
-    return 7.07 * (1 - 0.0052j * (np.asarray(fc, float) / 450e6) ** 0.0754)
+    # ITU-R P.2170-0, eqs. (C-9) and (C-10), for solid rock of 3.0 g/cm3 with 11 % of iron and titanium oxides, as propagon.planets.rock
+    return 1.919 ** 3 * (1 - 1j * 10 ** ((0.0086e-9 * np.asarray(fc, float) + 0.1833) * 3 + 0.038 * 11 - 3.26))
 
 
 def _material(m):
