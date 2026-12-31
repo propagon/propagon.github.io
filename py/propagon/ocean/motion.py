@@ -59,6 +59,8 @@ def _factors(paths, f, times, waves, direction, strength=None):
     out = np.ones((len(times), len(paths), len(f)), complex)
     k = 2 * np.pi * f / paths.sea.surface_speed
     surface = _Surface(waves, direction, paths.distance, 2 * k.max())                    # shorter waves send no sound on
+    if not len(surface.k):                                                               # to so long a wave this sea is flat
+        return out
     parts, base, lift, bent, place, total = [], [], [], [], [], 0
     for p in range(len(paths)):
         if strength is not None and strength[p] < 0.01:
@@ -164,6 +166,8 @@ def play(paths, signal, rate: float, fc: float | None = None, seed=0, source_vel
     Every path has its own delay, its loss over the frequency and its own stretch in time from the motion of the ends. The moving surface acts
     as at the middle frequency ``fc`` (default: where the power of the signal lies). Paths that bring less than a hundred millionth of the power
     of the strongest one are left out. Noise is not added, see :func:`propagon.ocean.noise_samples`."""
+    if np.iscomplexobj(signal):
+        raise ValueError("play takes the real samples of a sound: put a complex envelope on its carrier first")
     x = np.asarray(signal, float)
     n, begin = len(x), paths.delay.min(initial=np.inf)
     size = 2 ** int(math.ceil(math.log2(n + 4096)))

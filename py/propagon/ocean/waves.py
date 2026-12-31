@@ -16,14 +16,21 @@ import numpy as np
 __all__ = ["significant_height", "spectrum", "Waves", "mean_square_slope", "roughness_factor", "wind_of_height"]
 
 G = 9.80665
+GROWN = 1.07e4                                                          # G fetch / wind^2 at which a young sea is as high as the fully grown one
+
+
+def _peak(wind, fetch):
+    """Angular frequency of the highest waves of a young sea; None for a fully grown one."""
+    x = np.inf if fetch is None else G * fetch / wind ** 2
+    return 22 * G / wind * x ** (-1 / 3) if x < GROWN else None
 
 
 def significant_height(wind: float, fetch: float | None = None) -> float:
     """Significant wave height in m, four times the standard deviation, for a ``wind`` in m/s at 10 m height. ``fetch``: distance in m over
-    which the wind blows; without it, the sea is fully grown."""
+    which the wind blows; without it, or after a long way (110 km at 10 m/s), the sea is fully grown."""
     if wind <= 0:
         return 0.0
-    w = np.geomspace(0.05, 60, 4000) * G / wind / 10 * 2
+    w = np.geomspace(0.01, 12, 4000) * max(_peak(wind, fetch) or 0.0, G / wind)
     s = spectrum(w, wind, fetch)
     return float(4 * np.sqrt(np.sum((s[1:] + s[:-1]) / 2 * np.diff(w))))
 
@@ -35,12 +42,11 @@ def wind_of_height(height: float) -> float:
 
 def spectrum(omega, wind: float, fetch: float | None = None):
     """Power of the surface height over the angular frequency in m2 s."""
-    w = np.asarray(omega, float)
-    if fetch is None:
+    w, peak = np.asarray(omega, float), _peak(wind, fetch)
+    if peak is None:
         u = 1.026 * wind                                                # the formula takes the wind at 19.5 m
         return 8.10e-3 * G ** 2 / w ** 5 * np.exp(-0.74 * (G / (u * w)) ** 4)
-    x = G * fetch / wind ** 2
-    peak, alpha = 22 * (G / wind) * x ** (-1 / 3), 0.076 * x ** -0.22
+    alpha = 0.076 * (G * fetch / wind ** 2) ** -0.22
     sigma = np.where(w <= peak, 0.07, 0.09)
     return alpha * G ** 2 / w ** 5 * np.exp(-1.25 * (peak / w) ** 4) * 3.3 ** np.exp(-0.5 * ((w / peak - 1) / sigma) ** 2)
 
@@ -67,10 +73,8 @@ class Waves:
         rng = np.random.default_rng(self.seed)
         wind = self.wind if self.height is None or self.fetch is not None else wind_of_height(max(self.height, 1e-6))
         wind = max(wind, 1e-3)
-        low, high = 0.5 * G / wind, 12 * G / wind
-        if self.fetch is not None:
-            peak = 22 * (G / wind) * (G * self.fetch / wind ** 2) ** (-1 / 3)
-            low, high = 0.5 * peak, 12 * peak
+        peak = _peak(wind, self.fetch) or G / wind
+        low, high = 0.5 * peak, 12 * peak
         edge = np.geomspace(low, high, self.count + 1)
         self.omega = edge[:-1] + rng.random(self.count) * np.diff(edge)
         power = spectrum(self.omega, wind, self.fetch) * np.diff(edge)

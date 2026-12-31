@@ -5,7 +5,7 @@
     place = ocean.place("cartagena")
     place.depth(5000)                                          # depth in m, 5 km along the line
     sea = place.sound(wind=6)                                  # ocean.Sea with the measured water and depths
-    ways = place.ways(source=100, receiver=20, distance=[10, 100, 1000])
+    ways = place.ways(source=60, receiver=20, distance=[10, 100, 1000])
     ways["sound"], ways["light"], ways["magnetic"]             # data rates in bit/s
 
 Every place is a line of 18 to 160 km over the sea floor with its depths (GEBCO_2024 Grid) and one measured column of water (World Ocean Database of

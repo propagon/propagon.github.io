@@ -2,8 +2,9 @@
 
 ::
 
+    sea = ocean.Sea(1500.0, 100, "fine sand")       # speed of sound in m/s, depth in m
     low = ocean.LowFrequency(sea, fc=100, source=30)
-    low.loss_db(distances, depths)                 # dB over 1 m, (depths, distances)
+    low.loss_db([1000, 5000], [20, 40, 60])         # dB over 1 m, (depths, distances)
 
 Rays fail where the water is not much deeper than a wavelength is long. This solver follows the whole wave outwards from the source in small steps, in
 the water and in the seabed, over a bottom that rises and falls. It uses the rational steps of Collins (J. Acoust. Soc. Am. 93, 1736, 1993) with his

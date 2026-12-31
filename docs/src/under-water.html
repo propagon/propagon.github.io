@@ -1,6 +1,7 @@
 <p>This guide goes with the page <a href="../../sea/">Under water and at sea</a>. It shows how to link submarines, ships, underwater vehicles, divers, sensors and the coast by sound, light, coils and radio, and how far to trust the numbers.</p>
 <div class="callout"><b>This code needs the next version of Propagon</b><p>Version 9.3.1, which <code>pip install propagon</code> gives you today, does not have it yet. New is the package <code>propagon.ocean</code>. The demos on the page <a href="../../sea/">Under water and at sea</a> already run in your browser, and you need to install nothing for them.</p></div>
-<pre><code>from propagon import ocean
+<pre><code>import numpy as np
+from propagon import ocean
 
 place = ocean.place("cartagena")             # measured depths and water
 rates = place.ways(source=30, receiver=5, distance=[10, 100, 1000])
@@ -26,7 +27,8 @@ paths = sea.paths(source=60, receiver=20, distance=3000)
 len(paths), paths.delay[0]                   # 47 paths, the first after 1.99 s
 paths.loss_db(10e3)                          # 59 dB over 1 m from the source
 paths.delay_spread(10e3)                     # the echoes last 22 ms (rms)
-sea.loss_map(60, distances, depths, 10e3)    # dB everywhere in the slice
+far, deep = np.arange(20, 3001, 20), np.arange(1, 60)
+sea.loss_map(60, far, deep, 10e3)            # dB everywhere in the slice
 
 link = ocean.SoundLink(paths, power=1.0, wind=6)       # 1 W of sound
 link.capacity(band=(1e3, 200e3))["rate"]               # limit of theory: 180 kbit/s</code></pre>
@@ -47,7 +49,7 @@ modem.receive(y, 19, stretch=1.5 / 1500)     # b"Diver 2 up in 5 min"</code></pr
 <h2 id="light">Light</h2>
 <pre><code>far = [5, 10, 20, 30, 40]                    # m
 beam = ocean.LightLink("coastal", far, divergence=5)
-beam.loss_db(20)                             # 51 dB
+beam.loss_db(20)                             # 52 dB
 beam.errors(10e6, power=1.0, distance=40)    # 10 Mbit/s with 1 W at night: no errors
 beam.errors(10e6, 1.0, 40, depth=10)         # 10 m deep at noon: daylight drowns it</code></pre>
 <p>Photons are followed one by one through <code>pure sea</code>, <code>clear ocean</code>, <code>coastal</code> or <code>harbour</code> water, or water of your own. They are scattered mostly forward, thus murky water also spreads a pulse in time. <code>beam.bandwidth(20)</code> says how fast you can blink.</p>
@@ -68,6 +70,7 @@ usual.loss_db(40e3, 10)                      # 180 dB, behind the horizon
 duct = ocean.duct_height(air=28, humidity=75, water=29, wind=8)     # 15 m
 ship = ocean.SeaRadio(10e9, height=15, wind=8, air=duct)
 ship.loss_db(40e3, 10)                       # 146 dB: damp air leads the wave
+times = np.arange(0, 60, 0.5)                # s
 ship.on_ship(8e3, 5, times, length=25)       # level on a ship that rolls</code></pre>
 <p>The wave runs over the round Earth in small steps. The sea reflects like salt water, weaker when it is rough. For paths over land and sea, for years of statistics, and for radio links with a mast on the coast, use the ITU models in <code>propagon.itu</code>, such as P.1812 and P.1546.</p>
 <h2 id="places">Real places</h2>
