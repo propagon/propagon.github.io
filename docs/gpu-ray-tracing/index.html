@@ -136,7 +136,8 @@
 <p class="crumb"><a href="../">Docs</a><span>/</span>Site-specific channels</p>
 <h1>Ray-tracing engine and GPU</h1> <span class="added">Added in v2.4</span>
 <p>Version 2.4 rebuilds the core of the ray tracer. Every ray query (is this segment blocked, where does this ray hit first) goes through a bounding volume hierarchy (BVH), a tree of boxes around the scene's triangles. All rays walk the tree together, one level per step, as large array operations, so the same code runs on NumPy, on PyTorch (CUDA, Apple MPS or CPU threads) or on CuPy. The paths are the same as in 2.3; only the time changes.</p>
-<pre><code>import propagon as pg
+<pre><code>import numpy as np
+import propagon as pg
 scene = pg.city_grid(16, 16, seed=1)                    # 256 blocks, 2560 triangles
 rt = pg.RayTracer(scene, max_depth=2, diffraction=True) # engine="bvh" is the default
 paths = rt.trace([5, 5, 30], rx, fc=3.5e9)
