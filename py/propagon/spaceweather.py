@@ -19,8 +19,9 @@ A storm of the Sun reaches a radio in three ways, and they matter at different f
 * **Noise.** The Sun is a radio source. A burst is heard by every antenna on the day side, the more the better it
   points at the Sun. Strongest below 3 GHz.
 * **Absorption.** On Mars energetic particles ionize the air below 100 km, where electrons collide often and take
-  energy from the wave. This stops short waves (3 to 20 MHz) for days, and falls with the square of the frequency:
-  at 400 MHz it is a fraction of a dB. On the Moon there is no air and no absorption.
+  energy from the wave. This stops short waves (3 to 20 MHz) for days. At 400 MHz it takes a fraction of a dB straight
+  up, or 1 to 2 dB if many electrons stand below 40 km, and several times more low over the horizon. On the Moon there
+  is no air and no absorption.
 * **Turbulence of the solar wind.** Near the Sun the line to Earth passes through irregular plasma, and the signal
   fades and spreads. That is the reason for the radio pause every 26 months when Mars goes behind the Sun.
 """
@@ -28,15 +29,19 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import json
 import math
+from pathlib import Path
 
 import numpy as np
 
 __all__ = ["BURSTS", "solar_flux", "burst_flux", "disc_noise", "moon_noise", "sun_noise", "corona_density", "corona_electrons", "plasma_delay", "faraday_rotation",
-           "scintillation", "rician_factor", "fade_margin", "spectral_broadening", "conjunction_fading", "Ionosphere", "mars_ionosphere", "moon_ionosphere"]
+           "scintillation", "rician_factor", "fade_margin", "spectral_broadening", "conjunction_fading", "Ionosphere", "mars_ionosphere", "mars_rotation",
+           "moon_ionosphere"]
 
 C, _E, _ME, _EPS0, _KB = 299792458.0, 1.602176634e-19, 9.1093837e-31, 8.8541878128e-12, 1.380649e-23
 AU, SUN_RADIUS = 1.495978707e11, 6.957e8
+_RE = _E ** 2 / (4 * math.pi * _EPS0 * _ME * C ** 2)                                # classical radius of the electron, 2.818e-15 m
 
 # ---- the Sun as a source of noise ------------------------------------------------------
 # Quiet Sun without spots, seen from 1 au: MHz and solar flux units (1e-22 W/m2/Hz), means of the NGDC network
@@ -150,7 +155,7 @@ def moon_noise(fc, gain_dbi, hour=12.0, place=None, distance=3.844e8, diameter=N
     the ground there is cold.
 
     Against the 34 m dish DSS-13 (33 days in 2004 and 2005, IPN Progress Report 42-166C) the mean over the month is right within 1 % at 8.4 and 32 GHz
-    and 8 % too high at 2.3 GHz. The side lobes near the beam were set with the same measurements; without any the noise would be 2, 9 and 18 % lower
+    and 7 % too high at 2.3 GHz. The side lobes near the beam were set with the same measurements; without any the noise would be 2, 9 and 18 % lower
     at 2.3, 8.4 and 32 GHz. The warmth of the ground was not fitted."""
     x, y = 0.0, 0.0
     if place is not None:
@@ -210,7 +215,7 @@ def plasma_delay(fc, electrons):
 
 def faraday_rotation(fc, electrons, field_t):
     """Turn of a linear polarization in degrees by ``electrons`` per m2 in a magnetic field of ``field_t`` tesla along
-    the way: 2.36e4 N B / f^2 rad. Mars has no global field; over magnetic rock there are 1e-7 to 1e-6 T at 150 km."""
+    the way: 2.36e4 N B / f^2 rad. For Mars and its magnetic rock take :func:`mars_rotation`."""
     return np.degrees(2.365e4 * np.asarray(electrons, float) * field_t / np.asarray(fc, float) ** 2)
 
 
@@ -254,8 +259,14 @@ def rician_factor(m):
         return q / (1 - q)
 
 
-def fade_margin(m: float, outage: float = 0.01) -> float:
-    """dB by which the power falls below its mean during the share ``outage`` of the time, for a scintillation index ``m``."""
+def fade_margin(m: float, outage: float = 0.01, span: float = 0.0) -> float:
+    """dB by which the power falls below its mean during the share ``outage`` of the time, for a scintillation index ``m``.
+
+    ``span``: how long a block of the code lasts, times the width of the spectrum (:func:`spectral_broadening`). A block that lasts as long as several
+    fades needs less reserve: at the low rates of deep space its mean power decides, and the result is the margin that this mean keeps in all but the share
+    ``outage`` (0.001 to 0.1) of the blocks. 0: the fades are longer than a block."""
+    if span > 0:
+        return fade_margin(m, outage) * float(_margin_left(m, span, outage))
     m = min(float(m), 1.0)
     if m < 1e-3:
         return 0.0
@@ -268,6 +279,27 @@ def fade_margin(m: float, outage: float = 0.01) -> float:
         pdf = 2 * x * (1 + k) * np.exp(-k - (1 + k) * x * x + bessel)
     cdf = np.r_[0, np.cumsum(0.5 * (pdf[1:] + pdf[:-1]) * np.diff(x))]
     return -20 * math.log10(max(float(np.interp(outage, cdf / cdf[-1], x)), 1e-6))
+
+
+@functools.lru_cache(maxsize=1)
+def _fade_table():
+    q = json.loads((Path(__file__).parent / "data" / "fade_margin.json").read_text(encoding="utf-8"))
+    return tuple(np.array(q[k], float) for k in ("index", "span", "outage", "left"))
+
+
+def _margin_left(m, span, outage=0.01):
+    """Part of the margin in dB that is left for the mean over a block (tools/make_fade_table.py). Arrays of ``m`` and ``span``."""
+    index, spans, outages, left = _fade_table()
+    m, span = np.broadcast_arrays(np.asarray(m, float), np.maximum(np.asarray(span, float), 1e-9))
+    o = np.interp(math.log(outage), np.log(outages), np.arange(len(outages)))
+    a = min(int(o), len(outages) - 2)
+    table = left[a] * (a + 1 - o) + left[a + 1] * (o - a)
+    long = np.sqrt(np.minimum(spans[-1] / span, 1.0))                                # many fades: it falls with the root of the time
+    u = np.interp(np.log(span), np.log(spans), np.arange(len(spans)))
+    i = np.interp(np.clip(m, 0, 1), index, np.arange(len(index)))
+    j, k = np.minimum(i.astype(int), len(index) - 2), np.minimum(u.astype(int), len(spans) - 2)
+    p, q = i - j, u - k
+    return long * ((1 - p) * ((1 - q) * table[j, k] + q * table[j, k + 1]) + p * ((1 - q) * table[j + 1, k] + q * table[j + 1, k + 1]))
 
 
 def spectral_broadening(fc, sun_angle):
@@ -346,6 +378,38 @@ class Ionosphere:
         """Extra delay in s, for frequencies well above the critical one."""
         return float(plasma_delay(fc, self.slant_electrons(elevation_deg)))
 
+    def flicker(self, fc, elevation_deg=90.0, spread=0.25, largest=20e3, slope=2.0, satellite=300e3) -> float:
+        """Scintillation index of a wave between the ground and a satellite ``satellite`` m high: rms of its power over the mean, 0 steady, 1 deep
+        fading. :func:`fade_margin` turns it into dB.
+
+        Clouds with more and fewer electrons act as weak lenses. ``spread``: rms of the density in them over the mean at that height, ``largest``:
+        size in m of the largest clouds, ``slope``: power with which their strength along a line falls towards small sizes. Theory of a weakly
+        scattering layer (Rino, Radio Sci. 14, 1979), summed over the heights; above 1 the index is cut to 1. A simulated wave through random screens
+        agrees within 2 % up to 0.5 (``tools/check_missions.py flicker``).
+
+        Nobody has measured this flicker on Mars yet. MAVEN met clouds of 10 to 20 km in which the density changed by 10 to 75 % at most (Fowler et al.,
+        J. Geophys. Res. Space Phys. 124, 2019) with slopes of 2 to 5 (Chougule et al., Astrophys. J. 1000, 134, 2026). The defaults, an rms of 25 %
+        everywhere in the layer, are a strong case. Between such events the air is calm."""
+        lam, big = C / fc, 2 * math.pi / largest
+        p = slope + 2.0                                                                  # of the spectrum in space
+        if not 3 < p < 6:
+            raise ValueError("slope is between 1 and 4")
+        h = self.height
+        on = np.flatnonzero((self.density > 1e-3 * self.density.max()) & (h > 0) & (h < satellite))
+        if not len(on):
+            return 0.0
+        ground, r = self.radius * math.sin(math.radians(elevation_deg)), self.radius + h
+        way = np.sqrt(ground ** 2 + r ** 2 - self.radius ** 2) - ground                   # along the line from the ground
+        end = math.sqrt(ground ** 2 + (self.radius + satellite) ** 2 - self.radius ** 2) - ground
+        z = np.maximum(way * (end - way) / end, 1.0)                                       # distance at which a plane wave would show the same
+        q = np.geomspace(big / 100, 200 * math.sqrt(4 * math.pi / (lam * z[on].max())), 1500)
+        power = q * (big ** 2 + q ** 2) ** (-p / 2)
+        lens = np.sin(q ** 2 * z[on][:, None] * lam / (4 * math.pi)) ** 2 * power
+        lens = np.sum(0.5 * (lens[:, 1:] + lens[:, :-1]) * np.diff(q), -1)
+        size = math.gamma(p / 2) / (math.pi ** 1.5 * math.gamma((p - 3) / 2)) * big ** (p - 3) * (spread * self.density[on]) ** 2
+        s = 16 * math.pi ** 2 * (_RE * lam) ** 2 * np.sum(size * lens * np.gradient(way)[on])
+        return min(math.sqrt(s), 1.0)
+
     def hop(self, fc, elevation_deg):
         """A wave that leaves the ground at ``elevation_deg`` and is bent back: ``distance`` m along the ground, ``top`` m,
         ``loss_db`` of absorption and ``path`` m. ``None`` if it passes into space."""
@@ -422,17 +486,27 @@ def _air_density(h):
     return p / (_KB * t), t
 
 
-def mars_ionosphere(zenith_angle: float = 45.0, time: str = "morning", season: str = "near", storm: float = 0.0, activity: float = 75.0) -> Ionosphere:
+def _layer(h, peak_km, scale_km):
+    """Chapman's shape of a layer over the heights ``h`` in m, 1 at its peak."""
+    y = (h / 1e3 - peak_km) / scale_km
+    return np.exp(0.5 * (1 - y - np.exp(np.minimum(-y, 50.0))))
+
+
+def mars_ionosphere(zenith_angle: float = 45.0, time: str = "morning", season: str = "near", storm: float = 0.0, activity: float = 75.0,
+                    deep: tuple | None = (30.0, 45.0)) -> Ionosphere:
     """The ionosphere of Mars.
 
     ``zenith_angle``: of the Sun in degrees, 0 at noon under the Sun, above about 100 night. ``time``: ``"morning"`` or
-    ``"evening"``; ``season``: ``"near"`` or ``"far"`` from the Sun. Two layers by the theory of Chapman with the peaks that MAVEN
+    ``"evening"``; ``season``: ``"near"`` or ``"far"`` from the Sun. Two layers by the theory of Chapman, which together have the peaks that MAVEN
     measured. At night a thin layer of 5e9 electrons per m3 at 160 km, about what the Viking orbiters measured (Zhang et al.
     1990). The real one changes from night to night and is often too weak to be seen.
 
     ``storm``: energetic particles from the Sun. 1 stands for September 2017, when the radar of Mars Express at 3 to 5 MHz was blind
     for 10 days: a layer of 1e10 electrons per m3 at 90 km that reaches down to 60 km (Sanchez-Cano et al., J. Geophys. Res. Space
-    Phys. 124, 2019). The other values scale its density. It lies over the whole planet, day and night.
+    Phys. 124, 2019). The other values scale its density. It lies over the whole planet, day and night. That layer takes 2.9 dB at 20 MHz straight up, but in
+    the same storm the radar SHARAD measured 9.5 +- 3.3 dB there. The rest is put on electrons that the fastest protons make further down: an even layer
+    between the heights ``deep`` in km. Nobody measured these heights, and at 400 MHz they decide: straight up it loses 0.03 dB with (50, 60),
+    0.3 dB with the default and 1.6 dB with (20, 35), and four to five times as much at 10 degrees. ``None`` leaves these electrons out.
 
     ``activity``: F10.7 as in :func:`solar_flux`; MAVEN measured in years with few spots, about 75. The peak grows with its power 0.26
     and the lower layer with 0.46 (Fox and Yeager, Icarus 200, 2009): 200 gives 29 and 57 % more electrons there.
@@ -444,20 +518,55 @@ def mars_ionosphere(zenith_angle: float = 45.0, time: str = "morning", season: s
     h = np.arange(0.0, 500e3 + 1, 500.0)
     n = np.zeros(len(h))
     if zenith_angle < 110:
+        peaks, shapes = [], []
         for (peak, z0, k, scale), grows in zip(_LAYERS[time, season], (0.26, 0.46)):
-            peak = peak * (activity / 75.0) ** grows
             ch = max(_chapman(float(zenith_angle), (3389.5 + z0) / scale), 1.0)
-            y = (h / 1e3 - z0 - scale * math.log(ch)) / scale
-            n += peak * ch ** -k * np.exp(0.5 * (1 - y - np.exp(np.minimum(-y, 50.0))))
-    y = (h / 1e3 - 160) / 12.0
-    n = np.maximum(n, 5e9 * np.exp(0.5 * (1 - y - np.exp(np.minimum(-y, 50.0)))))
-    if storm:
-        y = (h / 1e3 - 90) / 14.0
-        n = n + storm * 1e10 * np.exp(0.5 * (1 - y - np.exp(np.minimum(-y, 50.0))))
+            peaks.append((peak * (activity / 75.0) ** grows * ch ** -k, z0 + scale * math.log(ch)))
+            shapes.append((peaks[-1][1], scale))
+        # each layer reaches into the peak of the other: both together have to give what was measured there
+        each = np.array([[float(_layer(1e3 * z, *q)) for q in shapes] for _, z in peaks])
+        n = np.sum([a * _layer(h, *q) for a, q in zip(np.linalg.solve(each, [v for v, _ in peaks]), shapes)], 0)
+    n = np.maximum(n, 5e9 * _layer(h, 160.0, 12.0))
     air, t = _air_density(h)
     nu = 3.68e-8 * air * 1e-6 * (1 + 4.1e-11 * np.abs(4500 - t) ** 2.93)             # 1/s, density in 1/cm3
+    if storm:
+        extra = 1e10 * _layer(h, 90.0, 14.0)
+        if deep is not None:
+            even = np.where((h >= 1e3 * deep[0]) & (h <= 1e3 * deep[1]), 1e8, 0.0)
+            seen, per = (Ionosphere(h, q, nu, 3389.5e3).loss_db(20e6) for q in (extra, even))
+            extra = extra + even * max(9.5 - seen, 0.0) / per
+        n = n + storm * extra
     what = "night" if zenith_angle >= 105 else "day"
     return Ionosphere(h, n, nu, 3389.5e3, f"Mars, {what}" + (f", storm {storm:g}" if storm else ""))
+
+
+def mars_rotation(fc, lat, lon, elevation_deg=90.0, azimuth_deg=0.0, ionosphere=None) -> float:
+    """Turn in degrees of a linear wave on its straight way from a satellite to a place on Mars, by the electrons and the magnetic rock
+    (:func:`propagon.planets.mars_field`) that it passes. ``ionosphere``: from :func:`mars_ionosphere`, by default a day with the Sun 45 degrees high.
+
+    Way up and way down turn to the same side as seen along the field: a wave that comes back by the same way has turned twice as much. Two linear
+    antennas lose ``-20 log10 |cos(turn)|`` dB; circular ones, which all relays of Mars use, lose nothing. With the Sun straight above the turn stays below
+    0.25 degrees at 400 MHz even over the strongest rock, and a wave of 20 MHz straight up turns by 48 degrees there. The formula needs a frequency far above the critical one."""
+    from .planets import mars_field, travel
+    io = mars_ionosphere(45.0) if ionosphere is None else ionosphere
+    on = np.flatnonzero(io.density > 1e-3 * io.density.max())
+    on = on[::max(len(on) // 200, 1)]
+    h, el = io.height[on], math.radians(elevation_deg)
+    over = np.arccos(np.clip(io.radius * math.cos(el) / (io.radius + h), -1, 1)) - el         # angle at the middle of Mars between the place and each point
+    la, lo = travel("mars", (lat, lon), azimuth_deg, over * io.radius)
+    b = mars_field(la, lo, h)
+    ahead = np.radians(np.broadcast_to(np.asarray(azimuth_deg, float), h.shape)) if elevation_deg > 89.99 else _ahead(lat, lon, la, lo, azimuth_deg)
+    up = el + over
+    along = np.cos(up) * (np.cos(ahead) * b[:, 0] + np.sin(ahead) * b[:, 1]) - np.sin(up) * b[:, 2]
+    step = np.gradient(h) / np.sin(up)
+    return float(faraday_rotation(fc, 1.0, np.sum(io.density[on] * along * step)))
+
+
+def _ahead(lat, lon, la, lo, azimuth_deg):
+    """Direction in radians from north over east in which a great circle passes the points ``la``, ``lo``."""
+    a, b, dl = np.radians(lat), np.radians(la), np.radians(lon - lo)
+    back = np.arctan2(np.sin(dl) * np.cos(a), np.cos(b) * np.sin(a) - np.sin(b) * np.cos(a) * np.cos(dl))
+    return np.where(np.hypot(la - lat, (lo - lon + 180) % 360 - 180) < 1e-9, math.radians(azimuth_deg), back + math.pi)
 
 
 def moon_ionosphere(peak: float = 3e8, scale: float = 15e3) -> Ionosphere:

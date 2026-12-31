@@ -35,7 +35,7 @@ def planet_link(world="mars", day="2026-01-09", band="X", station="34 m", burst=
     m = float(now["scintillation"])
     fading = 20 * np.log10(np.abs(sw.conjunction_fading(fc, float(now["sun_angle"]), 60, 10, seed=1, m=m)) + 1e-6) if m > 0 else np.zeros(600)
     return dict(ms=round(1e3 * (time.perf_counter() - t0)), distance_km=float(now["distance"]) / 1e3, light_s=float(now["light_time"]), sun_angle=round(float(now["sun_angle"]), 2),
-                behind=bool(v.behind_sun), rate=_sig(now["data_rate"]), noise=round(float(now["noise_k"]), 1), sun_noise=round(float(now["sun_noise_k"]), 1),
+                behind=bool(v.behind_sun), rate=_sig(now["data_rate"]), proven=bool(now["proven"]), noise=round(float(now["noise_k"]), 1), sun_noise=round(float(now["sun_noise_k"]), 1),
                 moon_noise=round(float(now["body_noise_k"]), 1), air=round(float(now["air_db"]), 2), m=round(m, 2), margin=round(float(now["fade_margin_db"]), 1),
                 days=days.tolist(), rates=[_sig(x) for x in q["data_rate"]], angles=np.round(q["sun_angle"], 2).tolist(),
                 remedies=[dict(name=r["name"], rate=_sig(r["data_rate"]), note=r["note"], angle=round(r["sun_angle"], 1)) for r in help_],
