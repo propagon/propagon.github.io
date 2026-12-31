@@ -231,7 +231,7 @@ planets.disc_temperature("mars", 32e9)            # Mars, Venus, Jupiter, Saturn
 <pre><code>sw.scintillation(8.42e9, sun_angle=2.0)               # 0.39
 sw.fade_margin(0.39)                                  # dB to keep back
 h = sw.conjunction_fading(8.42e9, 2.0, seconds=60)    # the signal, for your receiver</code></pre>
-<p>How much to keep back depends on how long a block of the code lasts. A short block can fall into one deep fade. A long one sees many fades and good moments, and needs less. The link counts with blocks of 8,920 bits, and <code>block_bits</code> changes that. For a fixed length in units of the fades use <code>sw.fade_margin(0.39, span=1)</code>.</p>
+<p>One deep fade can destroy a whole block of the code. With <code>block_bits=0</code> the link keeps back what 99 % of the time needs: 20 dB at an index of 1. A code that mixes its bits over many fades needs less. For such a code <code>sw.fade_margin(0.39, span=1)</code> gives the reserve for blocks that last as long as one fade, and <code>block_bits</code> sets how many bits are mixed.</p>
 <p>All this says what the strength of the signal allows. Real receivers also lose the phase of the wave. In 1997 JPL sent messages from the spacecraft NEAR past the Sun with 6 to 19 dB in reserve. At 2.3 degrees from the Sun 99.7 % of them arrived, at 1.3 degrees 54 %, and at 1.1 degrees 0 to 3 %. The result of <code>budget</code> therefore has the entry <code>proven</code>. It is true up to an index of 0.3, which is 2.2 degrees from the Sun at 8.4 GHz and 1 degree at 32 GHz. Closer, take the rate as an upper limit.</p>
 <p>The curves are those of NASA's handbook for its ground stations (DSN 810-005, module 106). Two things are ours. First, the handbook prints one number for 32 GHz as -0.25. This gives negative values and does not match its own figure. With -0.025 it does, and we use that. Second, between and above 8.4 and 32 GHz we interpolate. Below 8.4 GHz the curve follows radio telescopes, which find the strongest flicker at 327 MHz about 11 degrees from the Sun. At 2.3 GHz this gives full fading within 3.2 degrees. The spacecraft Galileo lost its link at that frequency from 2.9 degrees before to 5.8 degrees after a conjunction.</p>
 <h2 id="ionosphere">The ionosphere of Mars and solar storms</h2>
@@ -247,6 +247,29 @@ storm.loss_db(400e6)           # 0.3 dB overhead, 1.5 dB at 10 degrees
 day.flicker(400e6)             # 0.07: the power varies by 7 % in a strong case, 21 % at 10 degrees</code></pre>
 <p>By day there are two layers with the shape of Chapman's theory. Their heights and densities come from 219 profiles of the MAVEN spacecraft. At night there is one weak layer. A storm adds electrons at 90 km and deeper, where they often hit the molecules of the air and lose the energy of the wave. The layer at 90 km explains why the radars at 3 to 5 MHz went blind, but only a third of the loss that another radar measured at 20 MHz. We put the rest between 30 and 45 km. Nobody has measured this height. With <code>deep</code> you can move it, and the loss at 400 MHz goes from 0.03 to 1.6 dB. The index of refraction follows from the formula of Appleton and Hartree without a magnetic field.</p>
 <p>Clouds of electrons act as weak lenses, and a signal flickers behind them. <code>flicker</code> computes this from the clouds that NASA's MAVEN flew through. The theory agrees with a simulated wave within 2 %. Nobody has measured the flicker on Mars yet.</p>
+<h2 id="landing">Radio silence on the way down to Mars</h2>
+<p>A spacecraft meets the air of Mars at 5 to 7.5 km/s. The air in front of it gets so hot that it gives off electrons. With <i>n</i> electrons per m³ they stop every wave below the frequency 8.98 √<i>n</i> in Hz. <code>ds.landing</code> computes the fall and the electrons second by second.</p>
+<pre><code>way = ds.landing("Perseverance")    # one of seven real landers
+way.silence(401.6e6)                # back 48 to 96 s, side 35 to 103 s after it meets the air
+way.silence(8.4e9)                  # None for both: these waves pass
+way.critical_frequency() / 1e9      # 5.1 GHz, the limit at the worst moment
+
+# a craft of your own: m/s, degrees below the horizon, kg/m²
+own = ds.landing(speed=6500, angle=15, ballistic=250, lift=0)
+own.silence(401.6e6)["back"]        # 33 to 102 s</code></pre>
+<p>The electrons follow a formula of JPL for the gas in front of the heat shield and for the gas behind the craft. A signal that leaves to the side crosses gas between the two, and for it we take the geometric mean. The real signal leaves somewhere between the side and straight back. Nothing was fitted to these landings:</p>
+<div class="status" style="overflow-x:auto"><table>
+  <thead><tr><th>Lander</th><th>Radio</th><th>Measured</th><th>Propagon, to the back</th><th>Propagon, to the side</th></tr></thead>
+  <tbody>
+    <tr><td>Perseverance, 2021</td><td>402 MHz</td><td>weaker from 48 to 110 s, lost from about 60 to 90 s</td><td>48 to 96 s</td><td>35 to 103 s</td></tr>
+    <tr><td>Curiosity, 2012</td><td>402 MHz</td><td>weaker from 30 to 95 s, lost from 40 to 80 s</td><td>40 to 95 s</td><td>28 to 102 s</td></tr>
+    <tr><td>Phoenix, 2008</td><td>402 MHz</td><td>10 to 22 dB weaker from 60 to 110 s</td><td>56 to 109 s</td><td>39 to 117 s</td></tr>
+    <tr><td>InSight, 2018</td><td>402 MHz</td><td>weaker, then lost, 52 s in all</td><td>58 s in all</td><td>89 s in all</td></tr>
+    <tr><td>Schiaparelli, 2016</td><td>402 MHz</td><td>lost for 57 s</td><td>59 s in all</td><td>83 s in all</td></tr>
+    <tr><td>Pathfinder, 1997</td><td>8.4 GHz</td><td>lost from 49 to 80 s</td><td>passes</td><td>46 to 78 s</td></tr>
+    <tr><td>Curiosity and Opportunity</td><td>8.4 GHz</td><td>nothing lost</td><td>passes</td><td>passes</td></tr>
+  </tbody></table></div>
+<p>JPL calls its formula good to a factor of ten. At 402 MHz ten times more electrons start the silence 11 to 21 seconds earlier and end it 7 to 13 seconds later. Ten times fewer shorten it by about as much, and for two of the landers the signal to the back would then pass. The formula does not say how much weaker the signal gets. Pathfinder is a warning: its antenna looked back, where the formula lets the wave pass, and yet the signal was lost. JPL calls a wave safe only at three times the critical frequency. The air high over Mars can have half or twice its mean density. With <code>air=2</code> you can try this, and it moves the times by 3 to 12 seconds.</p>
 <h2 id="rock">Magnetic rock</h2>
 <p>Mars lost its magnetic field long ago, but old rock kept a part of it. The field turns the direction of a linear wave on its way through the ionosphere. We use the map of Langlais and others of 2019, which was made from orbit.</p>
 <pre><code>planets.mars_field(-55, 180) * 1e9           # field in nT, 150 km over the south: north, east, down
@@ -269,9 +292,9 @@ ds.clock_rate("mars", "2027-02-19", against="mars", orbit=400e3)   # a relay aga
 <p>The same formula gives the known gain of the clocks of GPS, 38.6 microseconds a day. The study of NIST from 2025 prints 477 for Mars. Its own formula also gives 488. The printed value is close to the middle between the highest and the lowest gain, not to the average over time. This is our reading.</p>
 <h2 id="help">What helps</h2>
 <ul>
-  <li><b>A higher frequency.</b> At 32 GHz the gas near the Sun disturbs the signal much less. On 9 January 2026 the rate is about 10 times that at 8.4 GHz, with a third of the power.</li>
-  <li><b>Longer codes.</b> A code that spreads each message over 10 seconds sees many fades and needs almost no reserve. This is a limit from theory: the receiver must also follow the phase of the flickering signal.</li>
-  <li><b>Larger or more dishes.</b> A 70 m dish or four of 34 m bring a factor of about 2 on that day: at a higher rate each block gets shorter and can fall into a single fade. Far from the Sun the factor is 4 to 5.</li>
+  <li><b>A higher frequency.</b> At 32 GHz the gas near the Sun disturbs the signal much less. On 9 January 2026 the rate is about 75 times that at 8.4 GHz, with a third of the power.</li>
+  <li><b>Codes that mix.</b> If the bits of 10 seconds are mixed before they are sent, every message sees many fades and needs almost no reserve. The usual codes do not do this. It is a limit from theory: the receiver must also follow the phase of the flickering signal.</li>
+  <li><b>Larger or more dishes.</b> A 70 m dish or four of 34 m bring a factor of 4 to 5.</li>
   <li><b>A relay that looks around the Sun.</b> It keeps contact at a low rate. None exists yet.</li>
   <li><b>Two frequencies at once.</b> <code>ds.noise_free_delay</code> removes the extra delay of the gas from a distance measurement.</li>
   <li><b>In a solar storm on Mars:</b> stay above 100 MHz, or use short waves only when the storm is over.</li>
@@ -323,6 +346,7 @@ ds.clock_rate("mars", "2027-02-19", against="mars", orbit=400e3)   # a relay aga
   <li>Noise of the Moon: <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf">JPL progress report 42-166</a>, 2006; radio telescopes in <a href="https://arxiv.org/abs/1312.5956">arXiv:1312.5956</a>. Weather at the stations: <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-199/199D.pdf">progress report 42-199</a>, 2014, and Recommendations ITU-R P.836-6, P.837-8, P.839-4 and P.840-9.</li>
   <li>Messages of NEAR beside the Sun: <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-147/147C.pdf">progress report 42-147</a>, 2001.</li>
   <li>Magnetic rock: Langlais et al., J. Geophys. Res. Planets 124, 2019. Field on the ground: Du et al., <a href="https://www.nature.com/articles/s41550-023-02008-7">Nature Astronomy 7, 2023</a>. Clouds of electrons: Fowler et al., J. Geophys. Res. Space Phys. 124, 2019; <a href="https://iopscience.iop.org/article/10.3847/1538-4357/ae4875">Chougule et al., Astrophys. J. 1000, 2026</a>.</li>
+  <li>Landers in the air of Mars: JPL progress reports <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-150/150C.pdf">42-150</a>, 2002 (Pathfinder and the formula), <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-179/179A.pdf">42-179</a>, 2009 (Phoenix), <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-197/197A.pdf">42-197</a>, 2014 (Curiosity) and <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-233/42-233B.pdf">42-233</a>, 2023 (Perseverance, with the times of the others). Speed, angle and weight: NASA, <a href="https://www.nasa.gov/wp-content/uploads/2023/08/final-planetary-mission-entry-vehicles-quick-reference-guide-v4.1-.pdf?emrc=93fa95">Planetary Mission Entry Vehicles, Quick Reference Guide 4.1</a>, 2023.</li>
   <li>GPS on the Moon: data of <a href="https://doi.org/10.5281/zenodo.16411687">LuGRE</a>, NASA and the Italian Space Agency. Clocks: Ashby and Patla, <a href="https://arxiv.org/abs/2507.21388">arXiv:2507.21388</a>; Turyshev, <a href="https://arxiv.org/abs/2606.13726">arXiv:2606.13726</a>.</li>
   <li>Clouds and snow of Mars: Dickinson et al., Geophys. Res. Lett., 2010; Hayne et al., J. Geophys. Res. Planets, 2012; Simpson et al., J. Geophys. Res. 85, 1980 (dry ice). Echoes: Hagfors and others on radar echoes of the Moon, <a href="https://ntrs.nasa.gov/api/citations/19670030824/downloads/19670030824.pdf">1967</a>.</li>
   <li>Active Sun: Shimojo et al., <a href="https://arxiv.org/abs/1709.03695">arXiv:1709.03695</a>. Scintillation at 327 MHz: Manoharan, <a href="https://arxiv.org/abs/1104.0143">arXiv:1104.0143</a>. Galileo's conjunction: <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-129/129A.pdf">progress report 42-129</a>, 1997.</li>
@@ -335,7 +359,7 @@ ds.clock_rate("mars", "2027-02-19", against="mars", orbit=400e3)   # a relay aga
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/mars-and-moon.html">Edit this page on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../full-wave-planets/"><span>Previous</span>The Moon and Mars</a><a class="next" href="../live-twin/"><span>Next</span>The live twin</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#sky">Where things are</a><a href="#stations">Stations, weather and the way back</a><a href="#relays">Relay satellites</a><a href="#ground">From mast to rover</a><a href="#echoes">Echoes of the hills</a><a href="#sun">The Sun as noise</a><a href="#moon-noise">The warm Moon and planets</a><a href="#conjunction">The Sun in the way</a><a href="#ionosphere">The ionosphere of Mars and solar storms</a><a href="#rock">Magnetic rock</a><a href="#weather">Rain, clouds and snow</a><a href="#gps">GPS on the Moon</a><a href="#clocks">Clocks</a><a href="#help">What helps</a><a href="#checks">How well it fits</a><a href="#limits">Limits</a><a href="#sources">Sources</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#sky">Where things are</a><a href="#stations">Stations, weather and the way back</a><a href="#relays">Relay satellites</a><a href="#ground">From mast to rover</a><a href="#echoes">Echoes of the hills</a><a href="#sun">The Sun as noise</a><a href="#moon-noise">The warm Moon and planets</a><a href="#conjunction">The Sun in the way</a><a href="#ionosphere">The ionosphere of Mars and solar storms</a><a href="#landing">Radio silence on the way down to Mars</a><a href="#rock">Magnetic rock</a><a href="#weather">Rain, clouds and snow</a><a href="#gps">GPS on the Moon</a><a href="#clocks">Clocks</a><a href="#help">What helps</a><a href="#checks">How well it fits</a><a href="#limits">Limits</a><a href="#sources">Sources</a></nav>
 </div>
 </main>
 <footer class="site">

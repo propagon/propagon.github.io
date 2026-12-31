@@ -199,7 +199,7 @@ function runner(id, fn) {
 }
 const kpi = (id, items) => { $(id).innerHTML = items.map(([v, l]) => `<span><b>${v}</b>${l}</span>`).join(''); };
 const rate = r => r >= 1e9 ? (r / 1e9).toFixed(1) + ' Gbit/s' : r >= 1e6 ? (r / 1e6).toFixed(r < 1e7 ? 1 : 0) + ' Mbit/s' : r >= 1e3 ? (r / 1e3).toFixed(r < 1e4 ? 1 : 0) + ' kbit/s' : r.toFixed(0) + ' bit/s';
-const NAMES = { 'as it is': 'As it is', 'coding over 10 seconds': 'A code over 10 seconds', '70 m antenna': '70 m dish on the Earth', 'four 34 m antennas': 'Four 34 m dishes together', 'Ka-band': 'The higher band, 32 or 26 GHz',
+const NAMES = { 'as it is': 'As it is', 'coding over 10 seconds': 'Bits mixed over 10 seconds', '70 m antenna': '70 m dish on the Earth', 'four 34 m antennas': 'Four 34 m dishes together', 'Ka-band': 'The higher band, 32 or 26 GHz',
   'relay ahead of the Earth (L4)': 'Relay ahead of the Earth', 'relay behind the Earth (L5)': 'Relay behind the Earth' };
 const bars = (rows, note) => {                                                    // [name, value, words, small text]; the first bar is grey
   const l = rows.map(q => Math.log10(Math.max(q[1], 1))), lo = Math.min(...l) - 0.3, hi = Math.max(...l);
@@ -247,6 +247,22 @@ runner('ma-run', async () => {
   const both = f => [{ name: 'Quiet', x: a.freq, y: f(a) }, ...(b ? [{ name: 'Storm', x: b.freq, y: f(b), color: '#e76624' }] : [])];
   lineChart($('ma-c1'), { xLabel: 'Height (km)', yLabel: 'Billion electrons per m³', unit: 'billion', yLog: true, yRange: [0.1, 1000], series: [{ name: 'Quiet', x: a.height, y: a.density.map(v => v / 1e9) }, ...(b ? [{ name: 'Storm', x: b.height, y: b.density.map(v => v / 1e9), color: '#e76624' }] : [])] });
   lineChart($('ma-c2'), { xLabel: 'Frequency (MHz)', yLabel: 'Loss (dB)', unit: 'dB', xLog: true, yLog: true, xRange: [1, 3000], yRange: [1e-4, 1e3], series: both(q => q.loss.map(v => v === null ? NaN : Math.max(v, 1e-4))) });
+});
+$('fl-l').addEventListener('change', e => { $('fl-b').value = ['Opportunity', 'Pathfinder'].includes(e.target.value) ? 'X' : 'relay'; });   // the radio they used in the air
+runner('fl-run', async () => {
+  const l = $('fl-l').value, b = $('fl-b').value, r = await call('way_down', { lander: l, band: b, air: Number($('fl-a').value) }), m = r.measured;
+  const SIDE = '#e76624', BACK = '#00a888', long = s => s ? s[1] - s[0] + ' s' : 'none', words = s => s ? `${s[0]} to ${s[1]} s` : 'passes';
+  const row = (name, bars, say, small) => `<div class="wspan"><span>${name}</span><i>${bars.map(([[a, z], c]) => `<u style="left:${100 * a / r.end}%;width:${100 * (z - a) / r.end}%;background:${c}"></u>`).join('')}</i><b>${say}</b>${small ? `<small>${small}</small>` : ''}</div>`;
+  const way = (name, d, c) => row(name, d.span ? [[d.span, c]] : [], words(d.span), d.span ? `Stopped while it falls from ${d.height[0]} to ${d.height[1]} km.` : '');
+  kpi('fl-kpi', [[long(r.back.span), 'silent to the back'], [long(r.side.span), 'silent to the side'], ...(m ? [[m.length ? m.length + ' s' : long(m.weak), 'weak or lost, measured']] : []),
+    [r.worst + ' GHz', 'lower waves are stopped at the worst moment'], [r.braking + ' g', 'hardest braking']]);
+  $('fl-t').innerHTML = way('To the side', r.side, SIDE) + way('To the back', r.back, BACK)
+    + (m ? row('Measured', [...(m.weak ? [[m.weak, '#7d8794']] : []), ...(m.lost ? [[m.lost, '#fff']] : [])], m.length ? m.length + ' s' : m.weak ? words(m.weak) : 'passed', m.says) : row('Measured', [], '', 'We know of no measurement with this radio.'))
+    + `<div class="wspan wtick"><span></span><i>${Array.from({ length: r.end / 30 + 1 }, (_, k) => `<em style="left:${3000 * k / r.end}%">${30 * k}${30 * k === r.end ? ' s' : ''}</em>`).join('')}</i></div>`;
+  lineChart($('fl-c1'), { xLabel: 'Seconds after it meets the air', yLabel: 'Frequency (GHz)', unit: 'GHz', yLog: true, yRange: [0.003, 100], refs: [{ y: r.ghz, name: r.ghz < 1 ? '402 MHz' : r.ghz.toFixed(r.ghz < 10 ? 1 : 0) + ' GHz' }],
+    series: [{ name: 'To the side', x: r.time, y: r.side.limit, color: SIDE }, { name: 'To the back', x: r.time, y: r.back.limit, color: BACK }] });
+  $('fl-note').textContent = 'The real signal leaves somewhere between straight back and to the side. Nothing here was fitted to these landings. The formula for the electrons is JPL\'s and good to a factor of ten. This can move the start by up to 27 seconds and the end by up to 19. How much weaker the signal gets, it does not say. '
+    + (l === 'Pathfinder' && b === 'X' ? 'Pathfinder is a warning: its antenna looked back, where the formula lets the waves pass, and yet they were lost. ' : '') + 'JPL calls a wave safe only at three times the limit. The time starts 133 km above the mean ground of Mars.';
 });
 
 fetch(new URL('data/worlds/index.json', BASE)).then(r => r.json()).then(j => {
