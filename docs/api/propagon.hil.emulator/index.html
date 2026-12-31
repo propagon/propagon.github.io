@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,7 +490,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.hil/">propagon.hil</a><span>/</span>Channel emulator and radios</p>
 <h1 class="mod">propagon.hil.emulator</h1>
-<p class="crumb-mod"><code>from propagon.hil import emulator</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/hil/emulator.py">propagon/hil/emulator.py</a></p>
+<p class="crumb-mod"><code>from propagon.hil import emulator</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/emulator.py">propagon/hil/emulator.py</a></p>
 <p>A channel emulator for streams of IQ samples.</p>
 <p><a href="#ChannelEmulator"><code>ChannelEmulator</code></a> takes samples block by block, for as long as they come, and gives back what a receiver would get after a time-varying MIMO channel, noise and a frequency offset. It keeps its state between the blocks: a stream cut into any blocks gives the same result as in one piece.</p>
 <p>The channel comes from a *source*, an object with <code>delays</code> (s, one per path) or <code>delays_at(t)</code>, <code>n_rx</code>, <code>n_tx</code> and <code>at(t)</code>, which returns the path coefficients <code>(n_rx, n_tx, n_paths)</code> at time <code>t</code>:</p>
@@ -507,7 +507,7 @@
 <div class="api-obj">
 <h2 id="StaticSource" class="api-h"><span class="k">class</span>StaticSource</h2>
 <div class="api-sig"><b>StaticSource</b>(gains=1.0, delays=0.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/emulator.py#L61">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/emulator.py#L61">source</a></p>
 <p>Paths that do not change: <code>gains</code> <code>(n_rx, n_tx, n_paths)</code> (or <code>(n_paths,)</code> for one antenna on each side) and <code>delays</code> (s).</p>
 <div class="api-meth">
 <h3 class="api-m" id="StaticSource.at">at</h3>
@@ -528,7 +528,7 @@
     n_sinusoids: int = 32,
     rng=None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/emulator.py#L80">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/emulator.py#L80">source</a></p>
 <p>A TDL profile (<a href="../../api/propagon.cdl/#TDL"><code>propagon.TDL</code></a>, or the letter of a TR 38.901 one) with a Jakes Doppler spectrum, as <a href="../../api/propagon.cdl/#TDL.channel"><code>propagon.TDL.channel</code></a> makes it, for any time: the fading does not repeat, however long the emulator runs.</p>
 <p><code>max_doppler</code> in Hz; <code>delay_spread</code> in s, when <code>profile</code> is a letter; <code>rx_corr</code> and <code>tx_corr</code>: correlation matrices of the antennas.</p>
 <div class="api-meth">
@@ -545,7 +545,7 @@
     normalize: bool = True,
     absolute_delay: bool = False
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/emulator.py#L118">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/emulator.py#L118">source</a></p>
 <p>The snapshots of a <a href="../../api/propagon.simulation/#Channel"><code>propagon.Channel</code></a>, one after the other.</p>
 <p><code>end</code>: what comes after the last snapshot: <code>"hold"</code> it, <code>"loop"</code> back to the first one (the channel jumps there), or <code>"mirror"</code>: play it backwards, then forwards again. <code>normalize</code> scales the mean power of an antenna pair to 1, because a radio cannot send a signal weakened by the 120 dB of a real street; <code>gain_db</code> tells what was taken out. The delay of the earliest path is taken out too, unless <code>absolute_delay</code>.</p>
 <div class="api-meth">
@@ -577,7 +577,7 @@
     engine: str = 'auto',
     rng=None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/emulator.py#L195">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/emulator.py#L195">source</a></p>
 <p>Sends a stream of samples through a channel that changes with time.</p>
 <p><code>channel</code>: see <a href="#as_source"><code>as_source</code></a>. <code>sample_rate</code> in samples per second. <code>gain_db</code>: gain of the whole channel. <code>noise_power</code>: power of the noise on each receive antenna, in the units of the samples (mean of <code>|n|^2</code> over the whole sample rate). <code>cfo</code>: frequency offset (Hz). <code>update</code>: seconds between two updates of the channel; without it, 1/32 of the period of the fastest Doppler shift and at most 2 ms, which keeps the error of the straight lines between updates below -50 dB. <code>guard</code>: half the length (samples) of the filter that places a path between two samples. The output is late by this much, see <code>latency</code>. <code>fast_noise</code>: draw the noise from a stored piece of 2^20 samples at random places. Drawing fresh noise takes longer than the channel. <code>workers</code>: threads. <code>engine</code>: <code>"fir"</code> filters in the time domain with C code (see <a href="../../api/propagon.hil.native/"><code>propagon.hil.native</code></a>), <code>"fft"</code> in the frequency domain with NumPy or SciPy; <code>"auto"</code> takes the first for channels of fewer than 400 taps when there is a C compiler. Both give the same samples.</p>
 <p>The channel can be changed at any time, from another thread too, with <code>set_channel</code> and the attributes <code>gain_db</code>, <code>noise_power</code> and <code>cfo</code>.</p>
@@ -606,7 +606,7 @@
 <div class="api-obj">
 <h2 id="as_source" class="api-h"><span class="k">def</span>as_source</h2>
 <div class="api-sig"><b>as_source</b>(channel)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/hil/emulator.py#L177">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/emulator.py#L177">source</a></p>
 <p>A source from whatever describes a channel: a source, a <a href="../../api/propagon.simulation/#Channel"><code>propagon.Channel</code></a>, a TDL profile or the letter of one, or <code>None</code> for a cable (one path, no delay).</p>
 </div>
 <p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (11cfa03) by <code>tools/build_api.py</code>.</p>
@@ -626,7 +626,7 @@
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=38ca90a0"></script>
+<script src="../../../assets/chrome.js?v=ff7d7009"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

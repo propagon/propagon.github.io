@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,20 +490,10 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.cosim/">propagon.cosim</a><span>/</span>Propagon's end</p>
 <h1 class="mod">propagon.cosim.wire</h1>
-<p class="crumb-mod"><code>from propagon.cosim import wire</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/cosim/wire.py">propagon/cosim/wire.py</a></p>
+<p class="crumb-mod"><code>from propagon.cosim import wire</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/cosim/wire.py">propagon/cosim/wire.py</a></p>
 <p>The messages between Propagon and another simulator.</p>
 <p>The other simulator is the client: it opens a TCP connection, sends a request and waits for the answer. Then it sends the next one. A message is a <code>uint32</code> with the number of bytes that follow, a <code>uint8</code> with its kind (<a href="#Kind"><code>Kind</code></a>), and the body. All numbers are little-endian, floating-point numbers are 64 bits wide, times are in seconds, positions in metres (x, y, z), and a string is its length in bytes (<code>uint16</code>) and UTF-8 text.</p>
-<p>================= ========================================================== Request           Body, and the body of the answer ================= ========================================================== <code>HELLO</code>         <code>uint32</code> magic number, <code>uint16</code> version, string: name of</p>
-<blockquote><p>the simulator. Answer: <code>uint16</code> version, string: version of Propagon, <code>uint8</code> what there is (1 a channel, 2 a network, 4 the network wants positions), <code>float64</code> carrier frequency (Hz), <code>float64</code> step (m) and <code>float64</code> period (s) for which paths hold, <code>float64</code> length of a slot and <code>float64</code> longest time that the network simulates (s), <code>uint32</code> numbers of phones and of cells, <code>uint16</code> number of flows and their names</p></blockquote>
-<p><code>GAINS</code>         <code>float64</code> time, <code>float64</code> carrier frequency (0: that of</p>
-<blockquote><p>the channel), <code>uint32</code> number of links, and for each <code>uint32</code> the two ends and <code>float64[6]</code> their positions. Answer: <code>float64[2]</code> for each: gain (dB), delay (s)</p></blockquote>
-<p><code>RAYS</code>          the same for one link. Answer: <code>uint32</code> number of rays, and</p>
-<blockquote><p>for each <code>RAY</code></p></blockquote>
-<p><code>ADVANCE</code>       <code>float64</code> time, <code>uint32</code> number of positions, for each</p>
-<blockquote><p><code>uint32</code> phone and <code>float64[3]</code> position, <code>uint32</code> number of packets, for each <code>PACKET</code> and its bytes. Answer: <code>float64</code> when the next exchange is due, <code>uint32</code> number of events, for each <code>EVENT</code></p></blockquote>
-<p><code>STATE</code>         empty. Answer: <code>uint32</code> number of phones, for each</p>
-<blockquote><p><code>STATE</code></p></blockquote>
-<p><code>BYE</code>           empty. Answer: empty; the connection ends ================= ==========================================================</p>
+<div class="table-wrap"><table class="api-table"><thead><tr><th>Request</th><th>Body, and the body of the answer</th></tr></thead><tbody><tr><td><code>HELLO</code></td><td><code>uint32</code> magic number, <code>uint16</code> version, string: name of the simulator. Answer: <code>uint16</code> version, string: version of Propagon, <code>uint8</code> what there is (1 a channel, 2 a network, 4 the network wants positions), <code>float64</code> carrier frequency (Hz), <code>float64</code> step (m) and <code>float64</code> period (s) for which paths hold, <code>float64</code> length of a slot and <code>float64</code> longest time that the network simulates (s), <code>uint32</code> numbers of phones and of cells, <code>uint16</code> number of flows and their names</td></tr><tr><td><code>GAINS</code></td><td><code>float64</code> time, <code>float64</code> carrier frequency (0: that of the channel), <code>uint32</code> number of links, and for each <code>uint32</code> the two ends and <code>float64[6]</code> their positions. Answer: <code>float64[2]</code> for each: gain (dB), delay (s)</td></tr><tr><td><code>RAYS</code></td><td>the same for one link. Answer: <code>uint32</code> number of rays, and for each <code>RAY</code></td></tr><tr><td><code>ADVANCE</code></td><td><code>float64</code> time, <code>uint32</code> number of positions, for each <code>uint32</code> phone and <code>float64[3]</code> position, <code>uint32</code> number of packets, for each <code>PACKET</code> and its bytes. Answer: <code>float64</code> when the next exchange is due, <code>uint32</code> number of events, for each <code>EVENT</code></td></tr><tr><td><code>STATE</code></td><td>empty. Answer: <code>uint32</code> number of phones, for each <code>STATE</code></td></tr><tr><td><code>BYE</code></td><td>empty. Answer: empty; the connection ends</td></tr></tbody></table></div>
 <p><code>ERROR</code> can answer every request; its body is a string.</p>
 <h2 id="contents">Contents</h2>
 <table class="api-list"><tbody>
@@ -516,19 +506,19 @@
 <div class="api-obj">
 <h2 id="Kind" class="api-h"><span class="k">class</span>Kind</h2>
 <div class="api-sig"><b>Kind</b>(...)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/wire.py#L53">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/cosim/wire.py#L53">source</a></p>
 <p>The kinds of messages.</p>
 </div>
 <div class="api-obj">
 <h2 id="ProtocolError" class="api-h"><span class="k">class</span>ProtocolError</h2>
 <div class="api-sig"><b>ProtocolError</b>(...)</div>
-<p class="api-bases">Bases: <code>RuntimeError</code><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/wire.py#L91">source</a></p>
+<p class="api-bases">Bases: <code>RuntimeError</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/cosim/wire.py#L91">source</a></p>
 <p>The other side sent something that has no place here, or reported an error.</p>
 </div>
 <div class="api-obj">
 <h2 id="Stream" class="api-h"><span class="k">class</span>Stream</h2>
 <div class="api-sig"><b>Stream</b>(sock: socket.socket)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/wire.py#L110">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/cosim/wire.py#L110">source</a></p>
 <p>Whole messages over a connected socket.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Stream.write">write</h3>
@@ -545,13 +535,13 @@
 <div class="api-obj">
 <h2 id="pack_text" class="api-h"><span class="k">def</span>pack_text</h2>
 <div class="api-sig"><b>pack_text</b>(text: str) -&gt; bytes</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/wire.py#L96">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/cosim/wire.py#L96">source</a></p>
 <p>A string in a message.</p>
 </div>
 <div class="api-obj">
 <h2 id="unpack_text" class="api-h"><span class="k">def</span>unpack_text</h2>
 <div class="api-sig"><b>unpack_text</b>(body, at: int = 0) -&gt; tuple[str, int]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/cosim/wire.py#L102">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/cosim/wire.py#L102">source</a></p>
 <p>(the string at <code>at</code>, where it ends).</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -578,7 +568,7 @@
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=38ca90a0"></script>
+<script src="../../../assets/chrome.js?v=ff7d7009"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

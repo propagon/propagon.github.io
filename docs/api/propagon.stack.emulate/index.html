@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,7 +490,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.stack/">propagon.stack</a><span>/</span>Real programs, live</p>
 <h1 class="mod">propagon.stack.emulate</h1>
-<p class="crumb-mod"><code>from propagon.stack import emulate</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/stack/emulate.py">propagon/stack/emulate.py</a></p>
+<p class="crumb-mod"><code>from propagon.stack import emulate</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/emulate.py">propagon/stack/emulate.py</a></p>
 <p>Real programs on simulated phones, in real time.</p>
 <p>An <a href="#Emulation"><code>Emulation</code></a> runs a <a href="../../api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a> or <a href="../../api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a> in step with the clock on the wall and sends the packets of real programs through it. Every packet crosses SDAP, PDCP, RLC, MAC, the radio, the core network and the Internet of the simulation, and comes out when it would have come out of a real network:</p>
 <pre><code class="language-python">phone, server = NetworkSpace("10.45.0.2"), NetworkSpace("10.45.0.1")      # Linux
@@ -508,7 +508,7 @@ with Emulation(ProtocolBench(duration=60), [phone.port], server.port):
 <div class="api-obj">
 <h2 id="Port" class="api-h"><span class="k">class</span>Port</h2>
 <div class="api-sig"><b>Port</b>(deliver=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/emulate.py#L39">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/emulate.py#L39">source</a></p>
 <p>Where packets enter and leave an emulation. This one is for programs that call it: <code>deliver</code> is a function that gets every packet that comes out, and <code>send</code> puts one in. Call <code>send</code> from <code>deliver</code> or from an action (<a href="#Emulation.at"><code>Emulation.at</code></a>), not from another thread.</p>
 <p>A subclass lists in <code>sockets</code> what the loop has to watch (sockets or file descriptors) and implements <code>readable</code>.</p>
 <div class="api-meth">
@@ -536,7 +536,7 @@ with Emulation(ProtocolBench(duration=60), [phone.port], server.port):
     address: str | None = None,
     dscp: int | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/emulate.py#L69">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/emulate.py#L69">source</a></p>
 <p>Which packets belong to a service (the packet filters of TS 23.501 Clause 5.7.6). <code>qos</code>: 5QI, or a <a href="../../api/propagon.stack.bearers/#BearerConfig"><code>propagon.stack.BearerConfig</code></a>; <code>protocol</code>: <code>"udp"</code>, <code>"tcp"</code>, <code>"icmp"</code> or a number; <code>port</code>: of the server, a number or (first, last); <code>phone_port</code>: the same at the phone; <code>address</code>: of the server, for example <code>"10.45.0.1"</code> or <code>"192.0.2.0/24"</code>; <code>dscp</code>: class of service in the packet. What is None fits everything.</p>
 <div class="api-meth">
 <h3 class="api-m" id="PacketFilter.fits">fits</h3>
@@ -554,7 +554,7 @@ with Emulation(ProtocolBench(duration=60), [phone.port], server.port):
     dropped: int = 0,
     delay: Lateness = lambda: Lateness(0.1)()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/emulate.py#L115">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/emulate.py#L115">source</a></p>
 <p>The packets of one phone in one direction. <code>packets</code> and <code>bytes</code> that entered; <code>arrived</code> and <code>arrived_bytes</code>; <code>dropped</code>: given up by the queues of the network; <code>delay</code>: a <a href="../../api/propagon.realtime/#Lateness"><code>propagon.realtime.Lateness</code></a> with the time that packets needed to cross the radio network (s).</p>
 <div class="api-meth">
 <h3 class="api-m" id="FlowCount.summary">summary</h3>
@@ -576,7 +576,7 @@ with Emulation(ProtocolBench(duration=60), [phone.port], server.port):
     limit: float = 0.1,
     capture: bool = False
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/stack/emulate.py#L136">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/emulate.py#L136">source</a></p>
 <p>The packets of real programs on a simulated network.</p>
 <p><code>radio</code>: a <a href="../../api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a> or <a href="../../api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a>; what it simulates by itself (traffic, apps, controllers) goes on, and its <code>duration</code> is the longest time that the emulation can last. <code>phones</code>: a <a href="#Port"><code>Port</code></a> for every phone, or {user: port}; phone <code>u</code> has the address 10.45.0.(2 + u). <code>server</code>: the port at the other end, which gets all packets that are not for a phone, or {address or network: port}, the closest network first. Phones reach each other, too.</p>
 <p><code>qos</code>: 5QI or <a href="../../api/propagon.stack.bearers/#BearerConfig"><code>propagon.stack.BearerConfig</code></a> of all packets that no <a href="#PacketFilter"><code>PacketFilter</code></a> in <code>filters</code> fits (the first one that fits counts). <code>internet</code>: between the base station and the server; the default adds nothing but 1 ms for the core network, because real servers bring their own Internet along.</p>
@@ -628,7 +628,7 @@ with Emulation(ProtocolBench(duration=60), [phone.port], server.port):
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=38ca90a0"></script>
+<script src="../../../assets/chrome.js?v=ff7d7009"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

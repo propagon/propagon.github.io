@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
 <link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
-<link rel="stylesheet" href="../../../docs/docs.css?v=a749b800">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
 </head>
 <body>
 <header class="site" data-page="api" data-base="../../../">
@@ -490,7 +490,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.system/">propagon.system</a><span>/</span>Running a simulation</p>
 <h1 class="mod">propagon.system.scale</h1>
-<p class="crumb-mod"><code>from propagon.system import scale</code> · <a href="https://github.com/propagon/propagon/blob/main/propagon/system/scale.py">propagon/system/scale.py</a></p>
+<p class="crumb-mod"><code>from propagon.system import scale</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/scale.py">propagon/system/scale.py</a></p>
 <p>Propagon System at scale: batched link abstraction and distributed runs.</p>
 <p>System 3.0, module 2 (System 2.2).</p>
 <ul><li><a href="#BatchedAbstraction"><code>BatchedAbstraction</code></a> evaluates the MIESM link abstraction of <a href="../../api/propagon.system.abstraction/#MIESMAbstraction"><code>propagon.system.abstraction.MIESMAbstraction</code></a> for many transport blocks or users at once: effective SINR, BLER, link adaptation and expected throughput as array operations on the selected Propagon compute backend (NumPy, or PyTorch / CuPy on a GPU through <a href="../../api/propagon.backend/#set_backend"><code>propagon.set_backend</code></a>). It gives the same numbers as the scalar abstraction (to rounding) and is what <a href="#snapshot_throughput"><code>snapshot_throughput</code></a> uses to turn the per-PRB SINR of hundreds of thousands of users into rates.</li><li><a href="#Campaign"><code>Campaign</code></a> runs a grid of simulation jobs (any importable function and keyword arguments) serially, on local processes, or as a SLURM job array on a cluster, with a result cache that lets an interrupted campaign resume. Every job's seed is derived from the campaign's root seed and the job's own parameters (<a href="#job_seed"><code>job_seed</code></a>, NumPy <code>SeedSequence</code>), so a result does not depend on the number of workers, the order of the jobs, or which other jobs are in the grid.</li></ul>
@@ -510,7 +510,7 @@ python -m propagon.system.run_job status campaign.json</code></pre>
 <div class="api-obj">
 <h2 id="BatchedAbstraction" class="api-h"><span class="k">class</span>BatchedAbstraction</h2>
 <div class="api-sig"><b>BatchedAbstraction</b>(base: MIESMAbstraction | None = None, backend=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scale.py#L59">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/scale.py#L59">source</a></p>
 <p>The MIESM abstraction for whole arrays of transmissions.</p>
 <p><code>base</code>: the <a href="../../api/propagon.system.abstraction/#MIESMAbstraction"><code>MIESMAbstraction</code></a> whose MCS table, slot format and implementation loss are used (default: a new one); <code>backend</code>: a <a href="../../api/propagon.backend/#Backend"><code>propagon.backend.Backend</code></a> (default: the active one). Inputs are NumPy (or backend) arrays; outputs are NumPy unless <code>as_numpy=False</code>.</p>
 <p>The BICM capacity and dispersion curves are tabulated on a uniform SNR grid, so their lookup is index arithmetic, and the inverse uses <code>searchsorted</code>: both work the same on every backend.</p>
@@ -536,7 +536,7 @@ python -m propagon.system.run_job status campaign.json</code></pre>
 <div class="api-obj">
 <h2 id="Job" class="api-h"><span class="k">class</span>Job</h2>
 <div class="api-sig"><b>Job</b>(params: dict, replica: int, seed: int, key: str)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scale.py#L275">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/scale.py#L275">source</a></p>
 <p>One run of a campaign: <code>params</code> (keyword arguments without the seed), <code>replica</code> and the derived <code>seed</code>; <code>key</code> names its cache file.</p>
 </div>
 <div class="api-obj">
@@ -550,7 +550,7 @@ python -m propagon.system.run_job status campaign.json</code></pre>
     fixed: dict = dict(),
     cache: str | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scale.py#L321">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/scale.py#L321">source</a></p>
 <p>A grid of simulation jobs.</p>
 <p><code>fn</code>: the function as <code>"module:function"</code> (it must be importable on every worker and return a picklable result); <code>grid</code>: dict of parameter name -&gt; list of values (every combination is a job) or a list of keyword-argument dicts; <code>replicas</code>: independent seeds per parameter set; <code>root_seed</code>; <code>seed_arg</code>: the function's seed argument (None: no seed is passed); <code>fixed</code>: keyword arguments common to all jobs (part of the seed hash); <code>cache</code>: directory for one result file per job (resume, cluster runs).</p>
 <div class="api-meth">
@@ -603,7 +603,7 @@ python -m propagon.system.run_job status campaign.json</code></pre>
     share=1.0,
     chunk: int = 65536
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scale.py#L203">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/scale.py#L203">source</a></p>
 <p>Full-buffer rates of many users from their per-PRB SINR (linear) <code>sinr_prb</code> (U, N): link adaptation over all <code>n_prb</code> (default N) PRBs, the expected throughput TBS x (1 - BLER) / slot, times the share of the resources a user gets (<code>share</code>: scalar or (U,), for example 1 / users per cell for round robin). Rows are processed in chunks of <code>chunk</code> users. Returns dict(mcs, tbs, bler, eff_db, rate_bps).</p>
 </div>
 <div class="api-obj">
@@ -616,19 +616,19 @@ python -m propagon.system.run_job status campaign.json</code></pre>
     percentiles=(5, 50, 95),
     full: bool = False
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scale.py#L228">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/scale.py#L228">source</a></p>
 <p>One user drop of a preset network (<a href="../../api/propagon.system.network/#Network.preset"><code>Network.preset</code></a>) with its large-scale link budget: percentiles of coupling gain and geometry (dB) and the full-buffer rate of every user from <a href="#snapshot_throughput"><code>snapshot_throughput</code></a> on a flat channel (geometry SINR on every PRB of 20 MHz at 15 kHz, round robin over the users of a cell). A cheap job for campaigns; <code>full</code> adds every user's geometry and rate.</p>
 </div>
 <div class="api-obj">
 <h2 id="job_seed" class="api-h"><span class="k">def</span>job_seed</h2>
 <div class="api-sig"><b>job_seed</b>(root_seed: int, params: dict, replica: int = 0) -&gt; int</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scale.py#L264">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/scale.py#L264">source</a></p>
 <p>The seed of one job: NumPy <code>SeedSequence(root_seed)</code> spawned with the job's parameters (a hash of their sorted JSON) and replica number, as a 31-bit int. It depends only on these, never on the job's position in the grid or on the number of workers.</p>
 </div>
 <div class="api-obj">
 <h2 id="run_job_file" class="api-h"><span class="k">def</span>run_job_file</h2>
 <div class="api-sig"><b>run_job_file</b>(manifest: str, index: int, force: bool = False)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/main/propagon/system/scale.py#L453">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/scale.py#L453">source</a></p>
 <p>Run job <code>index</code> of the campaign in <code>manifest</code> (campaign.json) and write its result file (what one SLURM array task does).</p>
 </div>
 <p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (11cfa03) by <code>tools/build_api.py</code>.</p>
@@ -648,7 +648,7 @@ python -m propagon.system.run_job status campaign.json</code></pre>
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../../assets/chrome.js?v=38ca90a0"></script>
+<script src="../../../assets/chrome.js?v=ff7d7009"></script>
 <script src="../../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>
