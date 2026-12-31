@@ -1,0 +1,237 @@
+// Mars and the Moon: the globe, the places with their radio maps, the landscapes, and two demos (py/world_demos.py).
+(() => {
+const $ = id => document.getElementById(id), D = Math.PI / 180;
+const BASE = new URL('../', document.currentScript.src);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const STATS = {
+  mars: [['3 to 22 min', 'one way to the Earth'], ['8 km', 'to the horizon from a 10 m mast'], ['24 h 37 min', 'length of a day']],
+  moon: [['1.3 s', 'one way to the Earth'], ['6 km', 'to the horizon from a 10 m mast'], ['29.5 days', 'from sunrise to sunrise']],
+};
+const CREDIT = { mars: 'Picture: USGS, NASA Viking orbiters. Colours softened.', moon: 'Picture: NASA, GSFC, Arizona State University (LROC); USGS.' };
+let world = 'mars', places = [], chosen = null, lon = 40, lat = 12, held = false, spin = !still;
+
+// ---- globe: one triangle, and a sphere in the shader ----
+const cv = $('w-gl'), gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true }), tex = {};
+let prog = null, U = {};
+if (gl) {
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'attribute vec2 p;varying vec2 q;void main(){q=p;gl_Position=vec4(p,0.,1.);}'));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision highp float;varying vec2 q;uniform sampler2D t;uniform float lo,la,air;
+    void main(){vec2 u=q*1.12;float r=dot(u,u);
+      if(r>1.){float g=air*exp(-(sqrt(r)-1.)*38.);gl_FragColor=vec4(vec3(.95,.55,.35)*g,g);return;}
+      vec3 n=vec3(u,sqrt(1.-r));float c=cos(la),s=sin(la);
+      vec3 m=vec3(n.x,n.y*c+n.z*s,n.z*c-n.y*s);
+      float a=atan(m.x,m.z)+lo,b=asin(clamp(m.y,-1.,1.));
+      vec3 k=texture2D(t,vec2(fract(a/6.2831853+.5),.5-b/3.14159265)).rgb;
+      float l=clamp(dot(n,normalize(vec3(-.55,.35,.75)))*1.5+.1,0.02,1.25);
+      float e=smoothstep(1.,.985,r);
+      gl_FragColor=vec4((k*l+air*vec3(.35,.18,.1)*pow(1.-n.z,3.)*l)*e,e);}`));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const p = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+  for (const k of ['lo', 'la', 'air']) U[k] = gl.getUniformLocation(prog, k);
+}
+function load(name) {
+  if (!gl || tex[name]) return;
+  tex[name] = 'loading';
+  const im = new Image();
+  im.onload = () => {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);          // no smaller copies: they show a seam at 180 degrees
+    tex[name] = t; draw();
+  };
+  im.src = new URL(`assets/worlds/${name}.jpg`, BASE);
+}
+function draw() {
+  if (gl) {
+    const s = Math.round(cv.clientWidth * Math.min(devicePixelRatio || 1, 2));
+    if (cv.width !== s) { cv.width = cv.height = s; gl.viewport(0, 0, s, s); }
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    if (tex[world] && tex[world] !== 'loading') {
+      gl.bindTexture(gl.TEXTURE_2D, tex[world]);
+      gl.uniform1f(U.lo, lon * D); gl.uniform1f(U.la, lat * D); gl.uniform1f(U.air, world === 'mars' ? 0.5 : 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+  }
+  for (const b of $('w-dots').children) {
+    const p = b.place, a = (p.lon - lon) * D, f = p.lat * D, c = Math.cos(lat * D), s = Math.sin(lat * D);
+    const x = Math.cos(f) * Math.sin(a), y = Math.sin(f) * c - Math.cos(f) * Math.cos(a) * s, z = Math.sin(f) * s + Math.cos(f) * Math.cos(a) * c;
+    b.style.display = z > 0.08 ? '' : 'none';
+    b.style.left = 50 + 50 * x / 1.12 + '%'; b.style.top = 50 - 50 * y / 1.12 + '%';
+    b.classList.toggle('left', x > 0.25);
+  }
+}
+let last = 0;
+function turn(t) {
+  if (spin && !held && last) { lon += (t - last) * 0.004; draw(); }
+  last = t; if (spin) requestAnimationFrame(turn);
+}
+let from = null;
+cv.addEventListener('pointerdown', e => { from = [e.clientX, e.clientY, lon, lat]; spin = false; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (!from) return;
+  const k = 110 / cv.clientWidth; lon = from[2] - (e.clientX - from[0]) * k; lat = Math.max(-89, Math.min(89, from[3] + (e.clientY - from[1]) * k)); draw();
+});
+for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => { from = null; });
+cv.addEventListener('keydown', e => {
+  const s = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, 8], ArrowDown: [0, -8] }[e.key];
+  if (s) { e.preventDefault(); spin = false; lon += s[0]; lat = Math.max(-89, Math.min(89, lat + s[1])); draw(); }
+});
+addEventListener('resize', draw);
+
+// ---- places ----
+function show(name) {
+  world = name; load(name);
+  document.querySelectorAll('[data-world]').forEach(b => b.setAttribute('aria-pressed', b.dataset.world === name));
+  $('w-stats').innerHTML = STATS[name].map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('');
+  $('w-credit').textContent = CREDIT[name];
+  const here = places.filter(p => p.world === name);
+  $('w-dots').replaceChildren(...here.map(p => {
+    const b = document.createElement('button'); b.type = 'button'; b.place = p; b.setAttribute('aria-label', p.name); b.tabIndex = -1;
+    b.innerHTML = '<span></span>'; b.firstChild.textContent = p.name;
+    b.addEventListener('mouseenter', () => { held = true; }); b.addEventListener('mouseleave', () => { held = false; });
+    b.addEventListener('click', () => { open(p); $('places').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }); });
+    return b;
+  }));
+  $('w-list').replaceChildren(...here.map(p => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = p.name; b.place = p; b.addEventListener('click', () => { open(p); aim(p); }); return b;
+  }));
+  if (here.length) open(here[0]);
+  draw();
+}
+function aim(p) { spin = false; lon = p.lon; lat = Math.max(-60, Math.min(60, p.lat)); draw(); }
+const RAMP = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+function paint(c, e, band) {
+  const n = e.cells, H = new Uint16Array(bytes(e.heights).buffer), G = bytes(e.gain[band]), step = e.size_m / n, dz = (e.height[1] - e.height[0]) / 65534;
+  const small = document.createElement('canvas'); small.width = small.height = n;
+  const x = small.getContext('2d'), im = x.createImageData(n, n);
+  const h = (i, j) => H[Math.max(0, Math.min(n - 1, j)) * n + Math.max(0, Math.min(n - 1, i))] * dz;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const gx = (h(i + 1, j) - h(i - 1, j)) / (2 * step), gy = (h(i, j + 1) - h(i, j - 1)) / (2 * step);
+    const light = Math.max(0.15, (0.55 * gx * 3 - 0.55 * gy * 3 + 0.63) / Math.hypot(gx * 3, gy * 3, 1) / 0.75);     // from the north-west, hills three times as steep
+    const g = G[j * n + i] / 254 * 140 - 190, k = Math.max(0, Math.min(0.9999, (g + 150) / 70)) * 4, a = Math.floor(k), o = ((n - 1 - j) * n + i) * 4;
+    for (let q = 0; q < 3; q++) im.data[o + q] = Math.min(255, (RAMP[a][q] * (1 - k + a) + RAMP[a + 1][q] * (k - a)) * light);
+    im.data[o + 3] = 255;
+  }
+  x.putImageData(im, 0, 0);
+  c.width = c.height = 800; const y = c.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(small, 0, 0, 800, 800);
+  y.strokeStyle = '#fff'; y.fillStyle = '#fff'; y.lineWidth = 3; y.beginPath(); y.moveTo(400, 412); y.lineTo(400, 380); y.moveTo(391, 412); y.lineTo(400, 384); y.lineTo(409, 412); y.stroke();
+  y.font = '500 20px Barlow, sans-serif'; y.shadowColor = '#000'; y.shadowBlur = 6; y.fillText('Mast', 416, 398);
+  y.fillRect(30, 762, 200, 4); y.fillText('2 km', 30, 750); y.fillText('N', 768, 34); y.shadowBlur = 0;
+}
+function horizon(p) {
+  // the hills all around from north to north, and how high the Earth climbs
+  const W = 720, H = 150, top = Math.max(16, ...p.skyline.map(v => v + 3)), low = Math.min(-5, ...p.skyline), Y = v => 118 - (v - low) / (top - low) * 104, X = a => a / 360 * W;
+  const pts = [...p.skyline, p.skyline[0]].map((v, i) => `${X(i * 5).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+  const words = ['North', 'East', 'South', 'West', 'North'].map((t, i) => `<text x="${Math.min(W - 4, Math.max(4, i * W / 4))}" y="140" text-anchor="${i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}" fill="#9aa3ae" font-size="13">${t}</text>`).join('');
+  return `<svg class="whor" viewBox="0 0 ${W} ${H}" role="img" aria-label="Height of the hills around the place, up to ${Math.max(...p.skyline)} degrees"><line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="#ffffff33" stroke-dasharray="3 5"/>
+    <line x1="0" x2="${W}" y1="${Y(10)}" y2="${Y(10)}" stroke="#ffffff1c" stroke-dasharray="3 5"/><text x="6" y="${Y(10) - 4}" fill="#9aa3ae" font-size="12">10°</text>
+    <polygon points="0,122 ${pts} ${W},122" fill="${p.world === 'mars' ? '#8a4a2a' : '#6d7075'}"/>${words}</svg>`;
+}
+const pc = v => v > 0 && v < 0.01 ? 'under 1 %' : v > 0.99 && v < 1 ? 'over 99 %' : Math.round(100 * v) + ' %';
+async function open(p) {
+  chosen = p;
+  document.querySelectorAll('#w-list button, #w-dots button').forEach(b => { b.classList.toggle('sel', b.place === p); if (b.parentNode.id === 'w-list') b.setAttribute('aria-pressed', b.place === p); });
+  const deg = (v, a, b) => `${Math.abs(v).toFixed(2)}° ${v < 0 ? b : a}`, L = p.lon > 180 ? p.lon - 360 : p.lon;
+  const rows = [['Position', `${deg(p.lat, 'north', 'south')}, ${deg(L, 'east', 'west')}`],
+    ['Earth in the sky', p.earth_visible ? `${pc(p.earth_visible)} of the time, up to ${Math.round(p.earth_highest)}° high` : 'never'],
+    ['Sun in the sky', `${pc(p.sun_visible)} of the time`]];
+  if (p.world === 'mars') {
+    rows.push(['Relays in low orbit', `one of three is in view ${pc(p.relay.share)} of the time; the longest wait is ${p.relay.longest_gap_h} hours`]);
+    rows.push(['Relay that stands still', p.stationary_elevation > 10 ? `a satellite 17,000 km over the equator would stand ${Math.round(p.stationary_elevation)}° high all day (none exists yet)` : 'too low or not in view']);
+  } else rows.push(['Planned NASA relay', p.relay.share ? `in view ${pc(p.relay.share)} of the time; the longest wait is ${p.relay.longest_gap_h} hours` : 'not in view: its orbit serves the south']);
+  const dash = 'one point every ' + p.spacing_m + ' m';
+  $('w-place').innerHTML = `<div class="wmap"><div class="wmapbar"><label>Radio level at <select id="w-band"><option>2.4 GHz</option><option>450 MHz</option></select></label><span id="w-cov"></span></div>
+    <canvas id="w-map" role="img" aria-label="Simulated radio level in 8 by 8 km around the mast"></canvas>
+    <div class="wramp"><span>-150 dB</span><i></i><span>-80 dB</span><small>simulated; 8 by 8 km; hills shaded three times as steep</small></div></div>
+    <div><h3></h3><p class="wlead"></p>${horizon(p)}<p class="wnote" style="margin-top:6px">The hills around the place, in degrees above the level.</p>
+    <dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><p class="wnote" id="w-src"></p></div>`;
+  $('w-place').querySelector('h3').textContent = p.name; $('w-place').querySelector('.wlead').textContent = p.what + '.';
+  $('w-src').textContent = `Heights: ${p.credit}, ${dash}.` + (p.spacing_m >= 60 ? ' Smaller hills and rocks are missing, so the real reach is shorter in places.' : '');
+  try {
+    const e = p.map || (p.map = await (await fetch(new URL(`data/worlds/${p.id}.json`, BASE))).json());
+    if (chosen !== p) return;
+    const go = () => { const b = $('w-band').value; paint($('w-map'), e, b); $('w-cov').textContent = `reaches ${pc(e.covered[b])} of the area, ${pc(e.in_view)} is in view of the mast`; };
+    $('w-band').addEventListener('change', go); go();
+  } catch (err) { $('w-cov').textContent = 'The map could not be loaded.'; }
+}
+document.querySelectorAll('[data-world]').forEach(b => b.addEventListener('click', () => { lat = b.dataset.world === 'mars' ? 12 : 0; lon = b.dataset.world === 'mars' ? 40 : 10; show(b.dataset.world); }));
+
+// ---- landscapes ----
+const VIEWS = {
+  jezero: 'Jezero crater on Mars, seen from 620 m above the ground, looking to the north-west: the cliffs at the back are the edge of the old river delta. The mast stands 10 m high in the yellow part. Heights: NASA, JPL-Caltech, University of Arizona, HiRISE.',
+  gale: 'Gale crater on Mars, seen from 560 m above the ground, looking to the south-east to the foot of the mountain. Heights: NASA, JPL-Caltech, University of Arizona, HiRISE.',
+  apollo17: 'The valley where Apollo 17 landed, seen from 650 m above the ground, looking to the north-west. The purple holes are craters: the signal passes over them. Heights: NASA, GSFC, Arizona State University, LROC.',
+};
+const ALT = { jezero: 'Jezero crater', gale: 'Gale crater', apollo17: 'the valley of Apollo 17' };
+function view(v) {
+  $('v-a').src = new URL(`assets/worlds/${v}.jpg`, BASE); $('v-b').src = new URL(`assets/worlds/${v}_radio.jpg`, BASE);
+  $('v-a').alt = `Computer picture of the ground in ${ALT[v]}, drawn from measured heights`;
+  $('v-note').textContent = VIEWS[v] + ' This is a computer picture from measured heights with natural proportions, not a photograph. The colours of the ground and the sky are ours.';
+  document.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+}
+document.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => view(b.dataset.v)));
+$('v-x').addEventListener('input', e => $('v-cmp').style.setProperty('--x', e.target.value + '%'));
+view('jezero');
+
+// ---- demos ----
+const { lineChart } = window.PGCharts;
+let ready = null;
+async function call(fn, kw) {
+  const py = await window.propagonRuntime();
+  if (!ready) ready = py.runPython('import world_demos; 1');
+  py.globals.set('_kw', py.toPy(kw));
+  return JSON.parse(py.runPython(`import json; json.dumps(world_demos.${fn}(**_kw))`));
+}
+function runner(id, fn) {
+  const b = $(id);
+  b.addEventListener('click', async () => {
+    const t = b.textContent; b.textContent = 'Running…'; b.disabled = true;
+    try { await new Promise(r => setTimeout(r, 30)); await fn(); }
+    catch (e) { console.error(e); document.querySelectorAll('[data-runtime-status]').forEach(x => { x.textContent = 'Error: ' + e.message; }); }
+    finally { b.textContent = t; b.disabled = false; }
+  });
+}
+const kpi = (id, items) => { $(id).innerHTML = items.map(([v, l]) => `<span><b>${v}</b>${l}</span>`).join(''); };
+const rate = r => r >= 1e9 ? (r / 1e9).toFixed(1) + ' Gbit/s' : r >= 1e6 ? (r / 1e6).toFixed(r < 1e7 ? 1 : 0) + ' Mbit/s' : r >= 1e3 ? (r / 1e3).toFixed(r < 1e4 ? 1 : 0) + ' kbit/s' : r.toFixed(0) + ' bit/s';
+const NAMES = { 'as it is': 'As it is', 'coding over minutes': 'Coding over minutes', '70 m antenna': '70 m dish on the Earth', 'four 34 m antennas': 'Four 34 m dishes together', 'Ka-band': '32 GHz instead of 8.4 GHz',
+  'relay ahead of the Earth (L4)': 'Relay ahead of the Earth', 'relay behind the Earth (L5)': 'Relay behind the Earth' };
+runner('pl-run', async () => {
+  const w = $('pl-w').value, day = $('pl-d').value || '2026-01-09';
+  const r = await call('planet_link', { world: w, day, band: $('pl-b').value, station: $('pl-s').value, burst: Number($('pl-u').value) });
+  kpi('pl-kpi', [[rate(r.rate), 'data rate'], [w === 'mars' ? (r.light_s / 60).toFixed(1) + ' min' : r.light_s.toFixed(2) + ' s', 'one way'], [r.sun_angle + '°', 'from the Sun in the sky'],
+    [r.noise + ' K', 'noise in the receiver'], [r.margin + ' dB', 'kept back for fading']]);
+  const y = r.rates.map(v => Math.max(v, 1) / 1e6), at = Date.parse(day + 'T00:00Z');
+  lineChart($('pl-c1'), { xLabel: 'Days from ' + day, yLabel: 'Data rate (Mbit/s)', unit: 'Mbit/s', yLog: true, yRange: [10 ** Math.floor(Math.log10(Math.min(...y))), 10 ** Math.ceil(Math.log10(Math.max(...y)) + 1e-9)], series: [{ name: 'Data rate, quiet Sun', x: r.days, y }] });
+  lineChart($('pl-c2'), { xLabel: 'Time (s)', yLabel: 'Level (dB)', unit: 'dB', yRange: [-40, 12], series: [{ name: 'Level', x: r.fading.map((_, i) => i / 10), y: r.fading }] });
+  $('pl-fix').hidden = !r.remedies.length;
+  if (r.remedies.length) {
+    const lo = Math.log10(Math.min(...r.remedies.map(q => q.rate))) - 0.3, hi = Math.log10(Math.max(...r.remedies.map(q => q.rate)));
+    $('pl-c3').innerHTML = r.remedies.map((q, i) => `<div class="wbar${i ? '' : ' now'}"><span>${NAMES[q.name] || q.name}</span><i style="width:${(100 * (Math.log10(q.rate) - lo) / (hi - lo)).toFixed(1)}%"></i><b>${rate(q.rate)}</b>${q.note ? `<small>${q.note[0].toUpperCase() + q.note.slice(1)}.</small>` : ''}</div>`).join('')
+      + '<p class="wnote">The bars grow by factors: twice the length can mean a hundred times the rate.</p>';
+  }
+  const n = r.conjunctions[0], says = [];
+  if (r.behind && r.m > 0.3) says.push(`Mars stands behind the Sun, and the signal flickers strongly (index ${r.m} of at most 1).`);
+  if (n) says.push(`Mars is within 2.3° of the Sun from ${n.start} to ${n.end}, closest on ${n.day} at ${n.angle}°.`);
+  says.push('Data rate with a code close to the limit of theory and 3 dB in reserve. The real orbiter is slower when Mars is near, because its radio stops at 6 Mbit/s.');
+  if (w === 'moon') says[says.length - 1] = 'A lander with 5 W and a dish of 0.5 m, with a code close to the limit of theory and 3 dB in reserve. The warm Moon adds ' + Math.round(r.moon_noise) + ' K of noise.';
+  $('pl-note').textContent = says.join(' ');
+});
+runner('ma-run', async () => {
+  const z = Number($('ma-z').value), s = Number($('ma-s').value);
+  const a = await call('mars_air', { zenith: z, storm: 0 }), b = s ? await call('mars_air', { zenith: z, storm: s }) : null, r = b || a;
+  const low = f => { const i = r.freq.findIndex(v => v >= f); return r.loss[i]; }, five = low(5), db = v => v === null ? 'no way up' : v < 0.1 ? 'under 0.1 dB' : v.toFixed(v < 10 ? 1 : 0) + ' dB';
+  kpi('ma-kpi', [[db(five), 'loss at 5 MHz'], [db(low(20)), 'loss at 20 MHz'], [db(r.one), 'loss at 400 MHz, the band of the relays'], [r.critical + ' MHz', 'lower waves come back down']]);
+  const both = f => [{ name: 'Quiet', x: a.freq, y: f(a) }, ...(b ? [{ name: 'Storm', x: b.freq, y: f(b), color: '#e76624' }] : [])];
+  lineChart($('ma-c1'), { xLabel: 'Height (km)', yLabel: 'Billion electrons per m³', unit: 'billion', yLog: true, yRange: [0.1, 1000], series: [{ name: 'Quiet', x: a.height, y: a.density.map(v => v / 1e9) }, ...(b ? [{ name: 'Storm', x: b.height, y: b.density.map(v => v / 1e9), color: '#e76624' }] : [])] });
+  lineChart($('ma-c2'), { xLabel: 'Frequency (MHz)', yLabel: 'Loss (dB)', unit: 'dB', xLog: true, yLog: true, xRange: [1, 3000], yRange: [1e-4, 1e3], series: both(q => q.loss.map(v => v === null ? NaN : Math.max(v, 1e-4))) });
+});
+
+fetch(new URL('data/worlds/index.json', BASE)).then(r => r.json()).then(j => { places = j.places; show(world); }).catch(() => { $('w-list').textContent = 'The list of places could not be loaded.'; });
+show(world); requestAnimationFrame(turn);
+})();

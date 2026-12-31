@@ -171,6 +171,9 @@ def main():
     for sid, r in releases.items():
         recs.append({"k": "section", "s": "Releases", "a": aliases.get("releases:" + sid, {}).get("a", []), **r})
 
+    recs.append({"k": "demo", "s": "Atlas", "t": "Mars and the Moon", "u": "worlds/",
+                 "d": "Radio on two other worlds, with a globe, 24 places, a link to the Earth and a solar storm to try.",
+                 "x": "Radio on Mars and the Moon: rover, relay satellites, link to the Earth, solar storm, ionosphere, conjunction, dust, radio maps of Jezero, Gale, Apollo 17, the lunar south pole."})
     # The live twin, a page with one large demo
     tw = (ROOT / "twin" / "index.html").read_text()
     recs.append({"k": "demo", "s": "Live demo", "t": "Live digital twin of a piece of Chicago", "u": "twin/",
