@@ -15,20 +15,20 @@ f.delay_spread(300, *metro.rx)                # 5.7e-9 s
 busy = metro.line(train=(200, 0))             # the same tunnel with a train from 200 m on
 f = busy.solve(metro.fc, tx=metro.tx)
 f.mean_loss(500, *metro.rx)                   # 86 dB</code></pre>
-<p>All losses are between antennas without gain. Places in a tunnel are given as <code>(x, y, z)</code>: metres from the start, metres left of the middle, and metres over the floor.</p>
+<p>All losses are between antennas without gain. Places in a tunnel are given as <code>(x, y, z)</code>: metres from the start, metres left of the middle, and metres over the floor. <code>reach</code> ends at the first 20 m of the way in which more than 5 % of the places lose too much, so a single deep fade can end it.</p>
 <h2 id="settlements">Streets and caves on the Moon and Mars</h2>
 <pre><code>street = ug.place("moon-settlement")
 f = street.line().solve(2.4e9, tx=street.tx)
 f.mean_loss(200, *street.rx, window=100)      # 72 dB; open air takes 86
-f.branch(0, "left").mean_loss(10, 0, 1.5)     # 100 dB, 10 m into the first side street
+f.branch(0, "left").mean_loss(10, 0, 1.5)     # 98 dB, 10 m into the first side street
 
 ug.roof_loss(450e6, street.rock, street.roof) # 8 dB through 10 m of Moon rock
 ug.roof_loss(2.4e9, street.rock, street.roof) # 36 dB
 
 cave = ug.place("mars-lava-tube")             # 100 m wide
 f = cave.line().solve(2.4e9, tx=cave.tx)
-f.reach(100, *cave.rx)                        # 540 m</code></pre>
-<p>Rock on the Moon and on Mars is dry, and dry rock takes little from low frequencies. A base can talk to a rover above it through 10 m of rock at 450 MHz. In wide caves the walls are too far away to guide the signal. There, low antennas behave as over open ground: beyond about 100 m the loss grows by 12 dB each time the distance doubles.</p>
+f.reach(100, *cave.rx)                        # 340 m</code></pre>
+<p>Rock on the Moon and on Mars is dry, and dry rock takes little from low frequencies. A base can talk to a rover above it through 10 m of rock at 450 MHz. In wide caves the walls are too far away to guide the signal. There, low antennas behave as over open ground: beyond about 100 m the loss of the direct signal grows by 12 dB each time the distance doubles. What the uneven walls scatter fills a part of this in. In this cave the loss then grows by 8 to 10 dB at 2.4 GHz and by 5 to 9 dB at 900 MHz.</p>
 <p>Nobody has measured radio in a tunnel on another world. The rock follows Recommendation ITU-R P.2170 for the Moon, and for Mars the radar of the Perseverance rover. The sizes of the settlements are our own design, and the sizes of the caves are partly assumed. Each place says so in <code>sizes</code>.</p>
 <h2 id="tunnels">Build your own tunnel</h2>
 <p>A tunnel is a row of pieces. Each piece has a length and a cross-section: <code>ug.circle</code>, <code>ug.arch</code>, <code>ug.ellipse</code> or <code>ug.rectangle</code>. It can bend, and a train or a lorry can stand in it.</p>
@@ -45,13 +45,25 @@ f.delays(300, 0, 1.5, bandwidth=100e6)        # power over delay
 ug.attenuation(bored, 900e6)                  # 0.012 dB per metre, for the lasting wave
 ug.attenuation(bored, 200e6)                  # 0.25: low frequencies die in a tunnel</code></pre>
 <p><code>walls</code> takes the name of a <a href="../interaction-physics/">material</a>, a complex permittivity, <code>ug.ohmic(permittivity, conductivity)</code> or <code>ug.rock(permittivity, loss_tangent)</code>. <code>ug.Rough(height, length)</code> makes the wall uneven: how high the bumps are, and over which distance they are alike.</p>
+<h3 id="uneven">Uneven walls</h3>
+<p>Bumps take power from the signal and send it in other directions. This part arrives late and fills side tunnels. Propagon follows it if you give the length of the bumps:</p>
+<pre><code>gallery = ug.rectangle(2.4, 2.4)
+old = ug.Line([ug.Piece(200, gallery)], walls=ug.ohmic(6, 0.01),
+              rough=ug.Rough(0.25, 2.0, floor=0.06))   # 25 cm over 2 m, the floor 6 cm
+f = old.solve(4e9, tx=(0, 1.4))
+f.loss(30, 0, 1.4)                            # 73 dB: the guided wave alone, at one place
+f.mean_loss(30, 0, 1.4)                       # 72 dB with what the walls scatter, mean over 10 m
+f.mean_loss(30, 0, 1.4, scatter=False)        # 73 dB without it
+f.scattered(30, 0, 1.4)                       # 2.1e-8: its mean power at one place
+f.delay_spread(30, 0, 1.4, bandwidth=500e6)   # 1.5e-9 s, with the late waves</code></pre>
+<p>These bumps are those of a mine in Slovenia that was scanned with a laser. <code>mean_loss</code>, <code>delay_spread</code> and <code>reach</code> include the scattered waves, while <code>loss</code>, <code>gain</code> and <code>at</code> give the guided wave alone, since scattered waves have only a mean power and no phase. Without a length, <code>ug.Rough(height)</code> only weakens the signal.</p>
 <h3 id="corners">Around corners</h3>
 <pre><code>entry = ug.rectangle(5, 3)
 mine = ug.Line([ug.Piece(60, entry), ug.Crossing(5), ug.Piece(60, entry)],
                walls=ug.ohmic(10, 0.01), rough=ug.Rough(0.05, 1.0))
 f = mine.solve(900e6, tx=(1, 2))
 f.mean_loss(95, 0, 1.5)                       # 63 dB straight on, 30 m behind the crossing
-f.branch(0, "left").mean_loss(30, 0, 1.5)     # 98 dB, 30 m into the side tunnel</code></pre>
+f.branch(0, "left").mean_loss(30, 0, 1.5)     # 97 dB, 30 m into the side tunnel</code></pre>
 <p>Crossings are for rectangular tunnels of the same height that meet at a right angle.</p>
 <h3 id="cables">Radiating cables</h3>
 <pre><code>cable = ug.Cable(attenuation=3.0, coupling=65)  # dB per 100 m, dB at 2 m: its data sheet
@@ -82,6 +94,7 @@ c.rate()                                      # at most 12 kbit/s, with a tuned 
 <p style="text-align:center">∇²ψ + <i>k<sub>t</sub></i>² ψ = 0</p>
 <p>Each wave touches the wall at a small angle and loses a part of its power there, which follows from the reflection of the wall. A bend, a crossing and the end of a train hand power from one wave to others. Nothing is fitted to measurements.</p>
 <p><b>Close to the antenna</b> waves cross the tunnel at steep angles, and there would be thousands of them. There, rays take over. Across the tunnel a ray runs like a ball on a billiard table with the shape of the tunnel.</p>
+<p><b>Uneven walls.</b> The power that bumps take from the guided waves goes on in 24,000 rays. At every wall a lot decides whether a ray is reflected or scattered, and where to: the directions follow from the size of the bumps. As much goes from one direction to another as back. Every ray has its own lots, always the same ones, thus every computer gets the same result. Only few rays find a way into a side tunnel, and extra ones look for it at every crossing.</p>
 <p><b>In the ground</b> the code adds up all plane waves that a short antenna or a coil sends into the layers (Sommerfeld integrals). This is exact for flat layers at any depth and distance.</p>
 <h2 id="checks">How well it fits</h2>
 <div class="status" style="overflow-x:auto"><table>
@@ -89,23 +102,31 @@ c.rate()                                      # at most 12 kbit/s, with a tuned 
   <tbody>
     <tr><td>Road tunnel in the Massif Central, France, 2.5 km, 900 MHz</td><td>9.4 dB per km, measured 9.5. The four deepest fades lie within 12 m of the measured ones. Means over 100 m differ by 2.2 dB (rms).</td></tr>
     <tr><td>The same tunnel at 2.1 GHz</td><td>Means over 100 m differ by 3.9 dB (rms), near 1.7 km by up to 13 dB. 3.4 dB per km, measured only 0.5.</td></tr>
-    <tr><td>Echoes in a mine in Slovenia, 4 GHz, up to 30 m</td><td>1.2 ns with walls as uneven as scanned, 1.6 to 3.1 ns with smooth ones, measured 1.1 to 2.2 ns</td></tr>
-    <tr><td>Echoes in an iron mine in Sweden, 2.45 GHz</td><td>1.9 to 4.6 ns with smooth walls, measured 2.3 to 12 ns</td></tr>
+    <tr><td>Echoes in a mine in Slovenia, 4 GHz, up to 30 m</td><td>1.3 to 2.1 ns with walls as uneven as scanned, 1.6 to 3.1 ns with smooth ones, measured 1.1 to 2.2 ns</td></tr>
+    <tr><td>Echoes in an iron mine in Sweden, 2.45 GHz</td><td>2.3 to 4.2 ns with walls as uneven as in the mine in Slovenia, 1.9 to 4.6 ns with smooth ones, measured 2.3 to 12 ns</td></tr>
     <tr><td>Echoes in a basement tunnel in Sweden, 3.5 GHz</td><td>1.0 to 2.5 ns, measured 2.7 to 15.5 ns: does not fit, the tunnel is full of metal pipes and doors</td></tr>
-    <tr><td>Coal mine in India, 2.4 GHz, 1 to 20 m</td><td>4.0 dB (rms), no better than open air (3.7 dB): the readings scatter by 2 to 8 dB</td></tr>
+    <tr><td>Around a corner in a dam, 455 MHz to 5.8 GHz, 15 values</td><td>5.2 dB (rms) with 10 m to the corner, 7.9 with 70 m. Nothing is fitted.</td></tr>
+    <tr><td>Around a corner in a coal mine, 8 values</td><td>7.6 dB (rms) with walls as uneven as in the mine in Slovenia, 8.7 with smooth ones. How uneven they really are is not published.</td></tr>
+    <tr><td>Around a corner in a small mine full of cables, rails and steel, 8 values</td><td>15 dB (rms): does not fit, we do not model metal things in a tunnel</td></tr>
+    <tr><td>Coal mine in India, 2.4 GHz, 1 to 20 m</td><td>3.5 dB (rms), little better than open air (3.7 dB): the readings scatter by 2 to 8 dB</td></tr>
     <tr><td>Two coils of 10 cm in a tank of dry sand, 8 MHz, 0.4 to 2.2 m</td><td>2.9 to 3.4 dB (rms), depending on how the coils stood, which is not published</td></tr>
     <tr><td>Radios 15 and 30 cm deep in four fields in Tasmania, 433 MHz, 3 to 200 m</td><td>The fall with distance fits within 2.1 dB (rms). The step from 15 to 30 cm cost 12 to 18 dB, computed only 2 to 8 dB. From field to field the level is off by 9 dB (rms).</td></tr>
     <tr><td>20 soils in laboratories, 0.3 to 19 GHz, 759 values</td><td>real part within 11 to 17 % (rms), loss factor 0.8 to 1.1 times the measured one in the middle of a band. Two thirds of the values are within a factor of 2.1 at 0.3 GHz, 1.5 at 1.4 GHz and 1.3 from 5 GHz.</td></tr>
     <tr><td>100 of these values, from 10 soils that played no part in making the model, 0.3 to 5.8 GHz</td><td>real part within 12 to 19 % (rms), loss factor 1.0 to 1.4 times the measured one</td></tr>
     <tr><td>Rays against guided waves in the same round tunnel</td><td>mean levels within 0.5 dB</td></tr>
+    <tr><td>Rays against guided waves in an arched tunnel, up to 115 m into curves of 80 and 250 m radius, 1.5 GHz</td><td>mean levels within 0.8 dB</td></tr>
+    <tr><td>Waves scattered by low bumps, against the theory of coupled waves, 6 to 150 m</td><td>levels within 1.2 dB, most within 0.5 dB</td></tr>
+    <tr><td>The same for high bumps, in two dimensions between two plates, against exact solutions, 5 to 40 m</td><td>power that goes ahead 1.5 dB (rms), 1.0 dB too high on average, 4 dB at most. Such solutions were also used to set the law of scattering.</td></tr>
     <tr><td>A train, against a solution of the wave equation on a fine grid</td><td>levels within 0.05 dB</td></tr>
     <tr><td>Loss in a round tunnel, against the formulas of Marcatili and Schmeltzer</td><td>within 1 %</td></tr>
   </tbody></table></div>
-<p>Not compared with measurements yet: corners in mines and rescue calls.</p>
+<p>Not compared with measurements yet: rescue calls.</p>
 <h2 id="limits">Limits</h2>
 <ul>
-  <li>Waves that come back from a bend or from the end of a train are left out, and so are waves that uneven walls scatter. In a real cave a part of them fills the dark corners. An update in progress adds the scattered waves. It will change the numbers of seven of the ready-made places: <code>coal-mine</code>, <code>sitarjevec</code>, <code>laerdal</code>, <code>la-corona</code>, <code>moon-lava-tube</code>, <code>mars-lava-tube</code> and <code>moon-settlement</code>.</li>
-  <li>Pipes, cables, doors and pillars are not modelled, and neither are walls of metal.</li>
+  <li>Waves that come back from a bend or from the end of a train are left out.</li>
+  <li>Scattered waves are a mean over many places, and they need the size of the bumps. If other lots are drawn, their level changes by 1 to 2 dB in side tunnels and far behind crossings, and by less elsewhere.</li>
+  <li>A sharp curve in a round or arched tunnel needs more waves at a high frequency than the 300 that are followed at most. Propagon then gives a warning that says how many to ask for with <code>ug.Line(..., modes=...)</code>.</li>
+  <li>Pipes, cables, doors and pillars are not modelled, and neither are walls of metal. In a small mine full of cables and rails the loss around a corner was 15 dB off.</li>
   <li>Round and arched tunnels cannot have crossings yet.</li>
   <li>The tunnel should be at least three wavelengths wide.</li>
   <li>With both antennas on the axis of a full round pipe, where all rays meet again, single places can be off by up to 8 dB.</li>
@@ -115,7 +136,7 @@ c.rate()                                      # at most 12 kbit/s, with a tuned 
 <ul>
   <li>Road tunnel: figures 20 and 21 of <a href="https://arxiv.org/abs/2601.02007">arXiv:2601.02007</a> (CC BY 4.0), measured by Dudley, Lienard, Mahmoud and Degauque, IEEE Antennas and Propagation Magazine 49(2), 2007.</li>
   <li>Mine in Slovenia: Kocevska et al., <a href="https://doi.org/10.5281/zenodo.12804477">doi:10.5281/zenodo.12804477</a>. Laser scan of the Sitarjevec mine: Hrovat et al., <a href="https://doi.org/10.5281/zenodo.18835599">doi:10.5281/zenodo.18835599</a>. Both CC BY 4.0; the page uses a simplified part of the scan.</li>
-  <li>Tunnels in Sweden: Savic et al., <a href="https://arxiv.org/abs/1312.6415">arXiv:1312.6415</a>. Coal mine: table 4 of <a href="https://arxiv.org/abs/1501.05802">arXiv:1501.05802</a>. Coils: Tan et al., figure 11 of <a href="https://arxiv.org/abs/1503.02519">arXiv:1503.02519</a>.</li>
+  <li>Tunnels in Sweden: Savic et al., <a href="https://arxiv.org/abs/1312.6415">arXiv:1312.6415</a>. Coal mine: table 4 of <a href="https://arxiv.org/abs/1501.05802">arXiv:1501.05802</a>. Corners in a dam and two coal mines: Jacksha and Zhou, <a href="https://doi.org/10.19150/trans.7324">doi:10.19150/trans.7324</a>, 2016. Coils: Tan et al., figure 11 of <a href="https://arxiv.org/abs/1503.02519">arXiv:1503.02519</a>.</li>
   <li>Soil: V. L. Mironov, L. G. Kosolapova and S. V. Fomin, IEEE Transactions on Geoscience and Remote Sensing 47, 2059, 2009, <a href="https://doi.org/10.1109/TGRS.2008.2011631">doi:10.1109/TGRS.2008.2011631</a>; or <a href="https://www.itu.int/rec/R-REC-P.527/en">Recommendation ITU-R P.527</a>. Radios in four fields: Hardie and Hoyle, Sensors 19, 4232, 2019, <a href="https://doi.org/10.3390/s19194232">doi:10.3390/s19194232</a> (CC BY 4.0). Soils in laboratories: Jin, <a href="https://doi.org/10.5281/zenodo.25375861">doi:10.5281/zenodo.25375861</a> (CC BY 4.0). Noise: <a href="https://www.itu.int/rec/R-REC-P.372/en">Recommendation ITU-R P.372</a>. Cables: <a href="https://www.itu.int/rec/R-REC-M.1075/en">Recommendation ITU-R M.1075</a>.</li>
   <li>Rock on the Moon: <a href="https://www.itu.int/rec/R-REC-P.2170/en">Recommendation ITU-R P.2170</a>. Rock on Mars: Eide et al., Geophysical Research Letters 50, 2023.</li>
   <li>Temperature in lunar pits: <a href="https://www.nasa.gov/solar-system/nasas-lro-finds-lunar-pits-harbor-comfortable-temperatures/">NASA</a>. The sources of every place are in the list on the page and in <code>place.source</code>.</li>

@@ -2,6 +2,7 @@
 
 * :mod:`~propagon.underground.shapes`: cross-sections of tunnels and the waves they guide;
 * :mod:`~propagon.underground.line`: a tunnel with curves, junctions, trains and changes of its shape;
+* :mod:`~propagon.underground.scatter`: what uneven walls scatter, around corners and late;
 * :mod:`~propagon.underground.earth`: waves and magnetic fields through layers of soil and rock;
 * :mod:`~propagon.underground.ground`: soils, rocks and the noise of lightning;
 * :mod:`~propagon.underground.links`: radiating cables, coils, calls through the rock, buried sensors;

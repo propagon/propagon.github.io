@@ -62,12 +62,17 @@ def before_wall(shape, off, n=AROUND):
 
 
 def level(field, x, y, z, more=3):
-    """Mean level (dB) of both directions of the field at ``x`` (nx,) times ``y, z`` (np,), from ``more`` places in every step of x."""
+    """Mean level (dB) of both directions of the field at ``x`` (nx,) times ``y, z`` (np,), from ``more`` places in every step of x,
+    with what uneven walls scatter."""
     step = x[1] - x[0]
     xs = np.maximum((x[:, None] + step * ((np.arange(more) + 0.5) / more - 0.5)).ravel(), 0.3)
-    e = field.at(xs[:, None], y[None], z[None])
-    p = (np.abs(e) ** 2).sum(-1).reshape(len(x), more, len(y)).mean(1)
+    p = power(field, xs[:, None], y[None], z[None]).reshape(len(x), more, len(y)).mean(1)
     return 10 * np.log10(p + 1e-30)
+
+
+def power(field, x, y, z):
+    """Power of both directions of the field at points: the guided waves and the mean of what uneven walls scatter."""
+    return (np.abs(field.at(x, y, z)) ** 2).sum(-1) + sum(field.scattered(x, y, z, q) for q in "hv")
 
 
 def grey(a, lo, hi):
@@ -121,10 +126,10 @@ def tunnel(p):
     nz = max(int(ny * shape.height / shape.width), 40)
     yy, zz = np.meshgrid((np.arange(ny) + 0.5) / ny * shape.width - shape.width / 2, shape.height - (np.arange(nz) + 0.5) / nz * shape.height)
     inside = shape.contains(yy, zz)
-    every = f.at(np.array(at, float)[:, None], yy[inside][None], zz[inside][None])                          # all distances at once: the ways of the rays are the same
-    for a, field in zip(at, every):
+    every = power(f, np.array(at, float)[:, None], yy[inside][None], zz[inside][None])                      # all distances at once: the ways of the rays are the same
+    for a, values in zip(at, every):
         e = np.zeros(yy.shape)
-        e[inside] = (np.abs(field) ** 2).sum(-1)
+        e[inside] = values
         d = np.where(inside, 10 * np.log10(e + 1e-30), np.nan)
         top = float(np.nanpercentile(d, 99.5))
         cuts.append((a, round(top, 1), np.where(inside, grey(np.nan_to_num(d, nan=-300), top - 30, top), 0)))
@@ -204,21 +209,26 @@ def checks(docs):
     assert abs(np.sqrt(np.mean((a - b) ** 2)) - found["road tunnel"]["900 MHz"]["rms_100m_dB"]) < 0.06
     r, r2, d = found["road tunnel"]["900 MHz"], found["road tunnel"]["2100 MHz"], found["delay spread (ns)"]
     off = max(abs(v - w) for v, w in zip(*(r["fades_m"][i] for i in (0, 1)))) if len(r["fades_m"]) == 2 else max(abs(v - w) for v, w in r["fades_m"])
-    near = d["Slovenia 4.0 GHz, measured"][:8]
+    near, scan = d["Slovenia 4.0 GHz, measured"][:8], d["Slovenia 4.0 GHz, uneven as scanned"][:8]
+    corners = found["corners in a dam and two coal mines"]
+    dam = [v for k, v in corners.items() if k.startswith("Coulee")]
+    bare, coal, full = (corners[k] for k in ("Coal mine, 90 m to the corner, smooth", "Coal mine, 90 m to the corner, walls uneven by 0.25 m over 2 m", "SRCM, 70 m to the corner, walls uneven by 0.05 m over 1 m"))
     s, soils = found["sensors in soil"], [v for k, v in found["soils in laboratories"].items() if "not used" not in k]
     deeper = [v["from_15_to_30_cm_dB"] for v in s.values() if "from_15_to_30_cm_dB" in v]
     rows = [
         ["Road tunnel in France, 900 MHz", f"The signal falls by {-r['slope_dB_per_km'][0]:.1f} dB per kilometre in the measurement and by {-r['slope_dB_per_km'][1]:.1f} dB in Propagon. "
          f"The four deepest fades lie within {off} m of where they were measured. The means over 100 m differ by {r['rms_100m_dB']:.1f} dB."],
         ["The same tunnel at 2.1 GHz", f"Less good: the means differ by {r2['rms_100m_dB']:.1f} dB, near 1.7 km by up to 13 dB. The signal falls by {-r2['slope_dB_per_km'][1]:.1f} dB per kilometre in Propagon and only by {-r2['slope_dB_per_km'][0]:.1f} dB in the measurement."],
-        ["Mine in Slovenia, 4 GHz", f"Echoes last {min(near)} to {max(near)} ns up to 30 m from the antenna. Propagon finds {d['Slovenia 4.0 GHz, uneven as scanned'][0]:.1f} ns with walls as uneven as in the laser scan and {min(d['Slovenia 4.0 GHz, smooth'][:8]):.1f} to {max(d['Slovenia 4.0 GHz, smooth'][:8]):.1f} ns with smooth ones. Late echoes from side galleries are missing."],
-        ["Iron mine in Sweden, 2.45 GHz", "Echoes last {} to {} ns in the measurement, but only {:.1f} to {:.1f} ns in Propagon. The walls are rough, and we do not follow what they scatter.".format(*d["Kiruna, measured"], *d["Kiruna, smooth"])],
+        ["Mine in Slovenia, 4 GHz", f"Echoes last {min(near)} to {max(near)} ns up to 30 m from the antenna. Propagon finds {min(scan):.1f} to {max(scan):.1f} ns with walls as uneven as in the laser scan and {min(d['Slovenia 4.0 GHz, smooth'][:8]):.1f} to {max(d['Slovenia 4.0 GHz, smooth'][:8]):.1f} ns with smooth ones. A late echo at 35 m is missing."],
+        ["Around corners in a dam and a coal mine, 455 MHz to 5.8 GHz", f"From the main tunnel into a side tunnel the loss is {min(v['rms_dB'] for v in dam):.0f} to {max(v['rms_dB'] for v in dam):.0f} dB off in the dam and {coal['rms_dB']:.0f} dB in the coal mine, with nothing fitted. We took the bumps of the mine in Slovenia, because those of the coal mine are not published. With smooth walls it is {bare['rms_dB']:.0f} dB off."],
+        ["Around a corner in a small mine full of cables and rails", f"Does not fit: {full['rms_dB']:.0f} dB off. We do not model metal things in a tunnel."],
+        ["Iron mine in Sweden, 2.45 GHz", "Echoes last {} to {} ns in the measurement, but only {:.1f} to {:.1f} ns in Propagon, even with walls as uneven as in the mine in Slovenia. We do not know what sends the late echoes back.".format(*d["Kiruna, measured"], *d["Kiruna, as uneven as the mine in Slovenia"])],
         ["Basement tunnel in Sweden, 3.5 GHz", "Does not fit: echoes last {} to {} ns, in Propagon {:.1f} to {:.1f} ns. The tunnel is full of metal pipes and doors, which we do not model.".format(*d["Linkoping, measured"], *d["Linkoping, without pipes and doors"])],
-        ["Coal mine in India, 2.4 GHz", f"Not a test: the readings scatter so much that our model ({found['coal mine']['rms_dB']:.1f} dB off) is no better than open air ({found['coal mine']['free_space_rms_dB']:.1f} dB)."],
+        ["Coal mine in India, 2.4 GHz", f"Not a test: the readings scatter so much that our model ({found['coal mine']['rms_dB']:.1f} dB off) is hardly better than open air ({found['coal mine']['free_space_rms_dB']:.1f} dB)."],
         ["Coils in a tank of dry sand, 8 MHz", "From 0.4 to 2.2 m apart, the signal differs by {:.0f} dB. This is a test of short distances only.".format(max(found["coils in sand"].values()))],
         ["Buried radios in four fields in Tasmania, 433 MHz", f"The fall with distance from 3 to 200 m fits within {s['over distance']['rms_dB']:.0f} dB. But the step from 15 to 30 cm deep cost {min(v[0] for v in deeper):.0f} to {max(v[0] for v in deeper):.0f} dB in the test and only {min(v[1] for v in deeper):.0f} to {max(v[1] for v in deeper):.0f} dB in Propagon, and from field to field we are off by {s['from field to field']['rms_dB']:.0f} dB."],
         ["Soils in laboratories, 0.3 to 19 GHz", f"{sum(v['values'] for v in soils)} values. In the middle of every band Propagon finds {min(v['loss_factor_over_measured'] for v in soils):.1f} to {max(v['loss_factor_over_measured'] for v in soils):.1f} times the measured loss factor. Single soils differ from it by a factor of two at 300 MHz, and by less at higher frequencies."],
-        ["Not compared yet", "Corners in mines and rescue calls. And nobody has measured a tunnel on the Moon or Mars."]]
+        ["Not compared yet", "Rescue calls through rock. And nobody has measured a tunnel on the Moon or Mars."]]
     (OUT / "checks.json").write_text(json.dumps({"road": {"x": list(range(150, 2550, 100)), "computed": clean(a), "measured": clean(b)}, "list": rows}, ensure_ascii=False, indent=0), encoding="utf-8")
     print("\n".join(": ".join(r) for r in rows))
 

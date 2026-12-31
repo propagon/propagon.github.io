@@ -19,10 +19,12 @@ press against the outer wall. Where the shape changes, for example at the end of
 opening. Close to the antenna, and at high frequencies, rays over the walls carry the waves that are steeper than all modes
 (:mod:`propagon.underground.rays`); in rectangular tunnels these are the images of the antenna.
 
-Limits: waves that come back from the end of a train or from a bend are left out, and so is what uneven walls scatter: bumps
-only take power away. If the antenna stands in a bend or beside a train, waves steeper than those of the highest mode are
-missing close to it (:attr:`Field.near` says up to which distance this matters). The tunnel should be at least three
-wavelengths wide. ``exp(+j w t)``, losses are a negative imaginary part.
+Uneven walls take power from the guided waves. If the ``length`` of their bumps is known, what they scatter is followed too, as a
+mean power (:mod:`propagon.underground.scatter`): it arrives late and lights up side tunnels.
+
+Limits: waves that come back from the end of a train or from a bend are left out. If the antenna stands in a bend or beside a
+train, waves steeper than those of the highest mode are missing close to it (:attr:`Field.near` says up to which distance this
+matters). The tunnel should be at least three wavelengths wide. ``exp(+j w t)``, losses are a negative imaginary part.
 """
 from __future__ import annotations
 
@@ -30,6 +32,7 @@ import copy
 import dataclasses
 import functools
 import math
+import warnings
 
 import numpy as np
 
@@ -44,10 +47,11 @@ _BOUNCES = 14                                                          # of the 
 
 @dataclasses.dataclass(frozen=True)
 class Rough:
-    """An uneven wall: standard deviation ``height`` (m) of its surface and the distance ``length`` (m) over
-    which bumps are alike. Without a ``length`` the bumps are taken as long waves, and only the usual factor of Rayleigh is
-    left. Short bumps take more power from waves that graze the wall. ``floor``: height of the bumps of the floor, if it is
-    more even than the walls. What the bumps scatter is lost here: in a real cave a part of it arrives late and weak."""
+    """An uneven wall: standard deviation ``height`` (m) of its surface and the distance ``length`` (m) over which bumps are
+    alike: the likeness of two places falls as ``exp(-distance / length)``, as in a scanned mine. Two places much closer than
+    ``length`` then differ by ``height sqrt(distance / length)``. ``floor``: height of the bumps of the floor, if it is more even
+    than the walls. Short bumps take more power from waves that graze the wall, and what they scatter goes on in other directions.
+    Without a ``length`` the bumps are taken as long waves: only the usual factor of Rayleigh is left, and nothing is scattered."""
 
     height: float
     length: float | None = None
@@ -74,21 +78,19 @@ def _height_series(kl):
 
 
 def _mean_height(kl, sine):
-    """Mean of the upright wavenumber over ``k`` after scattering by bumps with a round Gaussian correlation."""
+    """Mean of the upright wavenumber over ``k`` after scattering by bumps whose correlation falls as ``exp(-r / length)``."""
     return np.polynomial.chebyshev.chebval(2 * np.clip(np.asarray(sine, float), 0, 1) - 1, _height_series(float(kl)))
 
 
 def _height_exact(kl, s):
-    along = np.sqrt(np.maximum(1 - s ** 2, 0.0))
-    q, wq = _gauss(160)
-    q, wq = 3.0 * (q + 1), 3.0 * wq                                    # radius of the change of direction, in units of 1/length
+    along = np.sqrt(np.maximum(1 - s ** 2, 0.0))[:, None, None]
+    u, wu = _gauss(200)
+    u, wu = (u + 1) / 2, wu / 2                                        # share of the spectrum beyond the change of direction q
+    q = np.sqrt(1 / u ** 2 - 1)[:, None] / kl
     a, wa = _gauss(160)
     a, wa = math.pi / 2 * (a + 1), wa / 2
-    qq = q[:, None] / kl
-    x = 2 * qq * np.cos(a)                                             # exp(-q^2) with q = kappa*l/2
-    K2 = along[:, None, None] ** 2 + 2 * along[:, None, None] * x + 4 * qq ** 2
-    up = np.sqrt(np.maximum(1 - K2, 0.0))
-    return np.einsum("sqa,q,a->s", up, 2 * q * np.exp(-q ** 2) * wq, wa)
+    up = np.sqrt(np.maximum(1 - along ** 2 - 2 * along * q * np.cos(a) - q ** 2, 0.0))
+    return np.einsum("sua,u,a->s", up, wu, wa)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -427,13 +429,14 @@ def crossing_matrices(k, a: float, c: float, n_main: int, n_side: int, left=True
 class Line:
     """A tunnel made of :class:`Piece` and :class:`Crossing`, one after the other. ``walls`` and ``floor``: material names,
     complex relative permittivities, or functions of the frequency; ``rough``: a :class:`Rough` wall. ``modes``: how many modes
-    of shapes that are not plain rectangles are followed."""
+    of shapes that are not plain rectangles are followed; ``rays``: how many rays follow what uneven walls scatter."""
 
     pieces: list
     walls: object = "concrete"
     floor: object = None
     rough: object = None
     modes: int = 300
+    rays: int = 24000
 
     def __post_init__(self):
         if isinstance(self.pieces, (Piece, Crossing, Shape)):
@@ -467,8 +470,11 @@ class Line:
         sine = np.linspace(0.0, 1.0, 101)[1:]
         lost = np.nonzero(8.686 * self._weakest(piece, fc, sine) * sine ** 2 * (1 / s.width + 1 / s.height) * near > 35)[0]
         s2 = max(sine[lost[0]] ** 2 if len(lost) else 1.0, 4.5 * s.width / abs(piece.radius), 4.5 * s.height / abs(piece.climb))
-        n = int(1.1 * s.area * k * k * min(s2, 1.0) / (4 * np.pi)) + 24
-        return _any(s, min(self.modes, 20 * math.ceil(n / 20)))
+        weyl = 1.1 * s.area * k * k / (4 * np.pi)
+        least = weyl * max(s.width / abs(piece.radius), s.height / abs(piece.climb))      # with fewer the loss is wrong by more than 1 dB
+        if least > self.modes:
+            warnings.warn(f"the curve needs about {20 * math.ceil(least / 20)} modes at {fc / 1e9:g} GHz: use Line(..., modes=...)", stacklevel=4)
+        return _any(s, min(self.modes, 20 * math.ceil((int(weyl * min(s2, 1.0)) + 24) / 20)))
 
     def _bumpy(self, piece, fc):
         """Distance (m) up to which bumps have wiped out most of what the walls reflect. The modes are of no use there."""
@@ -505,6 +511,7 @@ class Line:
         d = _direction(pol)
         k = 2 * np.pi * fc / _C
         f = Field(self, float(fc), float(x), k)
+        f._antenna = (y0, z0, d)
         near = max(min(near, float(self.starts[i + 1]) - x), 0.05)     # the modes must be right where the piece ends
         b = self._basis(piece, fc, near)
         if not (piece.section.boxes or math.isfinite(piece.radius) or math.isfinite(piece.climb)):
@@ -565,9 +572,10 @@ class Field:
     def __init__(self, line, fc, x0, k):
         self.line, self.fc, self.x0, self.k = line, fc, x0, k
         self.parts, self._cache = [], {}
-        self._base, self._ops, self._from, self._first = None, {}, None, None
+        self._base, self._ops, self._from, self._first, self._antenna = None, {}, None, None, None
         # images of the antenna in the walls, or rays, serve up to the distance _close; rays and modes share the field up to _mixed
         self._tx, self._close, self._mixed, self._bumpy, self._top = None, 0.0, 0.0, 0.0, None
+        self._far = math.inf                                           # the field is worked out up to the end of the piece that holds this place
 
     # ---- solving ----------------------------------------------------------------
     def _keep(self, key, make):
@@ -616,7 +624,7 @@ class Field:
             part = _Part(x, end, piece, b, ops, state)
             self.parts.append(part)
             i += 1
-            if i >= len(line.pieces) or not math.isfinite(end):
+            if i >= len(line.pieces) or not math.isfinite(end) or end >= self._far:
                 return
             seen = len(self.parts) == 1 and end - self.x0 < self._bumpy
             coef = self._from_images(part, end) if seen else self._coefficients(part, end)     # amplitudes at the end
@@ -631,19 +639,20 @@ class Field:
             new = line._basis(line.pieces[i], self.fc, near) if self._base is None else self._base.parts[len(self.parts)].basis
             x, state = end, self._match(b, coef, new, line.pieces[i], rails)
 
-    def _shifted(self, df):
-        """This field at the frequency ``fc + df``, close to ``fc``."""
+    def _shifted(self, df, far=math.inf):
+        """This field at the frequency ``fc + df``, close to ``fc``, up to ``far`` m."""
         if not df:
             return self
         f = copy.copy(self)
-        f.fc, f.k = self.fc + df, self.k * (1 + df / self.fc)
+        f.fc, f.k, f._far = self.fc + df, self.k * (1 + df / self.fc), far
         f.parts, f._base, f._ops = [], self, {}
         if self._from is None:
             i, x, state, near = self._first
             c = (self.k / f.k) ** 2                                    # a receiving antenna without gain shrinks with the wave
             f._run(i, x, {q: v * c for q, v in state.items()} if isinstance(state, dict) else state * c, near)
         else:
-            f._enter(self._from[0]._shifted(df), *self._from[1:])
+            main, crossing = self._from[:2]
+            f._enter(main._shifted(df, [p for p in main.parts if isinstance(p.piece, Crossing)][crossing].end), *self._from[1:])
         return f
 
     def _coefficients(self, part, x):
@@ -829,7 +838,7 @@ class Field:
         if crossing >= len(found) or side not in ("left", "right") or not getattr(found[crossing].piece, side):
             raise ValueError("there is no such side tunnel")
         c, h = found[crossing].piece.width, found[crossing].basis.b
-        line = line or Line([Piece(math.inf, rectangle(c, h))], self.line.walls, self.line.floor, self.line.rough, self.line.modes)
+        line = line or Line([Piece(math.inf, rectangle(c, h))], self.line.walls, self.line.floor, self.line.rough, self.line.modes, self.line.rays)
         first = line.pieces[0].section
         if first.kind != "rectangle" or first.boxes or abs(first.width - c) > 1e-6 or abs(first.height - h) > 1e-6:
             raise ValueError("the side tunnel must start with a plain rectangle of the size of the opening")
@@ -849,6 +858,17 @@ class Field:
             coef[q] = res[side] * ((-1.0) ** (n + 1) if side == "left" else 1.0 + 0 * n)[:, None] * math.sqrt(c / p.basis.a)
             rails[q] = (_Rail(self.k, c, None, len(n)), Z)
         self._run(0, 0.0, self._match(b, coef, b, line.pieces[0], rails), near)
+
+    @functools.cached_property
+    def scatter(self):
+        """What uneven walls scatter: a :class:`~propagon.underground.scatter.Scatter`, worked out when it is first needed."""
+        from .scatter import Scatter
+        return Scatter(self, self.line.rays) if self._base is None else self._base.scatter
+
+    @property
+    def _stray(self):
+        """Whether any wall scatters."""
+        return any(r and r.length for r in [self.line.rough] + [getattr(p, "rough", None) for p in self.line.pieces])
 
     # ---- reading --------------------------------------------------------------------
     def at(self, x, y=0.0, z=1.5) -> np.ndarray:
@@ -952,54 +972,71 @@ class Field:
         return g[..., 0] * d[0] + g[..., 1] * d[1]
 
     def loss(self, x, y=0.0, z=1.5, pol="v"):
-        """Path loss (dB) at points, with the interference of all waves."""
+        """Path loss (dB) at points, with the interference of all guided waves, but without what uneven walls scatter."""
         with np.errstate(divide="ignore"):
             return -20 * np.log10(np.abs(self.gain(x, y, z, pol)))
+
+    def scattered(self, x, y=0.0, z=1.5, pol="v"):
+        """Mean power gain at points of what uneven walls scatter (:mod:`propagon.underground.scatter`); zero if no wall has a
+        ``length`` of its bumps. ``pol`` can also be ``"x"``: an antenna along the tunnel."""
+        if not self._stray:
+            return np.zeros(np.broadcast_shapes(*(np.shape(v) for v in (x, y, z))))
+        return self.scatter.gain(x, y, z, (1.0, 0.0, 0.0) if isinstance(pol, str) and pol == "x" else (0.0, *_direction(pol)))
 
     def response(self, offsets, x, y=0.0, z=1.5, pol="v"):
         """Complex gain ``(..., F)`` at points for the frequencies ``fc + offsets`` (Hz), as a wideband signal sees the tunnel.
         The modes keep their pictures over the band and only their speeds and losses change: good for bands of a few percent
         of the carrier. The part of the walls in this is taken from their values around the carrier."""
-        return np.stack([self._shifted(float(d)).gain(x, y, z, pol) for d in np.atleast_1d(offsets)], -1)
+        return np.stack([self._shifted(float(d), float(np.max(x))).gain(x, y, z, pol) for d in np.atleast_1d(offsets)], -1)
 
-    def delays(self, x, y=0.0, z=1.5, pol="v", bandwidth: float = 100e6, longest: float = 1e-6):
+    def delays(self, x, y=0.0, z=1.5, pol="v", bandwidth: float = 100e6, longest: float = 1e-6, scatter: bool = True):
         """How the power of a pulse of this ``bandwidth`` (Hz) spreads over the delay: ``(delay in s, power (..., D))``. Zero
-        is the straight way from the antenna; ``longest``: delays beyond this one fold back."""
+        is the straight way from the antenna; ``longest``: delays beyond this one fold back. ``scatter``: with what uneven walls scatter."""
         n = int(np.ceil(bandwidth * longest / 2)) * 2
         f = (np.arange(n) - n // 2) * bandwidth / n
         H = self.response(f, x, y, z, pol)
         t0 = (np.asarray(x, float) - (self.x0 if self._from is None else 0.0)) / _C
         H = H * np.exp(2j * np.pi * f * np.asarray(t0)[..., None]) * np.hanning(n + 1)[:n]
         lead = n // 8                                                  # what the window smears to before zero
-        h = np.roll(np.fft.ifft(np.fft.ifftshift(H, -1), axis=-1), lead, -1)
-        return (np.arange(n) - lead) / bandwidth, np.abs(h) ** 2
+        p = np.abs(np.roll(np.fft.ifft(np.fft.ifftshift(H, -1), axis=-1), lead, -1)) ** 2
+        if scatter and self._stray:
+            d = _direction(pol)
+            s = np.roll(self.scatter.echoes(x, y, z, (0.0, *d), _C / bandwidth, n), lead, -1)
+            p = p + s / 4 + (np.roll(s, 1, -1) + np.roll(s, -1, -1)) / 16      # a pulse with the same window
+        return (np.arange(n) - lead) / bandwidth, p
 
-    def delay_spread(self, x, y=0.0, z=1.5, pol="v", bandwidth: float = 100e6, longest: float = 1e-6, floor: float = 30.0):
+    def delay_spread(self, x, y=0.0, z=1.5, pol="v", bandwidth: float = 100e6, longest: float = 1e-6, floor: float = 30.0, scatter: bool = True):
         """RMS delay spread (s) of what lies less than ``floor`` dB under the strongest delay."""
-        t, p = self.delays(x, y, z, pol, bandwidth, longest)
+        t, p = self.delays(x, y, z, pol, bandwidth, longest, scatter)
         p = np.where(p >= p.max(-1, keepdims=True) * 10 ** (-floor / 10), p, 0.0)
         p = p / p.sum(-1, keepdims=True)
         m = (p * t).sum(-1, keepdims=True)
         return np.sqrt((p * (t - m) ** 2).sum(-1))
 
-    def mean_loss(self, x, y=0.0, z=1.5, pol="v", window: float = 10.0, points: int = 41):
-        """Path loss (dB) of the mean power over ``window`` metres along the tunnel."""
+    def mean_loss(self, x, y=0.0, z=1.5, pol="v", window: float = 10.0, points: int = 41, scatter: bool = True):
+        """Path loss (dB) of the mean power over ``window`` metres along the tunnel, with what uneven walls ``scatter``."""
         x, y, z = np.broadcast_arrays(np.asarray(x, float), y, z)
         end = self.parts[-1].end
         t = np.linspace(-0.5, 0.5, points) * window
         xs = np.clip(x[..., None] + t, self.x0 + 0.5, end if math.isfinite(end) else np.inf)
         p = np.abs(self.gain(xs, y[..., None], z[..., None], pol)) ** 2
+        if scatter:
+            p = p + self.scattered(xs, y[..., None], z[..., None], pol)
         with np.errstate(divide="ignore"):
             return -10 * np.log10(p.mean(-1))
 
     def reach(self, allowed: float, y=0.0, z=1.5, pol="v", covered: float = 0.95, window: float = 20.0, farthest: float = 5000.0) -> float:
         """How far (m) from the antenna a link works that can lose ``allowed`` dB: up to there at least the share ``covered``
-        of the places in every ``window`` metres of the way loses less. Ends at the end of the line or at ``farthest``."""
+        of the places in every ``window`` metres of the way loses less. Ends at the end of the line or at ``farthest``. What
+        uneven walls scatter adds to the guided waves with random phases."""
         end = min(self.parts[-1].end, self.x0 + farthest)
         d, start = np.linspace(0, 1, 81)[1:], self.x0
+        rng = np.random.default_rng(1)
+        noise = (rng.normal(size=(20, len(d))) + 1j * rng.normal(size=(20, len(d)))) / math.sqrt(2) if self._stray else 0.0
         while start < end - 1e-9:
             stop = min(start + window, end)
-            good = self.loss(np.maximum(start + (stop - start) * d, self.x0 + 0.1), y, z, pol) <= allowed
+            at = np.maximum(start + (stop - start) * d, self.x0 + 0.1)
+            good = np.abs(self.gain(at, y, z, pol) + noise * np.sqrt(self.scattered(at, y, z, pol))) ** 2 >= 10 ** (-allowed / 10)
             if good.mean() < covered:
                 return start - self.x0
             start = stop
