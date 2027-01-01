@@ -75,6 +75,7 @@ ftp.upt_bps, ftp.resource_utilization, ftp.nct, ftp.hm_nct
 res = run_loads(net, [2, 4, 6], n_drops=2, traffic=XRTraffic("CG", 30), n_slots=1000)
 sat = [kpis(res[n]).satisfied_ues for n in (2, 4, 6)]
 xr_capacity([2, 4, 6], sat)                                             # UEs per cell with 90 % satisfied</code></pre>
+<p>A result from a few drops can be chance. <code>fb.intervals()</code> gives every KPI with its 95 % interval over the user drops, and <code>table()</code> prints the main ones, see <a href="../error-bars/">error bars</a>.</p>
 <h2 id="details">How it works</h2>
 <p><code>kpis(results)</code> takes one simulation result or the results of several user drops and returns a <code>KPIReport</code> with <code>summary()</code>, <code>table()</code> and <code>cdf(...)</code>; per-user values pool all drops, as ITU-R M.2412 asks. <code>run_loads</code> runs a network at several loads with nested drops: a user keeps its position, LOS state and shadow fading at every load, so the points of a capacity curve differ in the number of users rather than in where the users happen to be.</p>
 <div style="overflow-x:auto"><table><thead><tr><th>KPI</th><th>Definition</th><th>Source</th></tr></thead><tbody>

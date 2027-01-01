@@ -1,0 +1,179 @@
+<p class="crumb-mod"><code>from propagon.itu import short_range</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/itu/short_range.py">propagon/itu/short_range.py</a></p>
+<p>Loss over short links, indoors (Rec. ITU-R P.1238-13) and outdoors (Rec. ITU-R P.1411-13), both of September 2025. Written from the text of the Recommendations; the coefficients in <code>data/itu_short_range.json</code> are read from the official Word files by <code>tools/extract_itu_short_range.py</code>.</p>
+<ul><li><a href="#p1238"><code>p1238</code></a>: any link on one floor of a building, 0.3 to 300 GHz. <a href="#p1238_floor_loss"><code>p1238_floor_loss</code></a> and <a href="#p1238_power_law"><code>p1238_power_law</code></a> for links through floors.</li><li><a href="#p1411"><code>p1411</code></a>: any link up to about 1 km in a town, below or above the roofs.</li><li>When the streets are known: <a href="#p1411_los"><code>p1411_los</code></a> (along a street), <a href="#p1411_corner"><code>p1411_corner</code></a> (round a corner), <a href="#p1411_street_grid"><code>p1411_street_grid</code></a> (devices near the ground, one or two corners), <a href="#p1411_over_roofs"><code>p1411_over_roofs</code></a> and <a href="#p1411_over_roofs_suburban"><code>p1411_over_roofs_suburban</code></a> (a mast above the roofs), <a href="#p1411_low_terminals"><code>p1411_low_terminals</code></a> (two devices near the ground, statistical) and <a href="#p1411_residential"><code>p1411_residential</code></a> (two devices among houses).</li></ul>
+<p>Four places of P.1411-13 need a reading, which is noted where it is used: equation (14) has lost its minus sign (P.1411-8 still has it), "log" in equation (30) is taken as log10 as everywhere else, equation (82) gives kilometres although the text says metres, and equation (65) refers to Sec. 4.1.1 for the line-of-sight loss where Sec. 4.3.2.1 and (69) name 4.1.2.</p>
+<p>Not included: the tables of delay and angular spread, and the loss exponents measured with particular narrow antennas (P.1238-13 Table 4).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#p1238"><code>p1238</code></a></td><td>Loss [dB] between two points on the same floor of a building, P.1238-13 Sec. 3.1, eq. (1).</td></tr>
+<tr><td><a href="#p1238_floor_loss"><code>p1238_floor_loss</code></a></td><td>Loss [dB] through floors floors, P.1238-13 Table 5, at the nearest tabulated frequency (0.9 to 5.8 GHz). building: "office", "commercial" or "residential" (these two only at 1.8 to 2 GHz).</td></tr>
+<tr><td><a href="#p1238_power_law"><code>p1238_power_law</code></a></td><td>Loss [dB] with your own distance coefficient N, P.1238-13 eq. (2): free space at 1 m + N log10(d) + the floors in between.</td></tr>
+<tr><td><a href="#p1411"><code>p1411</code></a></td><td>Loss [dB] of a short outdoor link in a town, P.1411-13 eq. (1).</td></tr>
+<tr><td><a href="#p1411_low_terminals"><code>p1411_low_terminals</code></a></td><td>Loss [dB] between two devices 1.9 to 3 m above the ground, not exceeded at percent of the locations, P.1411-13 Sec. 4.3.1 (300 MHz to 3 GHz, up to 3 km).</td></tr>
+<tr><td><a href="#p1411_los"><code>p1411_los</code></a></td><td>Loss [dB] along a street with line of sight, P.1411-13 Sec. 4.1.2.</td></tr>
+<tr><td><a href="#p1411_corner"><code>p1411_corner</code></a></td><td>Loss [dB] round a street corner with both antennas below the roofs, P.1411-13 Sec. 4.1.3.</td></tr>
+<tr><td><a href="#p1411_street_grid"><code>p1411_street_grid</code></a></td><td>Loss [dB] between two devices 1.5 to 4 m above the streets of a rectangular grid, P.1411-13 Sec. 4.3.2 (430 MHz to 4.86 GHz, up to 1 km).</td></tr>
+<tr><td><a href="#p1411_over_roofs"><code>p1411_over_roofs</code></a></td><td>Loss [dB] from a mast at h1 over rows of buildings of about the same height h_roof down into a street, P.1411-13 Sec. 4.2.2.1 (0.8 to 26 GHz, 20 m to 5 km, mast 4 to 55 m, device h2 at 1 to 3 m).</td></tr>
+<tr><td><a href="#p1411_over_roofs_suburban"><code>p1411_over_roofs_suburban</code></a></td><td>Loss [dB] from a mast above the roofs into a suburban street, P.1411-13 Sec. 4.2.2.2 (0.8 to 38 GHz, 10 m to 5 km, mast 1 to 100 m above and device 4 to 10 m below the roofs, streets 10 to 25 m wide).</td></tr>
+<tr><td><a href="#p1411_residential"><code>p1411_residential</code></a></td><td>Loss [dB] between two devices below the roofs among houses, P.1411-13 Sec. 4.3.3 (2 to 26 GHz, up to 1 km): along the roads, between the houses and over the roofs, with their powers added.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="p1238" class="api-h"><span class="k">def</span>p1238</h2>
+<div class="api-sig"><b>p1238</b>(
+    d_m,
+    fc: float,
+    environment: str = 'office',
+    los: bool = True,
+    directional: bool = False,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/itu/short_range.py#L96">source</a></p>
+<p>Loss [dB] between two points on the same floor of a building, P.1238-13 Sec. 3.1, eq. (1).</p>
+<p><code>d_m</code>: distance in space [m]; <code>environment</code>: <code>"office"</code>, <code>"corridor"</code>, <code>"industrial"</code> or <code>"conference"</code> (conference and lecture rooms); <code>directional=True</code>: one antenna with a 40 degree beam (Table 3, 0.6 to 73 GHz, not for conference rooms). The result is the median; <code>rng</code> (a seed or a generator) draws a random location instead, without line of sight never below free space.</p>
+</div>
+<div class="api-obj">
+<h2 id="p1238_floor_loss" class="api-h"><span class="k">def</span>p1238_floor_loss</h2>
+<div class="api-sig"><b>p1238_floor_loss</b>(fc: float, floors: int, building: str = 'office') -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/itu/short_range.py#L110">source</a></p>
+<p>Loss [dB] through <code>floors</code> floors, P.1238-13 Table 5, at the nearest tabulated frequency (0.9 to 5.8 GHz). <code>building</code>: <code>"office"</code>, <code>"commercial"</code> or <code>"residential"</code> (these two only at 1.8 to 2 GHz).</p>
+</div>
+<div class="api-obj">
+<h2 id="p1238_power_law" class="api-h"><span class="k">def</span>p1238_power_law</h2>
+<div class="api-sig"><b>p1238_power_law</b>(
+    d_m,
+    fc: float,
+    coefficient: float = 20.0,
+    floors: int = 0,
+    building: str = 'office'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/itu/short_range.py#L136">source</a></p>
+<p>Loss [dB] with your own distance coefficient N, P.1238-13 eq. (2): free space at 1 m + N log10(d) + the floors in between. The text names about 18 for corridors, 20 for large open rooms and up to 40 for paths through walls.</p>
+</div>
+<div class="api-obj">
+<h2 id="p1411" class="api-h"><span class="k">def</span>p1411</h2>
+<div class="api-sig"><b>p1411</b>(
+    d_m,
+    fc: float,
+    environment: str = 'urban-high-rise',
+    los: bool = True,
+    above_roof: bool = False,
+    rng=None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/itu/short_range.py#L151">source</a></p>
+<p>Loss [dB] of a short outdoor link in a town, P.1411-13 eq. (1).</p>
+<p><code>environment</code>: <code>"urban-high-rise"</code>, <code>"urban-low-rise"</code> (also suburban) or <code>"residential"</code> (without line of sight only). <code>above_roof=False</code>: both ends below the roofs (Table 4, 0.45 to 300 GHz); <code>True</code>: one end above them (Table 8, 2.2 to 73 GHz; without line of sight for high-rise only). The result is the median; <code>rng</code> (a seed or a generator) draws a random location instead, in towns without line of sight never below free space.</p>
+</div>
+<div class="api-obj">
+<h2 id="p1411_low_terminals" class="api-h"><span class="k">def</span>p1411_low_terminals</h2>
+<div class="api-sig"><b>p1411_low_terminals</b>(
+    d_m,
+    fc: float,
+    percent=50.0,
+    area: str = 'urban',
+    corner_m: float | None = None,
+    transition_m: float = 20.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/itu/short_range.py#L169">source</a></p>
+<p>Loss [dB] between two devices 1.9 to 3 m above the ground, not exceeded at <code>percent</code> of the locations, P.1411-13 Sec. 4.3.1 (300 MHz to 3 GHz, up to 3 km). Up to the corner there is line of sight, behind it there is none; the corner is nearer at the worse locations, or at <code>corner_m</code> if you know it. <code>area</code>: <code>"suburban"</code>, <code>"urban"</code> or <code>"dense-urban"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="p1411_los" class="api-h"><span class="k">def</span>p1411_los</h2>
+<div class="api-sig"><b>p1411_los</b>(
+    d_m,
+    fc: float,
+    h1: float,
+    h2: float,
+    road_height: float = 0.0,
+    bound: str = 'median',
+    exponent: float = 2.06
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/itu/short_range.py#L200">source</a></p>
+<p>Loss [dB] along a street with line of sight, P.1411-13 Sec. 4.1.2.</p>
+<p>Up to 15 GHz two slopes meet at the breakpoint distance, which depends on the antenna heights <code>h1</code> and <code>h2</code> [m]. <code>road_height</code> [m] is the effective height of the road with its traffic, to be used above 3 GHz: 1.3 to 1.6 m in heavy and 0.2 to 0.7 m in light traffic (Tables 5 and 6). An antenna below it has no breakpoint, and the loss grows with the cube of the distance from 20 m on. <code>bound</code>: <code>"median"</code>, <code>"lower"</code> or <code>"upper"</code>. Above 15 GHz the loss is eq. (13) with <code>exponent</code>: 2.21 between very tall and 2.06 between low buildings at 28 GHz, 1.9 at 60 GHz, for antennas pointed at each other. Gas and rain come on top.</p>
+</div>
+<div class="api-obj">
+<h2 id="p1411_corner" class="api-h"><span class="k">def</span>p1411_corner</h2>
+<div class="api-sig"><b>p1411_corner</b>(
+    x1,
+    x2,
+    fc: float,
+    w1: float,
+    w2: float | None = None,
+    angle_deg: float = 90.0,
+    h1: float = 4.0,
+    h2: float = 1.5,
+    residential: bool = False,
+    chamfered: bool = False,
+    road_height: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/itu/short_range.py#L234">source</a></p>
+<p>Loss [dB] round a street corner with both antennas below the roofs, P.1411-13 Sec. 4.1.3.</p>
+<p><code>x1</code>, <code>x2</code>: distances [m] from the two ends to the middle of the crossing; <code>w1</code>, <code>w2</code>: widths [m] of their streets. From 0.8 to 2 GHz reflected and diffracted waves are added (needs <code>w2</code>; <code>angle_deg</code> is the corner angle, 34 to 180 degrees). From 2 to 38 GHz, right angles only, the loss jumps by 20 dB behind the corner (30 dB when <code>residential</code>) and then grows quickly; <code>chamfered</code>: buildings with cut corners, which reflect into the side street. There <code>x1</code> should be more than 20 m, and the heights <code>h1</code>, <code>h2</code> and <code>road_height</code> are those of <a href="#p1411_los"><code>p1411_los</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="p1411_street_grid" class="api-h"><span class="k">def</span>p1411_street_grid</h2>
+<div class="api-sig"><b>p1411_street_grid</b>(
+    routes,
+    fc: float,
+    h1: float = 1.5,
+    h2: float = 1.5,
+    corner_m: float = 30.0,
+    road_height: float = 0.0
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/itu/short_range.py#L295">source</a></p>
+<p>Loss [dB] between two devices 1.5 to 4 m above the streets of a rectangular grid, P.1411-13 Sec. 4.3.2 (430 MHz to 4.86 GHz, up to 1 km).</p>
+<p><code>routes</code>: the street lengths [m] of every way from one device to the other, such as <code>[(80, 120, 60), (40, 120, 100)]</code>: one length with line of sight, two round one corner, three round two corners. The powers of all ways are added (68). <code>corner_m</code>: length of the change behind a corner.</p>
+</div>
+<div class="api-obj">
+<h2 id="p1411_over_roofs" class="api-h"><span class="k">def</span>p1411_over_roofs</h2>
+<div class="api-sig"><b>p1411_over_roofs</b>(
+    d_m,
+    fc: float,
+    h1: float,
+    h2: float = 1.5,
+    h_roof: float = 15.0,
+    street_width: float | None = None,
+    building_separation: float = 40.0,
+    orientation: float = 90.0,
+    covered_m=None,
+    metropolitan: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/itu/short_range.py#L315">source</a></p>
+<p>Loss [dB] from a mast at <code>h1</code> over rows of buildings of about the same height <code>h_roof</code> down into a street, P.1411-13 Sec. 4.2.2.1 (0.8 to 26 GHz, 20 m to 5 km, mast 4 to 55 m, device <code>h2</code> at 1 to 3 m).</p>
+<p><code>building_separation</code> b [m]: distance between the rows; <code>street_width</code>: b / 2 unless given; <code>orientation</code>: angle [deg] between the street and the path; <code>covered_m</code>: length [m] of the path over the buildings (all of it unless given). <code>metropolitan</code> counts up to 2 GHz.</p>
+</div>
+<div class="api-obj">
+<h2 id="p1411_over_roofs_suburban" class="api-h"><span class="k">def</span>p1411_over_roofs_suburban</h2>
+<div class="api-sig"><b>p1411_over_roofs_suburban</b>(
+    d_m,
+    fc: float,
+    h1: float,
+    h2: float = 1.5,
+    h_roof: float = 7.5,
+    street_width: float = 15.0,
+    orientation: float = 90.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/itu/short_range.py#L379">source</a></p>
+<p>Loss [dB] from a mast above the roofs into a suburban street, P.1411-13 Sec. 4.2.2.2 (0.8 to 38 GHz, 10 m to 5 km, mast 1 to 100 m above and device 4 to 10 m below the roofs, streets 10 to 25 m wide). Close to the mast the direct wave counts, then waves reflected more and more often between the houses, and far away the wave diffracted over the roof.</p>
+</div>
+<div class="api-obj">
+<h2 id="p1411_residential" class="api-h"><span class="k">def</span>p1411_residential</h2>
+<div class="api-sig"><b>p1411_residential</b>(
+    d_m: float,
+    fc: float,
+    h1: float = 1.5,
+    h2: float = 1.5,
+    corners=(),
+    buildings_per_km2: float = 1000.0,
+    mean_height: float = 8.0,
+    lowest_height: float = 6.0,
+    three_storey_height: float = 12.0,
+    house1: tuple = (10.0, 8.0),
+    house2: tuple = (10.0, 8.0),
+    parts: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/itu/short_range.py#L419">source</a></p>
+<p>Loss [dB] between two devices below the roofs among houses, P.1411-13 Sec. 4.3.3 (2 to 26 GHz, up to 1 km): along the roads, between the houses and over the roofs, with their powers added.</p>
+<p><code>d_m</code>: direct distance; <code>corners</code>: one <code>(angle, before, after)</code> for every bend of the road, with the angle [deg] it turns by and the road lengths [m] from the sender to the bend and from there to the receiver; <code>buildings_per_km2</code>, <code>mean_height</code> (of the houses with less than three storeys), <code>lowest_height</code> and <code>three_storey_height</code> give how far one sees between the houses; <code>house1</code>, <code>house2</code>: distance and height [m] of the house next to each end on the direct line. <code>parts=True</code> returns the three losses as well. The way between the houses never has less loss than free space: the formula was not made for distances shorter than one can see.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>

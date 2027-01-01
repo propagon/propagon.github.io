@@ -1,0 +1,21 @@
+<p class="crumb-mod"><code>from propagon.studies import satellite</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/studies/satellite.py">propagon/studies/satellite.py</a></p>
+<p>Can a satellite reach an ordinary phone?</p>
+<div class="api-obj">
+<h2 id="satellite" class="api-h"><span class="k">def</span>satellite</h2>
+<div class="api-sig"><b>satellite</b>(p, ctx)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/studies/satellite.py#L107">source</a></p>
+<p>Can a satellite reach an ordinary phone?</p>
+<p>Works out the signal between a satellite and phones at random places, outdoors and inside, and which services it carries.</p>
+<pre><code class="language-python">from propagon import studies
+
+r = studies.run("satellite")          # as it comes, or with settings of your own by name
+print(r.answer)
+r.save("study-satellite")             # the report, with charts and tables</code></pre>
+<p>On the command line, <code>propagon study run satellite</code> runs it as it comes, and <code>propagon study new satellite</code> writes a setup file for you to change.</p>
+<p class="api-sec">Settings</p>
+<div class="table-wrap"><table class="api-table"><thead><tr><th>Setting</th><th>As it comes</th><th>What it is</th><th>Allowed</th></tr></thead><tbody><tr><td><code>satellite</code></td><td>LEO-600</td><td>Satellite of 3GPP TR 38.821 (set 1): low orbit at 600 or 1200 km, or geostationary</td><td>LEO-600, LEO-1200, GEO</td></tr><tr><td><code>elevation_deg</code></td><td>60 degrees</td><td>Height of the satellite in the sky</td><td>10 to 90</td></tr><tr><td><code>frequency_ghz</code></td><td>2 GHz</td><td>Carrier frequency</td><td>1 to 4</td></tr><tr><td><code>bandwidth_mhz</code></td><td>5 MHz</td><td>Bandwidth of a beam, each direction</td><td>1 to 30</td></tr><tr><td><code>reuse</code></td><td>3</td><td>Beams that share a frequency: 1 all of them, 3 every third</td><td>1 to 3</td></tr><tr><td><code>active_users</code></td><td>10</td><td>Users that share a beam at the same moment</td><td>1 to 5000</td></tr><tr><td><code>extra_gain_db</code></td><td>0 dB</td><td>Antenna of the satellite: this much better than in TR 38.821, both ways</td><td>-20 to 40</td></tr><tr><td><code>phone_gain_dbi</code></td><td>0 dBi</td><td>Gain of the phone antenna. In a hand it is often -5</td><td>-15 to 10</td></tr><tr><td><code>phone_power_dbm</code></td><td>23 dBm</td><td>Transmit power of the phone</td><td>0 to 33</td></tr><tr><td><code>lowest_snr_db</code></td><td>-10 dB</td><td>Weakest signal a phone can still follow, with its data repeated</td><td>-20 to 0</td></tr><tr><td><code>latitude_deg</code></td><td>45 degrees</td><td>Latitude of the users. Near the equator the ionosphere makes the signal flicker</td><td>-90 to 90</td></tr><tr><td><code>target_share</code></td><td>90 %</td><td>A service works at a kind of place when at least this share of the users has it</td><td>1 to 100</td></tr><tr><td><code>users</code></td><td>2000</td><td>Random users per kind of place and repeat</td><td>100 to 1e+06</td></tr></tbody></table></div>
+<p class="api-sec">services</p>
+<p>The services to check, with the rate each needs. As it comes: Messages, Voice calls, Web pages, Video. Each one has these settings:</p>
+<div class="table-wrap"><table class="api-table"><thead><tr><th>Setting</th><th>As it comes</th><th>What it is</th><th>Allowed</th></tr></thead><tbody><tr><td><code>name</code></td><td>Voice calls</td><td>Name in the report</td><td></td></tr><tr><td><code>down_kbps</code></td><td>16 kbit/s</td><td>Rate to the phone</td><td>0 to 1e+06</td></tr><tr><td><code>up_kbps</code></td><td>16 kbit/s</td><td>Rate from the phone</td><td>0 to 1e+06</td></tr></tbody></table></div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>

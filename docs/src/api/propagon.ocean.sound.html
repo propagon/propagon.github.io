@@ -1,0 +1,139 @@
+<p class="crumb-mod"><code>from propagon.ocean import sound</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/sound.py">propagon/ocean/sound.py</a></p>
+<p>Sound between ships, submarines, vehicles and sensors: the paths through the water and off the surface and the seabed.</p>
+<p>:</p>
+<pre><code class="language-python">from propagon import ocean
+
+sea = ocean.Sea(ocean.WaterColumn([0, 30, 100], [18, 12, 9]), depth=100, bottom="fine sand", wind=6)
+paths = sea.paths(source=20, receiver=60, distance=2000)
+paths.delay, paths.tops, paths.bottoms         # s, reflections at the surface and at the bottom
+paths.loss_db(12e3)                             # transmission loss in dB over 1 m
+paths.response([10e3, 12e3])                    # complex transfer function</code></pre>
+<p>Rays bend with the speed of sound (Jensen, Kuperman, Porter and Schmidt, Computational Ocean Acoustics, chapter 3). Every path that joins the two ends is refined until it hits the receiver, and its strength comes from the spreading of its neighbours. The seabed may rise and fall, and the water may change along the way. The wave is <code>exp(+jwt)</code>, as everywhere in Propagon.</p>
+<p>Limits: a vertical slice, thus no sound that bends sideways; no sound in the shadow behind the last ray, except in <code>loss_map</code>, whose beams have a width. Below about 10 wavelengths of water depth use <code>propagon.ocean.LowFrequency</code>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Seabed"><code>Seabed</code></a></td><td>class · Ground under the water: density over that of water, speed of sound over that of the water above it, attenuation in dB per wavelength.</td></tr>
+<tr><td><a href="#SoundPaths"><code>SoundPaths</code></a></td><td>class · Paths between a source and a receiver, sorted by delay. Arrays with one value per path: delay in s, spreading (pressure over that at 1 m, without absorption and reflections), turns (caustics passed), launch and arrival …</td></tr>
+<tr><td><a href="#Sea"><code>Sea</code></a></td><td>class · A slice of the sea.</td></tr>
+<tr><td><a href="#bottom_reflection"><code>bottom_reflection</code></a></td><td>Complex reflection coefficient of the seabed at the grazing angle in radians (Brekhovskikh and Lysanov, Fundamentals of Ocean Acoustics, sections 3.1 and 4.2, with shear waves where the ground has them).</td></tr>
+<tr><td><a href="#surface_loss_db"><code>surface_loss_db</code></a></td><td>Loss of one reflection at the sea surface from the bubbles that breaking waves leave, in dB (APL-UW TR 9407, II-21; 10 to 100 kHz).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Seabed" class="api-h"><span class="k">class</span>Seabed</h2>
+<div class="api-sig"><b>Seabed</b>(
+    density: float,
+    speed: float,
+    attenuation: float,
+    shear: float = 0.0,
+    shear_attenuation: float = 0.0,
+    roughness: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/sound.py#L33">source</a></p>
+<p>Ground under the water: <code>density</code> over that of water, <code>speed</code> of sound over that of the water above it, <code>attenuation</code> in dB per wavelength. <code>shear</code>: speed of shear waves in m/s, 0 for sediment that behaves as a liquid, with <code>shear_attenuation</code> in dB per wavelength. <code>roughness</code>: standard deviation of its height in m.</p>
+</div>
+<div class="api-obj">
+<h2 id="SoundPaths" class="api-h"><span class="k">class</span>SoundPaths</h2>
+<div class="api-sig"><b>SoundPaths</b>(sea, source, receiver, distance, **arrays)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/sound.py#L112">source</a></p>
+<p>Paths between a source and a receiver, sorted by delay. Arrays with one value per path: <code>delay</code> in s, <code>spreading</code> (pressure over that at 1 m, without absorption and reflections), <code>turns</code> (caustics passed), <code>launch</code> and <code>arrival</code> angles in degrees below the horizon, <code>length</code> in m, <code>tops</code> and <code>bottoms</code>. <code>top_angles</code> and <code>bottom_angles</code>: grazing angles in radians of every reflection, NaN where there is none; <code>top_range</code>: where on the surface, in m from the source.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SoundPaths.gains">gains</h3>
+<div class="api-sig"><b>gains</b>(fc, waves: bool = True)</div>
+<p>Complex pressure of every path over that at 1 m (frequencies, paths), without the phase of its delay. <code>waves</code>: the mean over the moving surface, which is weaker than the reflection off a flat one; the rest is scattered (<a href="{{docs}}api/propagon.ocean.motion/#moving"><code>moving</code></a>).</p>
+<h3 class="api-m" id="SoundPaths.response">response</h3>
+<div class="api-sig"><b>response</b>(fc, waves: bool = True, absolute: bool = True)</div>
+<p>Transfer function at the frequencies <code>fc</code>: sum of the paths. <code>absolute</code>: with the delay from the source, else from the first path.</p>
+<h3 class="api-m" id="SoundPaths.loss_db">loss_db</h3>
+<div class="api-sig"><b>loss_db</b>(fc, coherent: bool = False, waves: bool = False)</div>
+<p>Transmission loss in dB relative to 1 m. By default the powers of the paths are added, as in the mean over a small area; <code>coherent</code> adds their waves.</p>
+<h3 class="api-m" id="SoundPaths.delay_spread">delay_spread</h3>
+<div class="api-sig"><b>delay_spread</b>(fc, waves: bool = False) -&gt; float</div>
+<p>RMS delay spread in s.</p>
+<h3 class="api-m" id="SoundPaths.doppler">doppler</h3>
+<div class="api-sig"><b>doppler</b>(source_velocity=(0.0, 0.0), receiver_velocity=(0.0, 0.0))</div>
+<p>Relative shift of the frequency of every path. Velocities in m/s along the line from the source to the receiver and downwards.</p>
+<h3 class="api-m" id="SoundPaths.moving">moving</h3>
+<div class="api-sig"><b>moving</b>(
+    fc,
+    times,
+    seed=0,
+    source_velocity=(0.0, 0.0),
+    receiver_velocity=(0.0, 0.0),
+    direction: float = 0.0,
+    absolute: bool = False
+)</div>
+<p>Transfer function (times, frequencies) over a moving sea surface and between moving ends; see <a href="{{docs}}api/propagon.ocean.motion/"><code>propagon.ocean.motion</code></a>.</p>
+<h3 class="api-m" id="SoundPaths.play">play</h3>
+<div class="api-sig"><b>play</b>(
+    signal,
+    rate: float,
+    fc: float | None = None,
+    seed=0,
+    source_velocity=(0.0, 0.0),
+    receiver_velocity=(0.0, 0.0),
+    direction: float = 0.0
+)</div>
+<p>Send a sound through the channel; see <a href="{{docs}}api/propagon.ocean.motion/#play"><code>propagon.ocean.motion.play</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Sea" class="api-h"><span class="k">class</span>Sea</h2>
+<div class="api-sig"><b>Sea</b>(
+    water=1500.0,
+    depth=100.0,
+    bottom='fine sand',
+    wind: float = 0.0,
+    wave_height: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/sound.py#L194">source</a></p>
+<p>A slice of the sea.</p>
+<p><code>water</code>: a <a href="{{docs}}api/propagon.ocean.water/#WaterColumn"><code>WaterColumn</code></a>, a speed of sound in m/s, or a list of <code>(distance in m, WaterColumn)</code> along the way. <code>depth</code>: in m, or two arrays with distances and depths. <code>bottom</code>: a name from <code>ocean.SEABEDS</code> or a <a href="#Seabed"><code>Seabed</code></a>. <code>wind</code> in m/s, 10 m above the sea. <code>wave_height</code>: significant height in m; by default that of a sea on which this wind has blown for long.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Sea.sound_speed">sound_speed</h3>
+<div class="api-sig"><b>sound_speed</b>(depth, distance: float = 0.0)</div>
+<p>Speed of sound in m/s.</p>
+<h3 class="api-m" id="Sea.depth">depth</h3>
+<div class="api-sig"><b>depth</b>(distance)</div>
+<p>Depth of the water in m.</p>
+<h3 class="api-m" id="Sea.paths">paths</h3>
+<div class="api-sig"><b>paths</b>(
+    source: float,
+    receiver: float,
+    distance: float,
+    most: int = 60,
+    steepest: float = 89.0,
+    reflections: int = 30,
+    weakest: float = 60.0
+) -&gt; SoundPaths</div>
+<p>The paths from <code>source</code> to <code>receiver</code> (depths in m) over a horizontal <code>distance</code> in m.</p>
+<p><code>steepest</code> launch angle in degrees, <code>reflections</code>: at most so many at the surface and at the bottom. Paths that are <code>weakest</code> dB below the strongest one at 1 kHz are left out, and at most the <code>most</code> strongest are kept.</p>
+<h3 class="api-m" id="Sea.loss_map">loss_map</h3>
+<div class="api-sig"><b>loss_map</b>(
+    source: float,
+    distances,
+    depths,
+    fc: float,
+    coherent: bool = False,
+    rays: int | None = None,
+    steepest: float = 80.0
+)</div>
+<p>Transmission loss in dB (depths, distances) relative to 1 m. Every ray carries a beam with the width of its ray tube, at least a wavelength times pi, thus some sound also reaches the shadows (Porter and Bucker, J. Acoust. Soc. Am. 82, 1349, 1987). <code>coherent</code> adds waves, else powers. NaN in the ground.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="bottom_reflection" class="api-h"><span class="k">def</span>bottom_reflection</h2>
+<div class="api-sig"><b>bottom_reflection</b>(grazing, bottom, fc=None, water_speed: float = 1500.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/sound.py#L70">source</a></p>
+<p>Complex reflection coefficient of the seabed at the <code>grazing</code> angle in radians (Brekhovskikh and Lysanov, Fundamentals of Ocean Acoustics, sections 3.1 and 4.2, with shear waves where the ground has them). <code>fc</code> is needed for a rough seabed.</p>
+</div>
+<div class="api-obj">
+<h2 id="surface_loss_db" class="api-h"><span class="k">def</span>surface_loss_db</h2>
+<div class="api-sig"><b>surface_loss_db</b>(fc, grazing, wind: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/sound.py#L97">source</a></p>
+<p>Loss of one reflection at the sea surface from the bubbles that breaking waves leave, in dB (APL-UW TR 9407, II-21; 10 to 100 kHz).</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SEABEDS"><td><code>SEABEDS</code></td><td><code>{'rock': _apl(2.5, 2.5, 0.01374), 'pebbles': _apl(2.5, 1.8, 0.01374), 'sandy gravel': _...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>

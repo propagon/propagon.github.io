@@ -1,0 +1,90 @@
+<p>How sure is a simulated number? Two different things make it uncertain, and Propagon keeps them apart.</p>
+<ul>
+  <li><b>Random runs.</b> With another seed the users stand elsewhere, the fading is different, and the result changes. More runs make this interval as narrow as you like. It says how well you know the simulation, not how close the simulation is to the real world.</li>
+  <li><b>Error of the model.</b> The real level at a place differs from the computed one, and more runs do not help. This error has to be known from somewhere. The 3GPP models state theirs: the shadow fading of the scenario. A ray tracer has none of its own, so Propagon asks you for it and does not make one up.</li>
+</ul>
+<div class="callout"><b>This code needs the next version of Propagon</b><p>Version 9.3.1, which <code>pip install propagon</code> gives you today, does not have <code>propagon.uncertainty</code> yet.</p></div>
+<pre><code>import numpy as np
+import propagon as pg
+from propagon.system import Network, kpis, run_drops
+
+net = Network.hexagonal(n_rings=0)
+runs = run_drops(net, n_drops=10, per_cell=8, n_slots=60)
+print(kpis(runs).intervals()["se_avg"])         # 2.37 (2.102 to 2.639, 95 %)</code></pre>
+
+<h2 id="runs">More runs, a narrower interval</h2>
+<p>One drop puts new users into the network and simulates it. The users of one drop share their cells and their interference, so they are not independent of each other. The drops are. That is why every interval counts drops, and never users.</p>
+<div class="card" style="margin-bottom:22px"><h4>Average spectral efficiency of three cells</h4><div id="eb-c1"></div></div>
+<p>With three drops the interval is so wide that it says little: 1.2 to 2.9 bit/s/Hz. With 30 drops it is 2.34 to 2.56. The dashed line is the mean of 400 drops.</p>
+<h2 id="compare">Compare two networks</h2>
+<p>Do masts of 35 m carry more than masts of 25 m? Run both with the same seeds and look at the difference:</p>
+<pre><code>from propagon.uncertainty import mean_interval, paired_difference
+
+def rates(h):                                   # one value per drop, the same drops for both heights
+    net = Network.hexagonal(n_rings=0, h_bs=h)
+    return [kpis([r]).se_avg for r in run_drops(net, n_drops=8, seed=1, per_cell=8, n_slots=60)]
+
+low, high = rates(25), rates(35)
+mean_interval(low)                              # 2.301 (1.99 to 2.611, 95 %)
+mean_interval(high)                             # 2.498 (2.239 to 2.757, 95 %)
+paired_difference(high, low)                    # 0.1974 (0.09938 to 0.2954, 95 %)</code></pre>
+<p>The two intervals overlap, and one might think that the difference is chance. It is not. Users and fading are the same for both heights, so most of the spread cancels in the difference, and its interval does not contain 0.</p>
+<h2 id="which">Which one to use</h2>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>You have</th><th>Use</th></tr></thead><tbody>
+  <tr><td>Results of the network simulator</td><td><code>kpis(runs).intervals()</code>, and <code>table()</code> prints the main ones</td></tr>
+  <tr><td>One number per repeat</td><td><code>mean_interval(values)</code></td></tr>
+  <tr><td>Two variants with the same seeds</td><td><code>paired_difference(a, b)</code></td></tr>
+  <tr><td>A percentile, or anything else that is not a mean</td><td><code>pooled_interval(statistic, repeats)</code></td></tr>
+  <tr><td>Lost blocks of a link</td><td><code>result.bler_interval()</code>, <code>throughput_interval()</code></td></tr>
+  <tr><td>Bit errors in fading</td><td><code>result.ber_interval()</code>: a few deep fades make most of the errors, and a usual interval is then far too narrow</td></tr>
+</tbody></table></div>
+
+<h2 id="zero">No error does not mean that there is none</h2>
+<p>A link that loses none of 100 blocks has a block error rate somewhere between 0 and 3.7 %:</p>
+<pre><code>from propagon.link import Carrier, run_coded
+
+r = run_coded(Carrier(n_rb=6, scs_khz=15), mcs_index=4, snr_db=(-3, -2, -1), n_blocks=100, rng=1)
+r.bler                                # 0.99, 0.18 and 0
+r.bler_interval()                     # 0.946 to 0.998, 0.117 to 0.267, 0 to 0.037</code></pre>
+
+<h2 id="maps">Maps of a 3GPP model</h2>
+<p>A map of a path loss formula shows the median. Real levels scatter around it, and the scenario says by how much. <code>error_bars()</code> takes that and draws many possible real maps, in which neighbouring points err alike:</p>
+<pre><code>x = y = np.linspace(-500, 500, 51)
+cov = pg.coverage_map([pg.Site([-250, 0, 25]), pg.Site([250, 0, 25])], x, y,
+                      fc=3.5e9, method="3gpp", scenario="UMa", scene=pg.Scene())
+bars = cov.error_bars()
+bars.low_dbm, bars.high_dbm           # per point: the real level lies between with 95 %
+bars.probability(rx_dbm=-50)          # per point: the chance that the level is reached
+bars.coverage(rx_dbm=-50)             # share of the area: 0.7373 (0.6894 to 0.7851, 95 %)</code></pre>
+<p>The weakest point of this map has -53.3 dBm. In a real place like that it is between -60.3 and -45.3 dBm.</p>
+
+<h2 id="traced">Ray-traced maps and links</h2>
+<p>For these you give the error, best from measurements in a place like yours:</p>
+<pre><code>err = pg.ModelError.from_comparison(predicted_dbm, measured_dbm, positions=xy)
+bars = pg.coverage_map(sites, x, y, scene=scene).error_bars(err)
+paths.gain_interval(err)              # the same for single links</code></pre>
+<p>Without an error, a ray-traced map refuses to draw error bars. <code>pg.uncertainty.measured_errors()</code> lists what our own comparisons found: two drives over <a href="../full-wave-planets/#farm">farm land</a> and one transmitter in <a href="../ray-tracing/#measured-city">central London</a>. None of them is ever chosen for you. An error holds for the kind of place, the frequencies and the settings it was measured with, and one place says nothing about how much other places differ.</p>
+<p>In a setup file, three lines in <code>[coverage]</code> do the same:</p>
+<pre><code>[coverage]
+error_sd_db = 9.5                     # the spread that you found
+error_mean_db = 0.0                   # positive: the map is too strong
+error_corr_distance_m = 50            # how far apart two places err alike</code></pre>
+
+<h2 id="checks">What was checked</h2>
+<p>An interval of 95 % should hold the true value in 95 of 100 cases. <code>tools/check_error_bars.py</code> counts that: it makes the true value with very many runs and then sees how often the interval of a few runs holds it. In 9 cases of error rates and 15 cases of network results it was between 92 and 99.5 %. The part for maps runs before every release.</p>
+
+<h2 id="limits">Limits</h2>
+<ul>
+  <li>With two repeats an interval is so wide that it is of no use. Take five or more.</li>
+  <li>A point without any path stays without signal. No error in dB can bring it back.</li>
+  <li>The band of a map holds for one point at a time. For an area use <code>coverage</code>.</li>
+  <li>How far apart two places still err alike, and how much two base stations err alike at one place, are choices of Propagon when you do not give them. They hardly change the band at a point, but they change the interval of an area.</li>
+</ul>
+<p>Program: <a href="../api/propagon.uncertainty/">propagon.uncertainty</a>. Try <a href="https://github.com/propagon/propagon/blob/main/examples/89_error_bars.py">example 89</a>.</p>
+<script src="../../assets/charts.js"></script>
+<script>
+PGCharts.lineChart(document.getElementById('eb-c1'), { title: 'Average spectral efficiency and its 95 % interval over the number of user drops', xLabel: 'User drops', yLabel: 'Spectral efficiency (bit/s/Hz)', unit: 'bit/s/Hz', xRange: [3, 30], yRange: [1, 3.2], directLabels: false,
+  series: [{ name: 'Mean of the drops so far', x: [3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30], y: [2.051,2.122,2.121,2.182,2.223,2.231,2.313,2.37,2.375,2.38,2.411,2.422,2.425,2.421,2.423,2.438,2.435,2.432,2.435,2.458,2.463,2.44,2.436,2.452,2.446,2.443,2.448,2.45], color: '#338ced' },
+    { name: 'Mean of 400 drops', x: [3, 30], y: [2.434, 2.434], color: '#e76624', dash: true }],
+  areas: [{ name: '95 % interval', color: '#338ced', x: [3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,30,29,28,27,26,25,24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3], y: [1.177,1.612,1.776,1.878,1.959,2.009,2.045,2.102,2.135,2.163,2.202,2.229,2.246,2.255,2.267,2.289,2.294,2.299,2.309,2.329,2.339,2.313,2.314,2.331,2.329,2.33,2.339,2.345,2.555,2.557,2.556,2.563,2.573,2.557,2.567,2.586,2.586,2.561,2.565,2.576,2.587,2.578,2.587,2.604,2.616,2.62,2.596,2.615,2.639,2.582,2.453,2.487,2.486,2.466,2.632,2.924] }] });
+</script>

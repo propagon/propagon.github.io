@@ -1,0 +1,85 @@
+<p class="crumb-mod"><code>from propagon.underground import places</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/underground/places.py">propagon/underground/places.py</a></p>
+<p>Ready-made places under the ground: metro, road and railway tunnels, mines, caves, fields, and the Moon and Mars.</p>
+<p>:</p>
+<pre><code class="language-python">from propagon import underground as ug
+
+list(ug.places())                                  # their short names
+metro = ug.place("elizabeth-line")
+print(metro.what, metro.sizes, metro.source)       # what is published, what is assumed, and where it is from
+f = metro.line().solve(metro.fc, tx=metro.tx)
+f.loss(300, *metro.rx)                             # dB after 300 m
+metro.line(train=(200, 0))                         # the same tunnel with a train from 200 m on
+
+street = ug.place("moon-settlement")
+street.line().solve(2.4e9, tx=street.tx).branch(0, "left").loss(10, 0, 1.5)    # 10 m into the first side street
+ug.roof_loss(450e6, street.rock, street.roof)      # straight up through the rock
+
+field = ug.place("farm-field")
+field.earth().loss(field.fc, field.points["sensor"], [field.points["mast"]])</code></pre>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Place"><code>Place</code></a></td><td>class · One place. what it is, its sizes with what is published and what is assumed, source links. fc: the frequency (Hz) that is usual there.</td></tr>
+<tr><td><a href="#rock"><code>rock</code></a></td><td>Dry rock with the same loss tangent at all frequencies, as a material: a complex relative permittivity.</td></tr>
+<tr><td><a href="#places"><code>places</code></a></td><td>All Place by their short names; only those of a world ("earth", "moon", "mars") or a group ("trains", "roads", "mines", "caves", "science", "soil", "rescue", "worlds").</td></tr>
+<tr><td><a href="#place"><code>place</code></a></td><td>One Place by its short name.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Place" class="api-h"><span class="k">class</span>Place</h2>
+<div class="api-sig"><b>Place</b>(
+    id: str,
+    world: str,
+    group: str,
+    name: str,
+    what: str,
+    sizes: str,
+    source: tuple,
+    fc: float,
+    data: dict
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/underground/places.py#L65">source</a></p>
+<p>One place. <code>what</code> it is, its <code>sizes</code> with what is published and what is assumed, <code>source</code> links. <code>fc</code>: the frequency (Hz) that is usual there. Tunnels have <code>tx</code> and <code>rx</code>, antenna places <code>(y, z)</code>, and maybe a <code>roof</code>, metres of rock above; ground has named <code>points</code> <code>(x, y, z)</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Place.tunnel"><span class="k">property</span>tunnel</h3>
+<p>True for tunnels and caves, False for links through soil and rock.</p>
+<h3 class="api-m" id="Place.tx"><span class="k">property</span>tx</h3>
+
+<h3 class="api-m" id="Place.rx"><span class="k">property</span>rx</h3>
+
+<h3 class="api-m" id="Place.roof"><span class="k">property</span>roof</h3>
+
+<h3 class="api-m" id="Place.points"><span class="k">property</span>points</h3>
+
+<h3 class="api-m" id="Place.rock"><span class="k">property</span>rock</h3>
+<p>Material of the walls, or of the uppermost layer of the ground.</p>
+<h3 class="api-m" id="Place.shape"><span class="k">property</span>shape</h3>
+<p>Cross-section of the first piece.</p>
+<h3 class="api-m" id="Place.line">line</h3>
+<div class="api-sig"><b>line</b>(train=None, plain: bool = False) -&gt; Line</div>
+<p>The tunnel as a <a href="{{docs}}api/propagon.underground.line/#Line"><code>Line</code></a>. <code>train</code>: <code>(from, y)</code>, where the usual train of this place starts (m) and how far its middle is left of the middle of the tunnel. <code>plain</code>: take rectangles of the same area, which are solved faster.</p>
+<h3 class="api-m" id="Place.earth">earth</h3>
+<div class="api-sig"><b>earth</b>() -&gt; Earth</div>
+<p>The ground as an <a href="{{docs}}api/propagon.underground.earth/#Earth"><code>Earth</code></a>: that of this place, or a tunnel's rock under the open surface.</p>
+<h3 class="api-m" id="Place.coil">coil</h3>
+<div class="api-sig"><b>coil</b>(point: str) -&gt; Loop</div>
+<p>The usual coil of a rescue place, level at one of its <a href="{{docs}}api/propagon.link.iterative/#points"><code>points</code></a>. <code>data["power"]</code> has its power in W.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="rock" class="api-h"><span class="k">def</span>rock</h2>
+<div class="api-sig"><b>rock</b>(permittivity: float, loss_tangent: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/underground/places.py#L39">source</a></p>
+<p>Dry rock with the same loss tangent at all frequencies, as a material: a complex relative permittivity.</p>
+</div>
+<div class="api-obj">
+<h2 id="places" class="api-h"><span class="k">def</span>places</h2>
+<div class="api-sig"><b>places</b>(world: str | None = None, group: str | None = None) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/underground/places.py#L165">source</a></p>
+<p>All <a href="#Place"><code>Place</code></a> by their short names; only those of a <code>world</code> (<code>"earth"</code>, <code>"moon"</code>, <code>"mars"</code>) or a <code>group</code> (<code>"trains"</code>, <code>"roads"</code>, <code>"mines"</code>, <code>"caves"</code>, <code>"science"</code>, <code>"soil"</code>, <code>"rescue"</code>, <code>"worlds"</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="place" class="api-h"><span class="k">def</span>place</h2>
+<div class="api-sig"><b>place</b>(name: str) -&gt; Place</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/underground/places.py#L171">source</a></p>
+<p>One <a href="#Place"><code>Place</code></a> by its short name.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>

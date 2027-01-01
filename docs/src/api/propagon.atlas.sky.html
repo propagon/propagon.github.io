@@ -1,0 +1,180 @@
+<p class="crumb-mod"><code>from propagon.atlas import sky</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/sky.py">propagon/atlas/sky.py</a></p>
+<p>Satellite channels of real cities: the sky over a place, traced once.</p>
+<p>A satellite is so far away that its wave reaches a few city blocks as a plane wave. Two satellites in the same direction then give the same paths between the buildings, whatever their orbit: only the distance, the delay and the Doppler shift differ, and these follow from geometry. <a href="#city_sky"><code>city_sky</code></a> therefore traces a place once from directions all over the sky, and <a href="#Sky"><code>Sky</code></a> puts any satellite into it: a pass, a whole constellation, a geostationary satellite or a high-altitude platform, without tracing again.</p>
+<p>A sky file is a Propagon scenario file (<a href="{{docs}}api/propagon.atlas.format/"><code>propagon.atlas.format</code></a>) with</p>
+<ul><li>the transmitter set <code>"sky"</code>: one satellite per direction, at 600 km;</li><li>the receiver set <code>"street"</code>: users outdoors around the centre of the place. The buildings go on well beyond them, as a low satellite is shadowed by buildings a few streets away;</li><li>the paths of every direction and user at 2, 20 and 30 GHz (the S band and the two directions of the Ka band);</li><li>the array <code>sky/skyline</code>: how high the buildings reach (degrees) for every user in each of 360 azimuths, so line of sight is exact for every direction and not only for the traced ones.</li></ul>
+<pre><code class="language-python">&gt;&gt;&gt; from propagon import atlas, Constellation
+&gt;&gt;&gt; sky = atlas.Sky.open("havana-sky.pgs")
+&gt;&gt;&gt; con = atlas.example_constellation("leo-550")
+&gt;&gt;&gt; f = sky.fly(con, 2e9, times=range(0, 600))     # the highest satellite, every second for ten minutes
+&gt;&gt;&gt; f.gain_db.shape, f.los.mean(), f.doppler_hz    # (users, times)
+&gt;&gt;&gt; ch = f.paths(120).to_channel(rx_array=...)     # the paths of all users after 120 s</code></pre>
+<p>Azimuths run counter-clockwise from east, as in <a href="{{docs}}api/propagon.orbit/"><code>propagon.orbit</code></a>. The stored paths are clear sky without the air; <a href="#Sky.fly"><code>Sky.fly</code></a> adds the gas loss (ITU-R P.676). Not included: trees, vehicles and people, rain and clouds, the ionosphere, and users indoors.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Sky"><code>Sky</code></a></td><td>class · A sky file, ready for any satellite. Sky(scenario) or Sky.open(name or path).</td></tr>
+<tr><td><a href="#Flight"><code>Flight</code></a></td><td>class · What the users of a Sky receive from the serving satellite over time. Arrays are (users, times) or (times,).</td></tr>
+<tr><td><a href="#example_constellation"><code>example_constellation</code></a></td><td>One of CONSTELLATIONS as a Constellation, for passes that look real.</td></tr>
+<tr><td><a href="#sky_directions"><code>sky_directions</code></a></td><td>(azimuth, elevation) in degrees of the directions to trace: n_azimuth near the horizon and fewer higher up, where they lie closer together (at least 6), so that neighbours are about 360 / n_azimuth degrees apart; and …</td></tr>
+<tr><td><a href="#sky_satellites"><code>sky_satellites</code></a></td><td>One satellite at altitude_km in every direction, seen from the centre of the place (spherical Earth).</td></tr>
+<tr><td><a href="#skyline"><code>skyline</code></a></td><td>The highest elevation (degrees) at which something stands in the way, for every user and azimuth, (users, n_azimuth); 0 where the view is free down to the horizon. tracer: a RayTracer.</td></tr>
+<tr><td><a href="#street_users"><code>street_users</code></a></td><td>Up to n users outdoors within radius_m of the centre, drawn from a grid.</td></tr>
+<tr><td><a href="#city_sky"><code>city_sky</code></a></td><td>Trace the sky over a place (see the module notes) and return it as a Scenario.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Sky" class="api-h"><span class="k">class</span>Sky</h2>
+<div class="api-sig"><b>Sky</b>(scenario: Scenario)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/sky.py#L174">source</a></p>
+<p>A sky file, ready for any satellite. <code>Sky(scenario)</code> or <code>Sky.open(name or path)</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Sky.open"><span class="k">classmethod</span>open</h3>
+<div class="api-sig"><b>open</b>(path, **kw) -&gt; 'Sky'</div>
+
+<h3 class="api-m" id="Sky.carriers"><span class="k">property</span>carriers</h3>
+
+<h3 class="api-m" id="Sky.los">los</h3>
+<div class="api-sig"><b>los</b>(azimuth, elevation) -&gt; np.ndarray</div>
+<p>Whether each user sees a satellite at <code>azimuth</code>, <code>elevation</code> (degrees, scalars or <code>(T,)</code>): <code>(users, T)</code>.</p>
+<h3 class="api-m" id="Sky.nearest">nearest</h3>
+<div class="api-sig"><b>nearest</b>(azimuth, elevation, los=None) -&gt; np.ndarray</div>
+<p>The traced direction that stands for each satellite direction and user, <code>(users, T)</code>: the closest one where the user has the same line of sight (or none), if there is one less than 20 degrees further away.</p>
+<h3 class="api-m" id="Sky.view">view</h3>
+<div class="api-sig"><b>view</b>(satellites, times=0.0, min_elevation_deg: float = 10.0) -&gt; dict</div>
+<p>The serving satellite over time: the highest one of a <a href="{{docs}}api/propagon.orbit/#Constellation"><code>Constellation</code></a> at <code>times</code> (seconds after its epoch, or UTC times), <code>dict(index, position (T, 3), velocity (T, 3), azimuth, elevation, times)</code> in local metres.</p>
+<h3 class="api-m" id="Sky.fly">fly</h3>
+<div class="api-sig"><b>fly</b>(
+    satellites,
+    fc: float,
+    times=0.0,
+    min_elevation_deg: float = 10.0,
+    gas: bool = True,
+    user_velocity=(0.0, 0.0, 0.0)
+)</div>
+<p>The channels of all users while satellites pass, as a <a href="#Flight"><code>Flight</code></a>.</p>
+<p><code>satellites</code>: a <a href="{{docs}}api/propagon.orbit/#Constellation"><code>Constellation</code></a> (the highest satellite above <code>min_elevation_deg</code> serves), or a <code>dict(position=(T, 3), velocity=(T, 3))</code> in local metres east, north and up of the centre of the place, for one satellite or platform. <code>fc</code>: one of the traced carriers. <code>gas</code>: add the loss in the air. <code>user_velocity</code>: m/s, for the Doppler shift (the users stay where they are).</p>
+<h3 class="api-m" id="Sky.statistics">statistics</h3>
+<div class="api-sig"><b>statistics</b>(fc: float) -&gt; list</div>
+<p>Per traced elevation, over all azimuths and users: share of line of sight and the loss in excess of free space (dB, without the air) of all users and of those without line of sight, 10, 50 and 90 % points.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Flight" class="api-h"><span class="k">class</span>Flight</h2>
+<div class="api-sig"><b>Flight</b>(
+    sky: Sky,
+    fc: float,
+    times: np.ndarray,
+    satellite: np.ndarray,
+    azimuth: np.ndarray,
+    elevation: np.ndarray,
+    position: np.ndarray,
+    velocity: np.ndarray,
+    los: np.ndarray,
+    gain_db: np.ndarray,
+    delay_s: np.ndarray,
+    doppler_hz: np.ndarray,
+    delay_spread_s: np.ndarray,
+    k_factor_db: np.ndarray,
+    direction: np.ndarray,
+    air_db: np.ndarray,
+    user_velocity: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/sky.py#L306">source</a></p>
+<p>What the users of a <a href="#Sky"><code>Sky</code></a> receive from the serving satellite over time. Arrays are <code>(users, times)</code> or <code>(times,)</code>.</p>
+<p><code>gain_db</code>: path gain with isotropic antennas (powers of all paths added, both polarizations averaged); <code>los</code>; <code>delay_s</code> of the straight way; <code>doppler_hz</code>; <code>delay_spread_s</code>; <code>k_factor_db</code>: line of sight over all other paths; <code>satellite</code>: index of the serving satellite (-1: none in view, gain <code>-inf</code>); <code>air_db</code>: gas loss, part of <code>gain_db</code>. <code>paths</code> gives the full paths.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Flight.handovers">handovers</h3>
+<div class="api-sig"><b>handovers</b>() -&gt; int</div>
+<p>How often the serving satellite changes to another one.</p>
+<h3 class="api-m" id="Flight.paths">paths</h3>
+<div class="api-sig"><b>paths</b>(t: int)</div>
+<p>The paths of all users at time index <code>t</code>, as a <a href="{{docs}}api/propagon.raytrace/#Paths"><code>propagon.raytrace.Paths</code></a> (<code>to_channel</code> applies antenna arrays).</p>
+<p>The paths around the buildings are those of the traced direction, moved to the distance of this satellite; the line of sight is exact. The gas loss is in the amplitudes.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="example_constellation" class="api-h"><span class="k">def</span>example_constellation</h2>
+<div class="api-sig"><b>example_constellation</b>(name: str = 'leo-550', epoch='2027-01-01T00:00:00Z')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/sky.py#L58">source</a></p>
+<p>One of <code>CONSTELLATIONS</code> as a <a href="{{docs}}api/propagon.orbit/#Constellation"><code>Constellation</code></a>, for passes that look real.</p>
+</div>
+<div class="api-obj">
+<h2 id="sky_directions" class="api-h"><span class="k">def</span>sky_directions</h2>
+<div class="api-sig"><b>sky_directions</b>(elevations=SKY_ELEVATIONS, n_azimuth: int = 24, zenith: bool = True)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/sky.py#L73">source</a></p>
+<p><code>(azimuth, elevation)</code> in degrees of the directions to trace: <code>n_azimuth</code> near the horizon and fewer higher up, where they lie closer together (at least 6), so that neighbours are about <code>360 / n_azimuth</code> degrees apart; and the zenith.</p>
+</div>
+<div class="api-obj">
+<h2 id="sky_satellites" class="api-h"><span class="k">def</span>sky_satellites</h2>
+<div class="api-sig"><b>sky_satellites</b>(
+    azimuth,
+    elevation,
+    altitude_km: float = SKY_ALTITUDE_KM,
+    name: str = 'sky'
+) -&gt; DeviceSet</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/sky.py#L86">source</a></p>
+<p>One satellite at <code>altitude_km</code> in every direction, seen from the centre of the place (spherical Earth).</p>
+</div>
+<div class="api-obj">
+<h2 id="skyline" class="api-h"><span class="k">def</span>skyline</h2>
+<div class="api-sig"><b>skyline</b>(
+    tracer,
+    users,
+    n_azimuth: int = 360,
+    resolution: float = 0.1,
+    reach: float = 5000.0
+) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/sky.py#L94">source</a></p>
+<p>The highest elevation (degrees) at which something stands in the way, for every user and azimuth, <code>(users, n_azimuth)</code>; 0 where the view is free down to the horizon. <code>tracer</code>: a <a href="{{docs}}api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="street_users" class="api-h"><span class="k">def</span>street_users</h2>
+<div class="api-sig"><b>street_users</b>(
+    scene,
+    radius_m: float = 100.0,
+    n: int = 120,
+    height: float = 1.5,
+    spacing: float = 4.0,
+    seed: int = 0
+) -&gt; DeviceSet</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/sky.py#L122">source</a></p>
+<p>Up to <code>n</code> users outdoors within <code>radius_m</code> of the centre, drawn from a grid.</p>
+</div>
+<div class="api-obj">
+<h2 id="city_sky" class="api-h"><span class="k">def</span>city_sky</h2>
+<div class="api-sig"><b>city_sky</b>(
+    name: str,
+    lat: float,
+    lon: float,
+    *,
+    reach_m: float = 400.0,
+    radius_m: float = 100.0,
+    n_users: int = 120,
+    carriers=SKY_CARRIERS,
+    elevations=SKY_ELEVATIONS,
+    n_azimuth: int = 24,
+    heights='library',
+    glass_height: float = 40.0,
+    tracer: dict | None = None,
+    max_paths: int = 10,
+    threshold_db: float = 30.0,
+    scene=None,
+    attribution=(),
+    meta=None,
+    cache_dir=None,
+    seed: int = 0,
+    progress=None,
+    out=None
+) -&gt; Scenario</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/sky.py#L134">source</a></p>
+<p>Trace the sky over a place (see the module notes) and return it as a <a href="{{docs}}api/propagon.atlas.format/#Scenario"><code>Scenario</code></a>.</p>
+<p>The scene is a square of half side <code>reach_m</code> with its terrain and real building heights where open data has them (<code>heights</code>, as in <a href="{{docs}}api/propagon.atlas.city/#city_scene"><code>city_scene</code></a>), and the users stand within <code>radius_m</code> of its centre. <code>scene</code> takes a scene of your own. Each link keeps its <code>max_paths</code> strongest paths within <code>threshold_db</code> of the strongest one, with the power of the scattered paths left out put on those that stay.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SKY_CARRIERS"><td><code>SKY_CARRIERS</code></td><td><code>(2000000000.0, 20000000000.0, 30000000000.0)</code></td></tr>
+<tr id="SKY_ELEVATIONS"><td><code>SKY_ELEVATIONS</code></td><td><code>(10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0)</code></td></tr>
+<tr id="SKY_ALTITUDE_KM"><td><code>SKY_ALTITUDE_KM</code></td><td><code>600.0</code></td></tr>
+<tr id="SKYLINE"><td><code>SKYLINE</code></td><td><code>'sky/skyline'</code></td></tr>
+<tr id="CONSTELLATIONS"><td><code>CONSTELLATIONS</code></td><td><code>{'leo-550': (550.0, 53.0, 72, 22, 39, 360.0), 'leo-630': (630.0, 51.9, 34, 34, 17, 360....</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>

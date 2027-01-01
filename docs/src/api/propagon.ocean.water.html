@@ -1,0 +1,95 @@
+<p class="crumb-mod"><code>from propagon.ocean import water</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/water.py">propagon/ocean/water.py</a></p>
+<p>Sea water: speed of sound, density, absorption of sound, conductivity and permittivity, and columns of water.</p>
+<ul><li>speed of sound: Chen and Millero (1977) as in UNESCO Technical Papers in Marine Science 44 (Fofonoff and Millard, 1983), for 0 to 40 g/kg of salt, 0 to 40 degrees Celsius and 0 to 10,000 m; pressure from depth and latitude after the same report;</li><li>density at the surface: the equation of state of 1980 (same report);</li><li>absorption of sound: Francois and Garrison, J. Acoust. Soc. Am. 72, 896 and 1879 (1982), 200 Hz to 1 MHz; Thorp's short formula;</li><li>permittivity and conductivity: Recommendation ITU-R P.527-6 (09/2021), section 5.1.2, up to 1,000 GHz.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#WaterColumn"><code>WaterColumn</code></a></td><td>class · Water over the depth: depth in m from the surface down, temperature in degrees Celsius, salinity in g/kg.</td></tr>
+<tr><td><a href="#pressure"><code>pressure</code></a></td><td>Pressure of the water in bar at a depth in m, without the air on top.</td></tr>
+<tr><td><a href="#sound_speed"><code>sound_speed</code></a></td><td>Speed of sound in m/s from the temperature in degrees Celsius, the salt in g/kg and the depth in m.</td></tr>
+<tr><td><a href="#density"><code>density</code></a></td><td>Density of water at the surface in kg/m3.</td></tr>
+<tr><td><a href="#absorption"><code>absorption</code></a></td><td>Absorption of sound in dB per km at fc in Hz: boric acid, magnesium sulphate and the water itself.</td></tr>
+<tr><td><a href="#thorp"><code>thorp</code></a></td><td>Thorp's formula for the absorption in dB per km: 4 degrees Celsius, 1,000 m deep, below 50 kHz.</td></tr>
+<tr><td><a href="#conductivity"><code>conductivity</code></a></td><td>Conductivity in S/m (P.527-6 equations (22) to (27)).</td></tr>
+<tr><td><a href="#permittivity"><code>permittivity</code></a></td><td>Complex relative permittivity eps' - j eps'' (P.527-6 equations (14) to (27)). sigma: a measured conductivity in S/m.</td></tr>
+<tr><td><a href="#munk"><code>munk</code></a></td><td>The deep sea of Munk, J. Acoust. Soc. Am. 55, 220 (1974): the speed of sound is lowest at the depth axis.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="WaterColumn" class="api-h"><span class="k">class</span>WaterColumn</h2>
+<div class="api-sig"><b>WaterColumn</b>(
+    depth: np.ndarray,
+    temperature: np.ndarray,
+    salinity: np.ndarray | float = 35.0,
+    latitude: float = 45.0,
+    ph: float = 8.0,
+    speed: np.ndarray | None = None,
+    source: str = ''
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/water.py#L128">source</a></p>
+<p>Water over the depth: <code>depth</code> in m from the surface down, <code>temperature</code> in degrees Celsius, <code>salinity</code> in g/kg.</p>
+<p><code>speed</code> in m/s replaces the computed speed of sound. Above the first and below the last depth, temperature and salt stay the same and the speed goes on with the pressure.</p>
+<div class="api-meth">
+<h3 class="api-m" id="WaterColumn.sound_speed">sound_speed</h3>
+<div class="api-sig"><b>sound_speed</b>(depth)</div>
+<p>Speed of sound in m/s at any depth.</p>
+<h3 class="api-m" id="WaterColumn.at">at</h3>
+<div class="api-sig"><b>at</b>(depth)</div>
+<p>Temperature and salinity at a depth.</p>
+<h3 class="api-m" id="WaterColumn.absorption">absorption</h3>
+<div class="api-sig"><b>absorption</b>(fc, depth)</div>
+<p>Absorption of sound in dB per km at a depth.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="pressure" class="api-h"><span class="k">def</span>pressure</h2>
+<div class="api-sig"><b>pressure</b>(depth, latitude: float = 45.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/water.py#L20">source</a></p>
+<p>Pressure of the water in bar at a <code>depth</code> in m, without the air on top.</p>
+</div>
+<div class="api-obj">
+<h2 id="sound_speed" class="api-h"><span class="k">def</span>sound_speed</h2>
+<div class="api-sig"><b>sound_speed</b>(temperature, salinity=35.0, depth=0.0, latitude: float = 45.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/water.py#L33">source</a></p>
+<p>Speed of sound in m/s from the temperature in degrees Celsius, the salt in g/kg and the depth in m.</p>
+</div>
+<div class="api-obj">
+<h2 id="density" class="api-h"><span class="k">def</span>density</h2>
+<div class="api-sig"><b>density</b>(temperature=10.0, salinity=35.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/water.py#L49">source</a></p>
+<p>Density of water at the surface in kg/m3.</p>
+</div>
+<div class="api-obj">
+<h2 id="absorption" class="api-h"><span class="k">def</span>absorption</h2>
+<div class="api-sig"><b>absorption</b>(fc, temperature=10.0, salinity=35.0, depth=0.0, ph=8.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/water.py#L58">source</a></p>
+<p>Absorption of sound in dB per km at <code>fc</code> in Hz: boric acid, magnesium sulphate and the water itself.</p>
+</div>
+<div class="api-obj">
+<h2 id="thorp" class="api-h"><span class="k">def</span>thorp</h2>
+<div class="api-sig"><b>thorp</b>(fc)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/water.py#L72">source</a></p>
+<p>Thorp's formula for the absorption in dB per km: 4 degrees Celsius, 1,000 m deep, below 50 kHz.</p>
+</div>
+<div class="api-obj">
+<h2 id="conductivity" class="api-h"><span class="k">def</span>conductivity</h2>
+<div class="api-sig"><b>conductivity</b>(temperature=15.0, salinity=35.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/water.py#L78">source</a></p>
+<p>Conductivity in S/m (P.527-6 equations (22) to (27)).</p>
+</div>
+<div class="api-obj">
+<h2 id="permittivity" class="api-h"><span class="k">def</span>permittivity</h2>
+<div class="api-sig"><b>permittivity</b>(fc, temperature: float = 15.0, salinity: float = 35.0, sigma=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/water.py#L88">source</a></p>
+<p>Complex relative permittivity <code>eps' - j eps''</code> (P.527-6 equations (14) to (27)). <code>sigma</code>: a measured conductivity in S/m.</p>
+</div>
+<div class="api-obj">
+<h2 id="munk" class="api-h"><span class="k">def</span>munk</h2>
+<div class="api-sig"><b>munk</b>(
+    depth: float = 5000.0,
+    axis: float = 1300.0,
+    speed: float = 1500.0,
+    step: float = 50.0
+) -&gt; WaterColumn</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/ocean/water.py#L195">source</a></p>
+<p>The deep sea of Munk, J. Acoust. Soc. Am. 55, 220 (1974): the speed of sound is lowest at the depth <code>axis</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>

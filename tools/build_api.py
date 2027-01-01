@@ -22,7 +22,8 @@ private module (such as propagon.link.engine._core) are documented on the packag
 
 Docstrings are numpydoc-style: sections underlined with dashes ("Parameters" and so on),
 "name : description" entries, ``code``, and :class:`~propagon.x.Y` cross-references, which
-become links.
+become links. A function with ``@study(...)`` above it (propagon.studies) gets its question, its method
+and a table of its settings from that line.
 """
 import argparse
 import ast
@@ -54,9 +55,13 @@ GROUPS = [  # (title, package prefix) in sidebar order; the first match wins
     ("API · propagon.benchmarks", "propagon.benchmarks"),
     ("API · propagon.multimodal", "propagon.multimodal"),
     ("API · propagon.twin", "propagon.twin"),
+    ("API · propagon.studies", "propagon.studies"),
+    ("API · propagon.underground", "propagon.underground"),
+    ("API · propagon.ocean", "propagon.ocean"),
     ("API · propagon", "propagon"),
 ]
-GROUP_ORDER = ["API · propagon", "API · propagon.ai", "API · propagon.atlas", "API · propagon.multimodal", "API · propagon.twin", "API · propagon.benchmarks",
+GROUP_ORDER = ["API · propagon", "API · propagon.studies", "API · propagon.ai", "API · propagon.atlas", "API · propagon.underground",
+               "API · propagon.ocean", "API · propagon.multimodal", "API · propagon.twin", "API · propagon.benchmarks",
                "API · propagon.link", "API · propagon.link.engine", "API · propagon.system", "API · propagon.imt2030",
                "API · propagon.stack", "API · propagon.oran", "API · propagon.cosim", "API · propagon.hil"]
 
@@ -205,6 +210,7 @@ class Module:
         self.consts = []         # (name, value, line, comment)
         self.reexports = []      # (name, from module)
         self.submods = []
+        self.values = {t.id: n.value for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
         explicit = None
         for n in tree.body:
             if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__all__" for t in n.targets):
@@ -221,6 +227,7 @@ class Module:
                 mod = ".".join(base + ([n.module] if n.module else []))
                 for a in n.names:
                     imported[a.asname or a.name] = (mod, a.name)
+        self.imported = imported
         public = (lambda k: k in explicit) if explicit is not None else (lambda k: not k.startswith("_"))
         defined = set()
         for n in tree.body:
@@ -236,6 +243,12 @@ class Module:
                     if isinstance(t, ast.Name) and t.id.isupper() and public(t.id) and t.id != "__all__" and n.value is not None:
                         self.consts.append((t.id, const_value(n.value), n.lineno))
                         defined.add(t.id)
+        studies = [o for o in self.objs if "study" in deco_names(o.node)]
+        if studies:                       # the other functions of such a module are steps of the study, not API
+            self.objs, self.consts = studies, []
+            for o in studies:
+                o.study = next(d for d in o.node.decorator_list if isinstance(d, ast.Call) and ast.unparse(d.func).split(".")[-1] == "study")
+                o.doc = o.doc or "\n\n".join(ast.literal_eval(a) for a in o.study.args[1:3])
         # names taken from other modules of the package
         for k, (mod, orig) in imported.items():
             if k in defined or k.startswith("_"):
@@ -614,6 +627,85 @@ def summary(doc):
     return s
 
 
+# ---------------------------------------------------------------- ready-made studies
+
+FIELDS = {"Setting": ("key", "value", "help", "unit", "lo", "hi", "options"), "Rows": ("key", "help", "columns", "rows")}
+PLAIN = {"tuple": tuple, "list": list, "dict": dict, "sorted": sorted}
+
+
+def value_of(node, mod, mods):
+    """What an expression of the source stands for, without running it: constants, lists, dicts, slices, and names of this or
+    another module of the package. ``Setting`` and ``Rows`` come back as dicts. ValueError for anything beyond that."""
+    def go(n):
+        return value_of(n, mod, mods)
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, (ast.Tuple, ast.List)):
+        out = []
+        for e in node.elts:
+            out += list(go(e.value)) if isinstance(e, ast.Starred) else [go(e)]
+        return out if isinstance(node, ast.List) else tuple(out)
+    if isinstance(node, ast.Dict):
+        out = {}
+        for k, v in zip(node.keys, node.values):
+            out.update(go(v) if k is None else {go(k): go(v)})
+        return out
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        return -go(node.operand)
+    if isinstance(node, ast.Subscript):
+        i = node.slice
+        i = slice(*(go(x) if x else None for x in (i.lower, i.upper, i.step))) if isinstance(i, ast.Slice) else go(i)
+        return go(node.value)[i]
+    if isinstance(node, ast.Name):
+        if node.id in mod.values:
+            return go(mod.values[node.id])
+        other, name = mod.imported.get(node.id, ("", ""))
+        if other in mods and name in mods[other].values:
+            return value_of(mods[other].values[name], mods[other], mods)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in {**FIELDS, **PLAIN}:
+        args, kw, f = [go(a) for a in node.args], {}, node.func.id
+        for k in node.keywords:
+            kw.update(go(k.value) if k.arg is None else {k.arg: go(k.value)})
+        return {**dict(zip(FIELDS[f], args)), **kw} if f in FIELDS else PLAIN[f](*args, **kw)
+    raise ValueError(f"{mod.rel}:{getattr(node, 'lineno', 0)}: {ast.unparse(node)} is not plain data")
+
+
+def plain_text(v):
+    """A value as a setup file has it, for a table."""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (list, tuple)):
+        return ", ".join(plain_text(x) for x in v)
+    return f"{v:g}" if isinstance(v, float) else str(v)
+
+
+def settings_html(rows):
+    out = ['<div class="table-wrap"><table class="api-table"><thead><tr><th>Setting</th><th>As it comes</th><th>What it is</th><th>Allowed</th></tr></thead><tbody>']
+    for s in rows:
+        v, unit, lo, hi = plain_text(s["value"]), s.get("unit", ""), s.get("lo"), s.get("hi")
+        ok = (", ".join(s["options"]) if s.get("options") else "true, false" if isinstance(s["value"], bool) else
+              f"{lo:g} to {hi:g}" if lo is not None and hi is not None else "")
+        out.append(f'<tr><td><code>{esc(s["key"])}</code></td><td>{esc(v) or "empty"}{" " + esc(unit) if v and unit else ""}</td>'
+                   f'<td>{esc(s["help"])}</td><td>{esc(ok)}</td></tr>')
+    return "".join(out) + "</tbody></table></div>"
+
+
+def study_html(o, mod, mods):
+    """How to run a study, and its settings."""
+    given = dict(zip(("key", "question", "about", "settings", "rows"), o.study.args), **{k.arg: k.value for k in o.study.keywords})
+    part = {k: value_of(given[k], mod, mods) if k in given else () for k in ("key", "settings", "rows")}
+    key = esc(part["key"])
+    out = [f'<pre><code class="language-python">from propagon import studies\n\nr = studies.run("{key}")          # as it comes, or with settings of your own by name\n'
+           f'print(r.answer)\nr.save("study-{key}")             # the report, with charts and tables</code></pre>',
+           f'<p>On the command line, <code>propagon study run {key}</code> runs it as it comes, and <code>propagon study new {key}</code> writes a setup file for you to change.</p>',
+           '<p class="api-sec">Settings</p>', settings_html(part["settings"])]
+    for r in part["rows"]:
+        names = [x["name"] for x in r["rows"] if "name" in x]
+        out += [f'<p class="api-sec">{esc(r["key"])}</p>',
+                f'<p>{esc(r["help"])}{" As it comes: " + esc(", ".join(names)) + "." if names else ""} Each one has these settings:</p>', settings_html(r["columns"])]
+    return "\n".join(out)
+
+
 # ---------------------------------------------------------------- pages
 
 def sig_html(name, parts, ret="", call=True):
@@ -654,6 +746,8 @@ def render_obj(o, idx, mod, rel_of):
         out.append(sig_html(o.name, o.sig, o.ret))
         out.append(f'<p class="api-bases">{src_link(o, rel)}</p>')
     out.append(render_doc(o.doc, idx, o.module, page) or '<p class="api-nodoc">No description yet.</p>')
+    if getattr(o, "study", None) is not None:
+        out.append(study_html(o, mod, idx.mods))
     if getattr(o, "init_doc", ""):
         out.append(render_doc(o.init_doc, idx, o.module, page))
     if o.members:
@@ -739,7 +833,7 @@ def build(src):
                     rows.append(f'<tr><td><a href="../{mod}/"><code>{esc(k)}</code></a></td><td>Module: {esc(summary(mods[mod].doc))}</td></tr>')
             if rows:
                 parts.append(f'<h2 id="names">Names in <code>{name}</code></h2>\n<p>Imported here from the submodules, so <code>{name}.{m.reexports[0][0]}</code> works; each links to its documentation.</p>\n<table class="api-list"><tbody>' + "".join(rows) + "</tbody></table>")
-        if classes or funcs or m.consts:
+        if (classes or funcs or m.consts) and not any(hasattr(o, "study") for o in funcs):       # a study is alone on its page
             parts.append('<h2 id="contents">Contents</h2>\n<table class="api-list"><tbody>')
             for o in classes + funcs:
                 parts.append(f'<tr><td><a href="#{o.anchor}"><code>{esc(o.name)}</code></a></td><td>{"class · " if o.kind == "class" else ""}{esc(summary(o.doc))}</td></tr>')

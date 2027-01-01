@@ -1,0 +1,81 @@
+<p>You have your own formula for the loss in a harbour, statistics from a measurement, or a program that computes paths. Give it a name, and that name works wherever the name of a standard scenario such as <code>"UMa"</code> works: in links, networks, coverage maps, setup files and <a href="../studies/">ready-made studies</a>. Nothing in Propagon has to be changed.</p>
+<div class="callout"><b>This code needs the next version of Propagon</b><p>Version 9.3.1, which <code>pip install propagon</code> gives you today, does not have <code>propagon.models</code> yet.</p></div>
+<pre><code>propagon model new "My town"          # writes my_town.py, a complete model to change
+propagon model check my_town.py       # tries it and says what is wrong</code></pre>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>You have</th><th>Write</th><th>Use it as</th></tr></thead><tbody>
+  <tr><td>Formulas or measured statistics</td><td>a class with <code>@models.channel_model</code></td><td>a scenario, by its name</td></tr>
+  <tr><td>A program that computes paths: a ray tracer, a trained network, measured paths</td><td>a function with <code>@models.path_model</code></td><td><code>models.tracer(name)</code>, in the place of the ray tracer</td></tr>
+</tbody></table></div>
+
+<h2 id="formulas">Formulas and statistics</h2>
+<pre><code>import numpy as np
+from propagon import models
+
+@models.channel_model("Harbour", like="UMi", source="Measured in 2026", frequency_ghz=(3.3, 3.8))
+class Harbour:
+    def line_of_sight(self, link):                      # probability, 0 to 1
+        return np.exp(-link.distance_2d / 400)
+
+    def path_loss(self, link):                          # dB, and the shadowing in dB
+        n = np.where(link.los, 20.5, 31.0)
+        loss = 32.4 + n * np.log10(link.distance_3d) + 20 * np.log10(link.frequency_ghz)
+        return loss, np.where(link.los, 3.0, 6.0)
+
+    def parameters(self, link):                         # what differs from "UMi"
+        return dict(DS=(-6.9, 0.3), n_clusters=8) if link.state == "LOS" else {}</code></pre>
+<p>Every method can be left out, and <code>like</code> names the scenario that answers for the rest. A model with only <code>path_loss</code> is a complete model. The first two methods are asked about many links at once, so write <code>np.where(link.los, a, b)</code> instead of <code>if</code>.</p>
+<p><code>link</code> has <code>distance_2d</code>, <code>distance_3d</code>, <code>station_height</code> and <code>user_height</code> in metres, and <code>frequency_ghz</code>. For users inside a building <code>path_loss</code> gives the loss outside, and Propagon adds the walls.</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>In <code>parameters</code></th><th>Meaning</th></tr></thead><tbody>
+  <tr><td><code>DS</code>, <code>ASD</code>, <code>ASA</code>, <code>ZSD</code>, <code>ZSA</code></td><td>Mean and standard deviation of the base-10 logarithm of the delay spread in seconds and of the angle spreads in degrees, as in Table 7.5-6 of TR 38.901. 100 ns is <code>-7</code></td></tr>
+  <tr><td><code>K</code>, <code>XPR</code></td><td>Mean and standard deviation of the K factor and of the cross-polarization ratio in dB</td></tr>
+  <tr><td><code>n_clusters</code>, <code>n_rays</code>, <code>r_tau</code> and others</td><td>Numbers, as in <a href="../api/propagon.scenarios.tr38901/#LinkParams"><code>LinkParams</code></a></td></tr>
+  <tr><td><code>correlations</code>, <code>correlation_distances</code></td><td>Such as <code>{"DS_ASA": 0.6}</code>, and <code>{"DS": 30}</code> in metres</td></tr>
+</tbody></table></div>
+<p>Then use the name:</p>
+<pre><code>import propagon as pg
+from propagon import studies
+from propagon.system import Network
+
+sites, x = [pg.Site([0, 0, 20])], np.linspace(-500, 500, 51)
+pg.Simulation("Harbour", fc=3.5e9)                                            # links and tracks
+Network.hexagonal(isd=300, scenario="Harbour", fc=3.5e9)                      # the network simulator
+pg.coverage_map(sites, x, x, fc=3.5e9, method="3gpp", scenario="Harbour")     # coverage maps
+studies.run("spacing", channel_model="Harbour", quick=True)                   # ready-made studies</code></pre>
+<p>Outside the band in <code>frequency_ghz</code> Propagon warns that the model is stretched beyond its data. The text in <code>source</code> is shown in reports.</p>
+
+<h2 id="paths">A program that computes paths</h2>
+<pre><code>@models.path_model("Two rays")
+def two_rays(tx, rx, fc, rng):                          # one link: two places in metres, the carrier in Hz
+    down = np.array([1, 1, -1])
+    ways = np.array([rx - tx, rx * down - tx])          # direct, and to the mirror image below the water
+    back = np.array([tx - rx, tx * down - rx])
+    d = np.linalg.norm(ways, axis=1)
+    gain = -20 * np.log10(4 * np.pi * d * fc / 299_792_458.0) - np.array([0.0, 1.0])
+    return models.rays(gain, d / 299_792_458.0, ways, back, los=[True, False], phase_deg=[0, 180])
+
+t = models.tracer("Two rays", seed=1)
+paths = t.trace([0, 0, 20], [[80, 0, 1.5]], 3.5e9)      # Paths, as from the ray tracer
+pg.coverage_map(sites, x, x, fc=3.5e9, tracer=t)
+
+from propagon.system import rt_link_budget, rt_users    # the network simulator
+net = Network.from_sites([pg.Site([0, 0, 20]), pg.Site([400, 0, 20])], fc=3.5e9, bandwidth=20e6)
+rt_link_budget(net, rt_users(n=20, area=((20, 380), (-100, 100)), seed=1), tracer=t)</code></pre>
+<p><code>models.rays</code> takes for every path its gain between antennas without gain, its whole time from antenna to antenna, and the directions in which it leaves and arrives, as vectors or as angles. Propagon adds the antennas, and the phase that comes from the length of the path. Take random numbers only from <code>rng</code>. The same link then gets the same numbers whenever it is asked for again.</p>
+
+<h2 id="files">Keep it in a file</h2>
+<p>Load the file in Python with <code>models.use("harbour.py")</code>, or name it on the command line:</p>
+<pre><code>propagon run setup.toml --models harbour.py
+propagon study run spacing --models harbour.py --set channel_model=Harbour</code></pre>
+<p>In a setup file the name goes where a scenario goes. A model that computes paths is <code>model = "paths"</code> with its name as <code>scenario</code>.</p>
+<p>A setup file can only name a model. It never loads a program by itself, so a setup from somebody else is safe to open. A model file is a program: use only those that you trust.</p>
+
+<h2 id="check">What the check finds</h2>
+<p><code>propagon model check</code> asks the model for distances from 10 m to 5 km, three frequencies and two heights of the user, and then runs a link and a small network. It finds wrong units and shapes, delays faster than light, directions the wrong way round, and random numbers that do not repeat. It also points out what is possible but odd, such as a loss far below that of free space.</p>
+<p>It cannot tell whether your model is true. Compare it with measurements for that: see <a href="../measurement-calibration/">calibration from measurements</a>.</p>
+
+<h2 id="limits">Limits</h2>
+<ul>
+  <li>The <a href="../isac/">sensing model</a> and the <a href="../ntn/">satellite tools</a> use their own standard scenarios.</li>
+  <li>The names on this page are a fixed interface: new options can come, and what is here keeps working.</li>
+</ul>
+<p>Program: <a href="../api/propagon.models/">propagon.models</a>. Try <a href="https://github.com/propagon/propagon/blob/main/examples/92_your_own_channel_model.py">example 92</a>. The whole description is in <a href="https://github.com/propagon/propagon/blob/main/docs/own-models.md">docs/own-models.md</a>.</p>

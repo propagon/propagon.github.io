@@ -1,0 +1,410 @@
+<p class="crumb-mod"><code>from propagon import deepspace</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py">propagon/deepspace.py</a></p>
+<p>Links between the Earth, the Moon, Mars and the other planets.</p>
+<p>:</p>
+<pre><code class="language-python">from propagon import deepspace as ds
+
+v = ds.view("mars", "2028-01-15")                 # as seen from the Earth
+v.light_time / 60, v.sun_angle                    # minutes, degrees between Mars and the Sun
+ds.conjunctions("2027-01-01", "2032-01-01")       # when the Sun stands in the way
+ds.sky("mars", 18.44, 77.45, "2028-01-15T12:00")  # Earth and Sun over Jezero crater
+
+link = ds.Link("mars", fc=8.42e9, power_w=100, tx_gain_dbi=46.7, station="34 m")
+link.budget("2028-01-15")["data_rate"]            # bit/s</code></pre>
+<p>Positions of the planets come from the approximate elements of JPL (Standish and Williams 1992, valid from 1800 to 2050), the Moon's from a short series fitted to JPL's ephemeris DE421 (<code>tools/fit_moon.py</code>), and the way Mars and the Moon turn from the constants of the International Astronomical Union in NASA's file pck00011.tpc. This is meant for radio links: the direction of Mars is good to about 0.05 degrees and its distance to 0.1 %. Do not steer a spacecraft with it. Times are UTC, and the 69 seconds to the time scale of the ephemerides are included.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#View"><code>View</code></a></td><td>class · A line of sight. Arrays over the times, or numbers for one time.</td></tr>
+<tr><td><a href="#RelayLink"><code>RelayLink</code></a></td><td>class · A link between the ground of a world and a satellite over it, in free space.</td></tr>
+<tr><td><a href="#Landing"><code>Landing</code></a></td><td>class · The way of a spacecraft through the air of Mars (landing): time in s after it was 3522.2 km from the middle of Mars, height in m over the mean radius, speed in m/s through the air, density of that air in kg/m3 and …</td></tr>
+<tr><td><a href="#Link"><code>Link</code></a></td><td>class · A link from a spacecraft or a rover near body to a ground station on the Earth. For a spacecraft on its way, with no warm world behind it, give any other name and a View of your own to budget.</td></tr>
+<tr><td><a href="#Uplink"><code>Uplink</code></a></td><td>class · The other direction: commands, files and voice from a ground station on the Earth to a spacecraft or a rover near body.</td></tr>
+<tr><td><a href="#position"><code>position</code></a></td><td>Position (T, 3) in m of "sun", "earth", "moon", "mars", "venus", "jupiter" or "saturn" against center, in the axes of the Earth's equator of the year 2000.</td></tr>
+<tr><td><a href="#view"><code>view</code></a></td><td>How observer sees body at the times (UTC), centre to centre.</td></tr>
+<tr><td><a href="#conjunctions"><code>conjunctions</code></a></td><td>Times when body passes behind the Sun and the line to it comes closer to the Sun than limit degrees. X-band telemetry starts to fail near 2.3 degrees, Ka-band near 1 degree (DSN handbook 810-005, module 106).</td></tr>
+<tr><td><a href="#sky"><code>sky</code></a></td><td>Where target ("earth") and the Sun stand over a place on "mars" or the "moon".</td></tr>
+<tr><td><a href="#station_sky"><code>station_sky</code></a></td><td>azimuth and elevation in degrees and distance in m of body from a ground station on the Earth: a name of STATIONS or (latitude, longitude, height).</td></tr>
+<tr><td><a href="#sun_height"><code>sun_height</code></a></td><td>Height of the Sun in degrees over the horizon of a place (90 minus this is the solar zenith angle).</td></tr>
+<tr><td><a href="#local_time"><code>local_time</code></a></td><td>Local solar time in hours at longitude lon of "mars" or the "moon": 12 when the Sun stands highest. One hour is 1/24 of its solar day.</td></tr>
+<tr><td><a href="#mars_season"><code>mars_season</code></a></td><td>Season of Mars in degrees, L_s: 0 spring, 90 summer, 180 autumn, 270 winter of its north. Mars is farthest from the Sun at 71 and closest at 251; dust storms come mostly between 180 and 360.</td></tr>
+<tr><td><a href="#clock_rate"><code>clock_rate</code></a></td><td>Microseconds a day that a clock on body gains on one on against; negative if it runs slower.</td></tr>
+<tr><td><a href="#clock_gain"><code>clock_gain</code></a></td><td>Microseconds that a clock on body gains on one on against between two times, as in clock_rate.</td></tr>
+<tr><td><a href="#mars_orbiters"><code>mars_orbiters</code></a></td><td>Relay satellites of Mars as a Constellation: names of MARS_ORBITERS, by default the two that serve the rovers at the end of 2026. "Mars Odyssey" did so until December 2026.</td></tr>
+<tr><td><a href="#relay_view"><code>relay_view</code></a></td><td>A relay on the orbit of the Earth, lead degrees ahead of it (60: the point L4; -60: L5), as a way around the Sun. Returns the views from the Earth to the relay and from the relay to body.</td></tr>
+<tr><td><a href="#contact"><code>contact</code></a></td><td>How long relay satellites are in view of a place on their world: minutes per local day in which at least one is seen, passes per local day, longest_pass and longest_gap in minutes.</td></tr>
+<tr><td><a href="#stationary_view"><code>stationary_view</code></a></td><td>Satellites over the equator that turn with their world, as seen from a place: height of their orbit in m, the best_elevation in degrees, and the longitudes of the equator (degrees of the circle) over which a satellite …</td></tr>
+<tr><td><a href="#landing"><code>landing</code></a></td><td>How a spacecraft falls through the air of Mars, until 450 m/s, where a parachute opens, or the ground::</td></tr>
+<tr><td><a href="#navigation_satellites"><code>navigation_satellites</code></a></td><td>The satellites of "GPS" (32, as they flew in March 2025) and "Galileo" (the 24 places of its reference constellation).</td></tr>
+<tr><td><a href="#navigation"><code>navigation</code></a></td><td>GPS and Galileo at a place on the Moon, whose antenna looks at the Earth.</td></tr>
+<tr><td><a href="#dish_gain"><code>dish_gain</code></a></td><td>Gain in dBi of a dish of diameter m.</td></tr>
+<tr><td><a href="#noise_free_delay"><code>noise_free_delay</code></a></td><td>The delay of a link without the plasma on its way, from delays (s) measured at two frequencies. A plasma delays a signal in proportion to 1 / f^2, and two frequencies are enough to take that out.</td></tr>
+<tr><td><a href="#allowed"><code>allowed</code></a></td><td>Whether the frequency fc in Hz lies in a band for space research of that way (the keys of BANDS): the Moon has other bands than Mars and the planets.</td></tr>
+<tr><td><a href="#weather_loss_db"><code>weather_loss_db</code></a></td><td>Loss in dB straight up through clouds, rain and vapour, on top of an average day, that a ground station does not see passed in the share of the time (0.5 to 0.99).</td></tr>
+<tr><td><a href="#remedies"><code>remedies</code></a></td><td>What helps a link at a bad moment: dicts with name, data_rate in bit/s, scintillation, sun_angle in degrees and note. The first is the link as it is.</td></tr>
+<tr><td><a href="#places"><code>places</code></a></td><td>Landing places and other places of Mars and the Moon by name ("jezero", "apollo17", ...): world, name, lat, lon, what and skyline, the (azimuths, elevations) of the hills around it for sky.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="View" class="api-h"><span class="k">class</span>View</h2>
+<div class="api-sig"><b>View</b>(
+    distance: np.ndarray,
+    light_time: np.ndarray,
+    speed: np.ndarray,
+    sun_angle: np.ndarray,
+    far_sun_angle: np.ndarray,
+    sun_distance: np.ndarray,
+    receiver_to_sun: np.ndarray,
+    far_to_sun: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L217">source</a></p>
+<p>A line of sight. Arrays over the times, or numbers for one time.</p>
+<p><code>distance</code> m; <code>light_time</code> s one way; <code>speed</code> m/s, positive when the distance grows; <code>sun_angle</code> degrees at the receiver between the other end and the Sun (Sun-Earth-probe angle); <code>far_sun_angle</code> the same at the other end; <code>sun_distance</code> m at which the line passes the centre of the Sun; <code>behind_sun</code>: the Sun stands closer than the other end, near the line.</p>
+<div class="api-meth">
+<h3 class="api-m" id="View.behind_sun"><span class="k">property</span>behind_sun</h3>
+<p>The line passes the Sun between its two ends.</p>
+<h3 class="api-m" id="View.doppler">doppler</h3>
+<div class="api-sig"><b>doppler</b>(fc)</div>
+<p>Shift in Hz of a carrier <code>fc</code>, without the turning of the two worlds.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="RelayLink" class="api-h"><span class="k">class</span>RelayLink</h2>
+<div class="api-sig"><b>RelayLink</b>(
+    world: object = 'mars',
+    height: object = 400000.0,
+    fc: float = 401600000.0,
+    power_w: float = 8.5,
+    tx_gain_dbi: float = 0.0,
+    rx_gain_dbi: float = 0.0,
+    noise_k: float = 500.0,
+    bandwidth: float = 2000000.0,
+    losses_db: float = 0.0,
+    gap_db: float = 3.0,
+    radio: dict | None = None,
+    margin_db: float = 3.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L512">source</a></p>
+<p>A link between the ground of a world and a satellite over it, in free space.</p>
+<p><code>height</code> of the satellite in m or <code>"stationary"</code>; <code>noise_k</code>: of the receiver and what its antenna sees; <code>bandwidth</code> in Hz; <code>losses_db</code>: pointing, polarization, circuits; <code>gap_db</code>: how far the code stays from Shannon's limit. <code>radio</code>: a table of bit/s and the power in dBm that each needs, such as <code>ELECTRA</code> of the Mars relays; then the link runs at the fastest rate that fits, <code>margin_db</code> below its power, and <code>noise_k</code>, <code>bandwidth</code> and <code>gap_db</code> are not used.</p>
+<div class="api-meth">
+<h3 class="api-m" id="RelayLink.budget">budget</h3>
+<div class="api-sig"><b>budget</b>(elevation_deg=30.0) -&gt; dict</div>
+<p><code>distance</code> m, <code>delay</code> s one way, <code>free_space_db</code>, <code>received_dbm</code>, <code>snr_db</code>, <code>data_rate</code> bit/s, and <code>doppler</code>: Hz at most, when the satellite passes the horizon on a round orbit, without the turning of the world.</p>
+<h3 class="api-m" id="RelayLink.per_day">per_day</h3>
+<div class="api-sig"><b>per_day</b>(
+    satellites: Constellation,
+    lat: float,
+    lon: float,
+    skyline=None,
+    min_elevation: float = 10.0,
+    days: float = 20.0,
+    step: float = 10.0,
+    start=None
+) -&gt; dict</div>
+<p>Data that a place gets through relay satellites that pass over it, with the link following the distance: <code>volume</code> in bits per local day, <code>per_pass</code> (mean) and <code>best_pass</code> in bits, <code>passes</code> per local day, <code>minutes</code> of contact per local day, and <code>rate</code>: bit/s every <code>step</code> seconds. With several satellites in view the link takes the fastest. The arguments are those of <a href="#contact"><code>contact</code></a>; <code>height</code> of this link is not used.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Landing" class="api-h"><span class="k">class</span>Landing</h2>
+<div class="api-sig"><b>Landing</b>(
+    time: np.ndarray,
+    height: np.ndarray,
+    speed: np.ndarray,
+    density: np.ndarray,
+    braking: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L576">source</a></p>
+<p>The way of a spacecraft through the air of Mars (<a href="#landing"><code>landing</code></a>): <code>time</code> in s after it was 3522.2 km from the middle of Mars, <code>height</code> in m over the mean radius, <code>speed</code> in m/s through the air, <code>density</code> of that air in kg/m3 and <code>braking</code> in units of the Earth's gravity.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Landing.electrons">electrons</h3>
+<div class="api-sig"><b>electrons</b>(direction='side') -&gt; np.ndarray</div>
+<p>Electrons per m3 in the hot gas around the spacecraft at each <code>time</code>: on the way of a wave that leaves to the <code>"side"</code> or straight to the <code>"back"</code>, or before the heat shield (<code>"front"</code>). JPL's formula for Mars (IPN Progress Report 42-150C, equations 18 and 19); to the side the geometric mean of front and back, which is the curve that JPL drew for Perseverance (42-233B). It was fitted in 1964 for 4.3 to 9.1 km/s and for an air with a third of the carbon dioxide that Mars has; JPL still used it for Curiosity and Perseverance and calls it good to a factor of ten.</p>
+<h3 class="api-m" id="Landing.critical_frequency">critical_frequency</h3>
+<div class="api-sig"><b>critical_frequency</b>(direction='side') -&gt; float</div>
+<p>Hz: a wave below it is stopped at the worst moment. The factor of ten in the electrons is one of three here.</p>
+<h3 class="api-m" id="Landing.silence">silence</h3>
+<div class="api-sig"><b>silence</b>(fc) -&gt; dict</div>
+<p>When the gas stops a wave of <code>fc</code> Hz: first and last second after the entry, or <code>None</code>, towards the <code>"back"</code> and the <code>"side"</code>. The signal fades then or breaks off; how deep it falls, the formula does not tell. Ten times more or fewer electrons move each end by 9 to 17 s.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Link" class="api-h"><span class="k">class</span>Link</h2>
+<div class="api-sig"><b>Link</b>(
+    body: object = 'mars',
+    fc: float | None = None,
+    power_w: float = 100.0,
+    tx_gain_dbi: float = 46.7,
+    station: object = '34 m',
+    losses_db: float = 2.0,
+    elevation: float | None = 30.0,
+    rain_db: float = 0.0,
+    bits_db: object = 0.0,
+    margin_db: float = 3.0,
+    max_rate: float = math.inf,
+    burst_sfu: float = 0.0,
+    activity: float = 69.0,
+    outage: float = 0.01,
+    block_bits: float = 8920.0,
+    place: tuple | None = None,
+    site: object = None,
+    weather: float | None = None,
+    min_elevation: float = 10.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L815">source</a></p>
+<p>A link from a spacecraft or a rover near <code>body</code> to a ground station on the Earth. For a spacecraft on its way, with no warm world behind it, give any other name and a <a href="#View"><code>View</code></a> of your own to <code>budget</code>.</p>
+<p><code>power_w</code> and <code>tx_gain_dbi</code>: of the far end; <code>fc</code>: by default 8.42 GHz, or 8.475 GHz from the Moon (<code>BANDS</code>); <code>station</code>: <code>"34 m"</code> or <code>"70 m"</code> antenna of the Deep Space Network, or <code>(gain in dBi, noise temperature in K, diameter in m)</code>, where the noise is that of antenna and receiver without air. <code>losses_db</code>: circuits, pointing and receiver. <code>elevation</code>: at the station, for air and noise, or <code>None</code> for a receiver in space; <code>rain_db</code>: rain and clouds there. <code>bits_db</code>: Eb/N0 that the code needs, or a name in <code>CODES</code>; <code>margin_db</code>: kept in reserve; <code>max_rate</code>: bit/s that the radio can send at most. <code>burst_sfu</code>: a radio burst of the Sun; <code>activity</code>: F10.7, 69 without spots (<a href="{{docs}}api/propagon.spaceweather/#solar_flux"><code>solar_flux</code></a>).</p>
+<p>Near the Sun the link fades, and a further reserve holds the lost blocks of the code below <code>outage</code>. <code>block_bits</code>: data bits in one block, 8920 in the turbo codes of Mars orbiters; the bits of all blocks together if they are interleaved; 0 if every fade lasts longer than a block. At a few kbit/s a block lasts as long as several fades and needs much less reserve (<a href="{{docs}}api/propagon.spaceweather/#fade_margin"><code>fade_margin</code></a>).</p>
+<p>That is the rate which the level allows a receiver that never loses the phase of the carrier. Closer than about 2.2 degrees at 8.4 GHz and 1 degree at 32 GHz real receivers did lose it: in 1997 99.7 % of the frames of the spacecraft NEAR arrived at 2.3 degrees, 54 % at 1.3 and 0 to 3 % at 1.1 degrees, although the level was 6 to 19 dB higher than needed (JPL's report IPN 42-147C). <code>proven</code> in the result of <code>budget</code> tells the two cases apart. Space agencies send no commands to Mars on such days.</p>
+<p><code>site</code>: one of <code>STATIONS</code>, <code>(latitude, longitude, height)</code> or <code>"any"</code> of NASA's three. Then the elevation follows the turning of the Earth, the air is that over the station, and the link rests while the body stands lower than <code>min_elevation</code>. <code>weather</code>: the share of the time for which the link must hold (0.5 to 0.99), with the clouds and the rain of the station (<a href="#weather_loss_db"><code>weather_loss_db</code></a>). <code>place</code>: latitude and longitude on the Moon of the far end: at the poles the station hears much less of the warm Moon than in the middle of the near side, which is the default.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Link.antenna">antenna</h3>
+<div class="api-sig"><b>antenna</b>(elevation=None)</div>
+<p>Gain in dBi, noise temperature in K under clear air at <code>elevation</code> (default: that of the link), and diameter in m of the receiving antenna.</p>
+<h3 class="api-m" id="Link.budget">budget</h3>
+<div class="api-sig"><b>budget</b>(times, seen: View | None = None) -&gt; dict</div>
+<p>The link at the <code>times</code>: <code>free_space_db</code>, <code>air_db</code>, <code>noise_k</code> and its parts <code>sun_noise_k</code> and <code>body_noise_k</code> (the warm ground of the Moon or the planet in the beam), <code>pr_n0_db</code> (dB-Hz), <code>scintillation</code> (index m near the Sun), <code>fade_margin_db</code> that holds the lost blocks below <code>outage</code>, <code>elevation</code> at the station, <code>data_rate</code> in bit/s, 0 while the body is too low or behind the Sun, and <code>proven</code>: false when the index is 0.3 or more, where the receivers of real missions lost many frames (JPL's report IPN 42-153E) and the rate is an upper limit.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Uplink" class="api-h"><span class="k">class</span>Uplink</h2>
+<div class="api-sig"><b>Uplink</b>(
+    body: object = 'mars',
+    fc: float | None = None,
+    station: object = '34 m',
+    rx_gain_dbi: float = 45.0,
+    noise_k: float = 500.0,
+    losses_db: float = 2.0,
+    elevation: float = 30.0,
+    rain_db: float = 0.0,
+    bits_db: object = 9.6,
+    margin_db: float = 3.0,
+    max_rate: float = math.inf,
+    burst_sfu: float = 0.0,
+    activity: float = 69.0,
+    outage: float = 0.01,
+    block_bits: float = 0.0,
+    site: object = None,
+    weather: float | None = None,
+    min_elevation: float = 10.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L946">source</a></p>
+<p>The other direction: commands, files and voice from a ground station on the Earth to a spacecraft or a rover near <code>body</code>.</p>
+<p><code>station</code>: <code>"34 m"</code> or <code>"70 m"</code> antenna of the Deep Space Network with its usual transmitter of 20 kW (0.8 kW at 34 GHz), or the EIRP in dBm. <code>rx_gain_dbi</code> and <code>noise_k</code>: of the receiver at the far end (a spacecraft: 500 K). <code>fc</code>: by default 7.17 GHz, or 7.21 GHz to the Moon. <code>losses_db</code>: circuits and pointing. <code>bits_db</code>: 9.6 dB for one wrong bit in 100,000 without a code; near-Earth and Mars radios take 7.8 bit/s to 4 kbit/s. The rest as in <a href="#Link"><code>Link</code></a>, but without a code (<code>block_bits</code> 0) every bit has to survive the fades on its own. The receiver looks back at the Earth, and near a conjunction the Sun stands behind it.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Uplink.eirp_dbm">eirp_dbm</h3>
+<div class="api-sig"><b>eirp_dbm</b>() -&gt; float</div>
+<p>What the station sends, in dBm.</p>
+<h3 class="api-m" id="Uplink.budget">budget</h3>
+<div class="api-sig"><b>budget</b>(times, seen: View | None = None) -&gt; dict</div>
+<p>The link at the <code>times</code>, with the same names as <a href="#Link.budget"><code>Link.budget</code></a>; <code>received_dbm</code> is what the far antenna receives.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="position" class="api-h"><span class="k">def</span>position</h2>
+<div class="api-sig"><b>position</b>(body, times, center='sun')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L169">source</a></p>
+<p>Position <code>(T, 3)</code> in m of <code>"sun"</code>, <code>"earth"</code>, <code>"moon"</code>, <code>"mars"</code>, <code>"venus"</code>, <code>"jupiter"</code> or <code>"saturn"</code> against <code>center</code>, in the axes of the Earth's equator of the year 2000. <code>times</code>: UTC <code>datetime</code> objects or ISO strings, one or many (one gives <code>(3,)</code>).</p>
+</div>
+<div class="api-obj">
+<h2 id="view" class="api-h"><span class="k">def</span>view</h2>
+<div class="api-sig"><b>view</b>(body, times, observer='earth') -&gt; View</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L258">source</a></p>
+<p>How <code>observer</code> sees <code>body</code> at the <code>times</code> (UTC), centre to centre.</p>
+</div>
+<div class="api-obj">
+<h2 id="conjunctions" class="api-h"><span class="k">def</span>conjunctions</h2>
+<div class="api-sig"><b>conjunctions</b>(start, end, body='mars', limit: float = 2.3) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L268">source</a></p>
+<p>Times when <code>body</code> passes behind the Sun and the line to it comes closer to the Sun than <code>limit</code> degrees. X-band telemetry starts to fail near 2.3 degrees, Ka-band near 1 degree (DSN handbook 810-005, module 106). Returns dicts with <code>start</code>, <code>end</code>, <code>closest</code> (UTC), <code>angle</code> (smallest angle in degrees) and <code>days</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="sky" class="api-h"><span class="k">def</span>sky</h2>
+<div class="api-sig"><b>sky</b>(
+    world,
+    lat: float,
+    lon: float,
+    times,
+    height: float = 0.0,
+    target='earth',
+    skyline=None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L312">source</a></p>
+<p>Where <code>target</code> (<code>"earth"</code>) and the Sun stand over a place on <code>"mars"</code> or the <code>"moon"</code>.</p>
+<p><code>lat</code>, <code>lon</code> in degrees (planetocentric, east positive). Returns <code>azimuth</code> (degrees from north over east), <code>elevation</code>, <code>distance</code>, <code>sun_azimuth</code>, <code>sun_elevation</code>, <code>sun_angle</code> between both, and <code>visible</code>: above the horizon, or above <code>skyline = (azimuths, elevations)</code> from <a href="{{docs}}api/propagon.planets/#skyline"><code>propagon.planets.skyline</code></a>. The world is a sphere: on Mars the direction of "up" differs from the true one by up to 0.35 degrees.</p>
+</div>
+<div class="api-obj">
+<h2 id="station_sky" class="api-h"><span class="k">def</span>station_sky</h2>
+<div class="api-sig"><b>station_sky</b>(station, times, body='mars') -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L329">source</a></p>
+<p><code>azimuth</code> and <code>elevation</code> in degrees and <code>distance</code> in m of <code>body</code> from a ground station on the Earth: a name of <code>STATIONS</code> or <code>(latitude, longitude, height)</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="sun_height" class="api-h"><span class="k">def</span>sun_height</h2>
+<div class="api-sig"><b>sun_height</b>(world, lat, lon, times)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L337">source</a></p>
+<p>Height of the Sun in degrees over the horizon of a place (90 minus this is the solar zenith angle).</p>
+</div>
+<div class="api-obj">
+<h2 id="local_time" class="api-h"><span class="k">def</span>local_time</h2>
+<div class="api-sig"><b>local_time</b>(world, lon: float, times)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L342">source</a></p>
+<p>Local solar time in hours at longitude <code>lon</code> of <code>"mars"</code> or the <code>"moon"</code>: 12 when the Sun stands highest. One hour is 1/24 of its solar day. At longitude 0 of the Moon, the middle of its near side, it is 0 at new Moon and 12 at full Moon.</p>
+</div>
+<div class="api-obj">
+<h2 id="mars_season" class="api-h"><span class="k">def</span>mars_season</h2>
+<div class="api-sig"><b>mars_season</b>(times)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L351">source</a></p>
+<p>Season of Mars in degrees, L_s: 0 spring, 90 summer, 180 autumn, 270 winter of its north. Mars is farthest from the Sun at 71 and closest at 251; dust storms come mostly between 180 and 360.</p>
+</div>
+<div class="api-obj">
+<h2 id="clock_rate" class="api-h"><span class="k">def</span>clock_rate</h2>
+<div class="api-sig"><b>clock_rate</b>(body, times, against='earth', orbit=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L390">source</a></p>
+<p>Microseconds a day that a clock on <code>body</code> gains on one on <code>against</code>; negative if it runs slower.</p>
+<p>A clock runs slower where gravity is strong and when it moves fast. <code>body</code> and <code>against</code>: <code>"earth"</code>, <code>"moon"</code> or <code>"mars"</code>, at sea level or height 0. <code>orbit</code>: the clock on <code>body</code> flies around it instead, in a circle at this height in m or between the two heights <code>(low, high)</code> (mean over one turn).</p>
+<p>Over many years a clock on the Moon gains 56.1 and one on Mars 487.7 microseconds a day, between 344 and 613 over the years, most when Mars is far from the Sun. Ashby and Patla print 56.05 and 477.60 for the same formula and ephemeris. The second is close to the middle between the highest and the lowest value, 478.5, and not to the average over time: our reading. Turyshev (arXiv:2606.13726) estimates 487.9. Left out: the swing within a day as the world turns, up to 2 microseconds on the Earth, and the height of the place, 0.004 microseconds a day per km on Mars.</p>
+</div>
+<div class="api-obj">
+<h2 id="clock_gain" class="api-h"><span class="k">def</span>clock_gain</h2>
+<div class="api-sig"><b>clock_gain</b>(body, start, end, against='earth', orbit=None) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L406">source</a></p>
+<p>Microseconds that a clock on <code>body</code> gains on one on <code>against</code> between two times, as in <a href="#clock_rate"><code>clock_rate</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="mars_orbiters" class="api-h"><span class="k">def</span>mars_orbiters</h2>
+<div class="api-sig"><b>mars_orbiters</b>(
+    names=('Mars Reconnaissance Orbiter', 'Trace Gas Orbiter'),
+    longitudes=(0.0, 120.0, 240.0),
+    epoch='2027-01-01'
+) -&gt; Constellation</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L421">source</a></p>
+<p>Relay satellites of Mars as a <a href="{{docs}}api/propagon.orbit/#Constellation"><code>Constellation</code></a>: names of <code>MARS_ORBITERS</code>, by default the two that serve the rovers at the end of 2026. <code>"Mars Odyssey"</code> did so until December 2026. <code>"stationary"</code> gives one satellite over each of the <code>longitudes</code> of the equator, 17,039 km high, which turn with Mars; none has been built yet.</p>
+<p>Orbits have the real height and tilt, but the place of each satellite on its orbit is made up: use them for how often and how long a relay is in view, not for the passes of a given day.</p>
+</div>
+<div class="api-obj">
+<h2 id="relay_view" class="api-h"><span class="k">def</span>relay_view</h2>
+<div class="api-sig"><b>relay_view</b>(times, lead: float = 60.0, body='mars') -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L439">source</a></p>
+<p>A relay on the orbit of the Earth, <code>lead</code> degrees ahead of it (60: the point L4; -60: L5), as a way around the Sun. Returns the views from the Earth to the relay and from the relay to <code>body</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="contact" class="api-h"><span class="k">def</span>contact</h2>
+<div class="api-sig"><b>contact</b>(
+    satellites: Constellation,
+    lat: float,
+    lon: float,
+    skyline=None,
+    min_elevation: float = 0.0,
+    days: float = 30.0,
+    step: float = 30.0,
+    start=None
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L474">source</a></p>
+<p>How long relay satellites are in view of a place on their world: <code>minutes</code> per local day in which at least one is seen, <code>passes</code> per local day, <code>longest_pass</code> and <code>longest_gap</code> in minutes.</p>
+<p><code>skyline = (azimuths, elevations)</code> from <a href="{{docs}}api/propagon.planets/#skyline"><code>propagon.planets.skyline</code></a> hides what stands behind the hills; without it the ground is smooth. <code>min_elevation</code> in degrees holds as well (use -90 with a skyline from a mountain top, where the horizon lies below 0). <code>days</code>: local days to follow, <code>step</code> in s.</p>
+</div>
+<div class="api-obj">
+<h2 id="stationary_view" class="api-h"><span class="k">def</span>stationary_view</h2>
+<div class="api-sig"><b>stationary_view</b>(world, lat: float, lon: float, skyline=None) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L492">source</a></p>
+<p>Satellites over the equator that turn with their world, as seen from a place: <code>height</code> of their orbit in m, the <code>best_elevation</code> in degrees, and the <code>longitudes</code> of the equator (degrees of the circle) over which a satellite is in view.</p>
+</div>
+<div class="api-obj">
+<h2 id="landing" class="api-h"><span class="k">def</span>landing</h2>
+<div class="api-sig"><b>landing</b>(
+    spacecraft: str = 'Perseverance',
+    *,
+    speed=None,
+    angle=None,
+    ballistic=None,
+    lift=None,
+    air: float = 1.0
+) -&gt; Landing</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L608">source</a></p>
+<p>How a spacecraft falls through the air of Mars, until 450 m/s, where a parachute opens, or the ground:</p>
+<pre><code class="language-python">landing("Curiosity").silence(401.6e6)                  # {'back': (40, 95), 'side': (28, 102)}: seconds after the entry
+landing("Curiosity").silence(8.4e9)                    # None: these waves pass
+landing("Curiosity", ballistic=400).silence(401.6e6)   # the same way in with a heavier craft</code></pre>
+<p>At five to seven km/s the air in front glows and gives off electrons. For about a minute they stop the relay radio at 401.6 MHz.</p>
+<p><code>spacecraft</code>: one of <code>LANDERS</code>; its numbers can be changed one by one: <code>speed</code> in m/s through the air and <code>angle</code> in degrees below the horizon at the start, <code>ballistic</code>: mass over drag times area in kg/m2, <code>lift</code> over drag, held upward. <code>air</code>: density against that of a mean day (6.1 hPa and 210 K at the ground, 140 K above 60 km); high up the real air can have half or twice as much. Mars does not turn under the craft in this model.</p>
+<p>Compared with what JPL measured (<code>tools/check_missions.py landing</code>): with four landers the signal faded or broke off at a time between those of <code>side</code> and <code>back</code> and came back between the two others, to within 7 s, and with two more this took as long as <code>back</code> says, to within 6 s. At 8.4 GHz Opportunity and Curiosity lost nothing, as computed. Nothing here was fitted to them. Pathfinder is the warning: its antenna looked to the back, where the formula stays below the limit, and yet it was lost at 8.4 GHz. JPL calls a wave safe only at three times <a href="#Landing.critical_frequency"><code>Landing.critical_frequency</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="navigation_satellites" class="api-h"><span class="k">def</span>navigation_satellites</h2>
+<div class="api-sig"><b>navigation_satellites</b>(systems=('GPS', 'Galileo')) -&gt; Constellation</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L659">source</a></p>
+<p>The satellites of <code>"GPS"</code> (32, as they flew in March 2025) and <code>"Galileo"</code> (the 24 places of its reference constellation).</p>
+<p>Use them for how many satellites there are and how often, in any year. For a given day take the two-line elements of that day, <code>Constellation.from_tle(text)</code>: GPS satellites are moved or replaced from time to time, and Galileo's stand up to 2 degrees off their places.</p>
+</div>
+<div class="api-obj">
+<h2 id="navigation" class="api-h"><span class="k">def</span>navigation</h2>
+<div class="api-sig"><b>navigation</b>(
+    lat: float,
+    lon: float,
+    times,
+    gain_dbi=15.0,
+    noise_k: float = 290.0,
+    loss_db=0.0,
+    limit: float = 24.0,
+    signals=('L1', 'L5', 'E1', 'E5a'),
+    satellites: Constellation | None = None,
+    height: float = 0.0,
+    skyline=None,
+    lowest: float = 50000.0
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L682">source</a></p>
+<p>GPS and Galileo at a place on the Moon, whose antenna looks at the Earth.</p>
+<p>The satellites shine on the Earth, and what passes its edge goes on into space. So one hears only those that stand behind the Earth, a few degrees beside it. <code>gain_dbi</code> of the antenna, <code>noise_k</code> of the receiver, <code>loss_db</code> in cables and in the receiver (gain and loss: one number, or one for each of the <code>signals</code>), <code>limit</code> in dB-Hz below which the receiver loses a satellite. <code>satellites</code>: <a href="#navigation_satellites"><code>navigation_satellites</code></a> by default. <code>skyline</code> as in <a href="#sky"><code>sky</code></a>. Signals that pass the Earth less than <code>lowest</code> m above the ground are left out; below 1000 km its ionosphere still delays them by up to some hundred metres.</p>
+<p>Returns arrays over the times (one time is allowed too): <code>satellites</code>, the number above the limit in at least one signal; <code>cn0</code> in dB-Hz, <code>(signals, satellites, times)</code>, NaN where nothing arrives; <code>dilution_along</code> and <code>dilution_across</code>, the error of the place in the direction of the Earth and across it (rms) for each metre of error of the measured distances, infinite with fewer than four satellites. Then <code>share</code>, the part of the times with at least 1, 2, ... 8 satellites, and <code>names</code>.</p>
+<p>Side lobes are left out, and the power is the least that is guaranteed: most satellites send more. NASA's receiver LuGRE (15.35 dBi, 14.9 at L5 and E5a) still heard L1 and E1 weaker than this function says for 290 K without losses, by 4 to 5 dB on most of its days in March 2025, and E5a by 3 dB, but L5 as strong; its team also reports lower levels than planned. With these losses the function expects 1.8 satellites on its last three days, which had no part in the fit of the beams, and four or more in 4 % of the time. It followed 1.7, and four or more in 4 %. Only a receiver that finds L5 by itself hears all that is counted here: LuGRE looked for L1 first.</p>
+</div>
+<div class="api-obj">
+<h2 id="dish_gain" class="api-h"><span class="k">def</span>dish_gain</h2>
+<div class="api-sig"><b>dish_gain</b>(diameter: float, fc: float, efficiency: float = 0.6) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L742">source</a></p>
+<p>Gain in dBi of a dish of <code>diameter</code> m.</p>
+</div>
+<div class="api-obj">
+<h2 id="noise_free_delay" class="api-h"><span class="k">def</span>noise_free_delay</h2>
+<div class="api-sig"><b>noise_free_delay</b>(delay_1, fc_1, delay_2, fc_2)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L747">source</a></p>
+<p>The delay of a link without the plasma on its way, from delays (s) measured at two frequencies. A plasma delays a signal in proportion to 1 / f^2, and two frequencies are enough to take that out.</p>
+</div>
+<div class="api-obj">
+<h2 id="allowed" class="api-h"><span class="k">def</span>allowed</h2>
+<div class="api-sig"><b>allowed</b>(fc: float, body='mars', way: str = 'to the earth') -&gt; bool</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L762">source</a></p>
+<p>Whether the frequency <code>fc</code> in Hz lies in a band for space research of that <code>way</code> (the keys of <code>BANDS</code>): the Moon has other bands than Mars and the planets.</p>
+</div>
+<div class="api-obj">
+<h2 id="weather_loss_db" class="api-h"><span class="k">def</span>weather_loss_db</h2>
+<div class="api-sig"><b>weather_loss_db</b>(fc, share: float = 0.9, site=None) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L771">source</a></p>
+<p>Loss in dB straight up through clouds, rain and vapour, on top of an average day, that a ground station does not see passed in the <code>share</code> of the time (0.5 to 0.99). <code>site</code>: a name of <code>STATIONS</code>; any other place gets the mean of NASA's three.</p>
+<p>NASA measured it for 9 to 16 years at Goldstone, Madrid and Canberra (31.4 GHz). For the other stations it is computed from the ITU's world maps of vapour, clouds and rain. At NASA's three the same calculation comes within 0.04 dB in 90 % of the time, within 0.2 dB in 95 % and within a factor of 1.6 in 99 %. At 26 GHz the loss is taken as at 32 GHz, and below it falls to 0.07 of that at 8.4 GHz, as the loss of clouds does.</p>
+</div>
+<div class="api-obj">
+<h2 id="remedies" class="api-h"><span class="k">def</span>remedies</h2>
+<div class="api-sig"><b>remedies</b>(link: Link, time) -&gt; list</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L1005">source</a></p>
+<p>What helps a link at a bad moment: dicts with <code>name</code>, <code>data_rate</code> in bit/s, <code>scintillation</code>, <code>sun_angle</code> in degrees and <code>note</code>. The first is the link as it is.</p>
+<ul><li>a code over ten seconds, which averages over many fades;</li><li>a larger antenna, and four antennas of 34 m together;</li><li>Ka-band (32 GHz, from the Moon 26 GHz) from the same dish with a third of the power, which turbulence near the Sun disturbs less, except when Mars passes closer than about 0.8 degrees from the middle of the Sun (2028, 2030, 2038 and 2040);</li><li>a relay on the orbit of the Earth 60 degrees ahead or behind (a 5 m dish, 100 W, 300 K), so that no part of the way passes near the Sun. The rate is that of the weaker of its two hops. No such relay exists today.</li></ul>
+<p>While Mars is behind the Sun itself, for about a day in 2038, only the relay helps. The Moon never stands behind the Sun, so the first and the last are left out for it.</p>
+</div>
+<div class="api-obj">
+<h2 id="places" class="api-h"><span class="k">def</span>places</h2>
+<div class="api-sig"><b>places</b>(world=None) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/deepspace.py#L1054">source</a></p>
+<p>Landing places and other places of Mars and the Moon by name (<code>"jezero"</code>, <code>"apollo17"</code>, ...): <code>world</code>, <code>name</code>, <code>lat</code>, <code>lon</code>, <code>what</code> and <code>skyline</code>, the <code>(azimuths, elevations)</code> of the hills around it for <a href="#sky"><code>sky</code></a>.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="AU"><td><code>AU</code></td><td><code>149597870700.0</code></td></tr>
+<tr id="SUN_RADIUS"><td><code>SUN_RADIUS</code></td><td><code>695700000.0</code></td></tr>
+<tr id="STATIONS"><td><code>STATIONS</code></td><td><code>{'goldstone': (35.426, -116.89, 970.0), 'madrid': (40.431, -4.248, 830.0), 'canberra': ...</code></td></tr>
+<tr id="BANDS"><td><code>BANDS</code></td><td><code>{'moon': {'to the earth': ((2200, 2290), (8450, 8500), (25500, 27000)), 'from the earth...</code></td></tr>
+<tr id="CODES"><td><code>CODES</code></td><td><code>{'turbo 1/6': 0.9, 'turbo 1/3': 1.2, 'turbo 1/2': 1.9, 'convolutional and Reed-Solomon'...</code></td></tr>
+<tr id="MARS_ORBITERS"><td><code>MARS_ORBITERS</code></td><td><code>{'Mars Reconnaissance Orbiter': (255, 320, 92.7), 'Mars Odyssey': (400, 400, 93.1), 'Tr...</code></td></tr>
+<tr id="ELECTRA"><td><code>ELECTRA</code></td><td><code>{1000 * 2 ** k: -130.8 + 31.2 * k / 10 if k &lt; 11 else -91.1 for k in range(12)}</code></td></tr>
+<tr id="LANDERS"><td><code>LANDERS</code></td><td><code>{'Pathfinder': (7480.0, 13.6, 61.5, 0.0), 'Opportunity': (5390.0, 12.0, 89.0, 0.0), 'Ph...</code></td></tr>
+<tr id="SIGNALS"><td><code>SIGNALS</code></td><td><code>{'L1': ('GPS', 1575420000.0, 14.12, 0.2091, 25.9), 'L5': ('GPS', 1176450000.0, 12.44, 0...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
