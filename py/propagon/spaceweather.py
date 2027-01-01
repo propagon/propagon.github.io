@@ -323,7 +323,9 @@ def spectral_broadening(fc, sun_angle):
 
     Single days can be calmer. At 0.76 degrees and 8.4 GHz, where this curve gives 5.7 Hz, Mars Global Surveyor had 2.2 Hz and the Viking orbiters 3 to 4 Hz; at 32 GHz it was 0.43 Hz
     at 0.94 degrees (curve 0.36) and 0.04 Hz at 1.75 degrees (0.16), all from IPN Progress Report 42-142C. A narrower spectrum means longer fades, and a code that sends its bits
-    in order then needs more reserve."""
+    in order then needs more reserve. In 32 passes of Mars Express the power varied with half height at 0.7 Hz within 2 degrees, no faster close to the Sun (8.4 GHz,
+    Stocker et al., Radio Sci. 53, 2018). Between the two bands the width falls here to one seventh, the ratio of the two values at 0.6 degrees; theory and most
+    measurements give one fifth to one sixth, which changes the lowest rates at 32 GHz by less than 20 %."""
     lb = np.interp(np.log(np.asarray(sun_angle, float)), np.log([0.6, 1.0, 2.0, 6.0]), np.log([14.0, 2.0, 1.0, 0.33]))
     b = np.exp(lb) * (np.asarray(fc, float) / 8.42e9) ** (math.log(2 / 14) / math.log(32 / 8.42))
     return float(b) if np.ndim(b) == 0 else b
@@ -519,8 +521,8 @@ def mars_ionosphere(zenith_angle: float = 45.0, time: str = "morning", season: s
     1990). The real one changes from night to night and is often too weak to be seen.
 
     ``storm``: energetic particles from the Sun. 1 stands for September 2017, when the radar of Mars Express at 3 to 5 MHz was blind
-    for 10 days: a layer of 1e10 electrons per m3 at 90 km that reaches down to 60 km (Sanchez-Cano et al., J. Geophys. Res. Space
-    Phys. 124, 2019). The other values scale its density. It lies over the whole planet, day and night. That layer takes 2.9 dB at 20 MHz straight up, but in
+    for 10 days: a layer with a peak of 1e10 electrons per m3 at 90 km and Chapman's shape with a scale height of 14 km, which leaves 7 % of
+    the peak at 60 km (Sanchez-Cano et al., J. Geophys. Res. Space Phys. 124, 2019). The other values scale its density. It lies over the whole planet, day and night. That layer takes 2.9 dB at 20 MHz straight up, but in
     the same storm the radar SHARAD lost its echo, which takes at least 9.5 +- 3.3 dB one way. The model is set to these 9.5 dB, and the real loss may have been larger. What the layer lacks
     is put on electrons that the fastest protons make further down: an even layer between the heights ``deep`` in km. Nobody measured these heights, and at 400 MHz they decide:
     straight up it loses 0.03 dB with (50, 60), 0.3 dB with the default and 1.6 dB with (20, 35), and four to five times as much at 10 degrees. ``None`` leaves these electrons out.

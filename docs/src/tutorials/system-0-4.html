@@ -2,7 +2,7 @@
 <p>* Full buffer: average and 5th percentile user spectral efficiency (Report ITU-R M.2410-0 / M.2412-0) over two user drops of a 7-site network. * FTP model 3 at several loads: user perceived throughput, resource utilization and (harmonic-mean) normalized cell throughput (TR 36.814). * XR cloud gaming (8 and 30 Mbps) on 100 MHz: share of satisfied UEs against the number of UEs per cell and the XR capacity (TR 38.838 Clause 7.2), with nested drops (run_loads).</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 2 min on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
+<p>The code below ran in 2 min on a 4-core CPU without a GPU, with Propagon 9.4.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What System 0.4 added</h2>
 <ul><li><code>kpis</code> and <code>KPIReport</code> (<code>propagon.system.kpi</code>): average and 5th percentile user spectral efficiency, user experienced data rate and area traffic capacity (Report ITU-R M.2410-0 eq. 3-6, M.2412-0 Sec. 7.1.1, 7.1.2, 7.2.3, 7.2.4); full-buffer user throughput, user perceived throughput per file, served, normalized and harmonic-mean normalized cell throughput, resource utilization, file dropping and MAC error rate (TR 36.814 Annex A.2.1.3.2, A.2.1.3.3, A.2.1.4); packet delay, packets within the PDB, satisfied XR UEs and <code>xr_capacity</code> (TR 38.838 V17.0.0 Clauses 5.1.1.3, 5.1.1.4, 7.2); post-receiver SINR; <code>summary()</code>, <code>table()</code>, <code>cdf()</code>, <code>compare_imt2020()</code>.</li><li><code>IMT2020</code>: the IMT-2020 minimum requirements of M.2410-0 Tables 1 and 2, Sec. 4.3 and 4.6.</li><li><code>run_drops</code>: several independent user drops of one network. <code>run_loads</code>: a network at several loads with nested drops (a user keeps its position, LOS state and shadowing at every load) for capacity curves; <code>UEs.subset</code>.</li><li><code>link_budget(..., spatial_consistency=True)</code> draws all its random fields before any draw whose size depends on the number of users, so nested drops share LOS and shadowing (same statistics, other realisations than in System 0.3).</li><li><code>SimulationResult</code>: <code>prb_use</code> per cell, per-packet <code>drop_t</code> and <code>acked_bits</code>, <code>bandwidth_hz</code> and <code>n_cells</code> in <code>config</code>.</li><li>Tests <code>tests/test_system_kpi.py</code>, example <code>examples/system/04_kpis.py</code>.</li></ul>
@@ -32,12 +32,12 @@ print(f"IMT-2020 Dense Urban requirement (M.2410-0, for its own test setup with 
       f"5 % user SE {c['se_user_p5']['value']} vs {c['se_user_p5']['requirement']} bit/s/Hz\n")</code></pre>
 <pre class="out">Full buffer, downlink, proportional fair
 Direction / drops / users / cells         DL / 2 / 168 / 21
-Served cell throughput                    48.741 Mbps
-Average spectral efficiency               2.437 bit/s/Hz/TRxP
-5th percentile user spectral efficiency   0.1423 bit/s/Hz
-User experienced data rate                2.846 Mbps
+Served cell throughput                    48.741 Mbps (95 %: 43.71 to 53.77)
+Average spectral efficiency               2.437 bit/s/Hz/TRxP (95 %: 2.186 to 2.689)
+5th percentile user spectral efficiency   0.1423 bit/s/Hz (95 %: 0.1294 to 0.1552)
+User experienced data rate                2.846 Mbps (95 %: 2.587 to 3.104)
 User throughput mean / 5 % / 50 % / 95 %  12.185 / 2.846 / 10.092 / 28.546 Mbps
-Resource utilization                      0.9762
+Resource utilization                      0.9762 (95 %: 0.6737 to 1)
 Initial BLER / MAC error rate             0.0933 / 0.0
 Users with MAC error rate &gt; 3 %           0.0
 Post-receiver SINR 5 % / 50 % / 95 %      3.27 / 15.82 / 29.48 dB

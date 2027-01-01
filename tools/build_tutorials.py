@@ -376,6 +376,13 @@ def key_of(path, text):
 
 
 TIMES = re.compile(r"\d+(\.\d+)?( ?(s|ms|min|minutes|seconds)\b| times as fast)")
+FOLDER = re.compile(r"/tmp/[\w.-]+")
+
+
+def keep_folders(old, new):
+    """The new output with the old line wherever only the name of a temporary folder differs."""
+    a, b = old.split("\n"), new.split("\n")
+    return "\n".join(x if FOLDER.sub("", x) == FOLDER.sub("", y) else y for x, y in zip(a, b)) if len(a) == len(b) else new
 
 
 def keep_times(old, new):
@@ -383,7 +390,8 @@ def keep_times(old, new):
     a, b = old.split("\n"), new.split("\n")
     if len(a) != len(b):
         return new
-    return "\n".join(x if x != y and re.sub(" +", " ", TIMES.sub("T", x)) == re.sub(" +", " ", TIMES.sub("T", y))
+    plain = lambda t: re.sub(" +", " ", TIMES.sub("T", FOLDER.sub("", t)))  # noqa: E731
+    return "\n".join(x if x != y and plain(x) == plain(y)
                      and not re.search("latency|packet", x) else y for x, y in zip(a, b))
 
 
@@ -406,6 +414,9 @@ def run_all(todo, src, force, jobs):
         if err:                                      # keep the stored output
             print(f"FAILED   {path}: {err[0]['error']}", flush=True)
             return
+        if old and len(old["cells"]) == len(r["cells"]):
+            for u, v in zip(old["cells"], r["cells"]):
+                v["out"] = keep_folders(u["out"], v["out"])
         if jobs > 1 and old and len(old["cells"]) == len(r["cells"]):      # scripts that share the computer take longer: keep the run times
             for u, v in zip(old["cells"], r["cells"]):
                 v["secs"], v["out"] = u["secs"], keep_times(u["out"], v["out"])

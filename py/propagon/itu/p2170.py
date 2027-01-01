@@ -82,7 +82,7 @@ def _g(x):
 
 
 def _f(x, k):
-    """Gain of height, eqs. (B-87) to (B-90)."""
+    """Gain of height, eqs. (B-87) to (B-90). The first x in "2.5 x 10^-5 x^2" of (B-90) is a multiplication sign, not the variable."""
     f1 = 40 * math.log10(max(x, 1.0)) - 117
     if x <= 200:
         if k < 1e-5 or x * (-math.log10(k)) ** 3 > 450:
