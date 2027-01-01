@@ -461,7 +461,9 @@ class SiteModel:
     def from_scene(cls, scene: Scene, cells=(), streets=None, **settings) -> SiteModel:
         """A document of an existing scene, its :class:`~propagon.coverage.Site`
         cells and its streets (a :class:`~propagon.multimodal.StreetNetwork`).
-        Names are kept; things without a name, or with one that is taken, get one."""
+        Names are kept; things without a name, or with one that is taken, get one.
+        An object that is not an upright box becomes a mesh, which stays where it is, or
+        the box around it if it moves."""
         own = _own_material
         kw = dict(ground_z=scene.ground_z, ground_material=own(scene.ground_material),
                   origin=list(scene.origin) if scene.origin else None)
@@ -482,12 +484,21 @@ class SiteModel:
                 v["roof_material"] = own(get_material(b.roof_material))
             ops.append(dict(op="add", what="building", id=name(b.name or b.osm_id, "building"), value=v))
         for o in scene.objects.values():
-            if o.footprint is None or not o.is_prism:
+            t = o.local_triangles().reshape(-1, 3)
+            lo, hi = t.min(0), t.max(0)
+            f = o.footprint
+            upright = np.all(np.abs(o.orientation[1:]) < 1e-12)
+            is_box = f is not None and len(f) == 4 and np.all(np.isclose(f, lo[:2]) | np.isclose(f, hi[:2]))
+            if not upright or not (is_box or o.moving):
+                t = np.concatenate([o.world_triangles()] + ([o.underside()] if o.footprint is not None else [])).reshape(-1, 3)
+                v, f = np.unique(np.round(t, 5), axis=0, return_inverse=True)
+                ops.append(dict(op="add", what="mesh", id=name(o.name, "mesh"), value=dict(
+                    vertices=v, faces=f.reshape(-1, 3), material=own(o.material))))
                 continue
-            lo, hi = o.footprint.min(0), o.footprint.max(0)
-            size = np.r_[hi - lo, o.height] * o.scale
+            size = (hi - lo) * o.scale
+            middle = o.rotation @ (np.r_[0.5 * (lo + hi)[:2], lo[2]] * o.scale) + o.position
             ops.append(dict(op="add", what="object", id=name(o.name, "object"), value=dict(
-                kind="box", size=size.tolist(), position=o.position.tolist(), heading=float(o.orientation[0]),
+                kind="box", size=size.tolist(), position=middle.tolist(), heading=float(o.orientation[0]),
                 velocity=o.velocity.tolist(), material=own(o.material))))
         groups = {}
         for b in scene._blocks:

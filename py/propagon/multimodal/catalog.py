@@ -366,6 +366,8 @@ def scenario_catalog() -> list:
     for name, h, r in (("UMa", 25.0, (35, 500)), ("UMi", 10.0, (10, 200)), ("RMa", 35.0, (35, 1500))):
         add(f"36.777/{name}-AV", f"Drones above {name}", "3GPP TR 36.777", "stochastic", 2e9,
             _drop((lambda c=AERIAL[name]: c()), h, r, (30.0, 120.0)))
+    add("38.760/SMa-AV", "Drones above SMa (6G radio study)", "3GPP TR 38.760-1 V1.0.0 (draft)", "stochastic", 4e9,
+        _drop((lambda: AERIAL["SMa"]()), 35.0, (35, 700), (30.0, 120.0)))
     for name, t in (("3D-UMa", "3D urban macro"), ("3D-UMi", "3D urban micro")):
         add(f"36.873/{name}", t, "3GPP TR 36.873", "stochastic", 2e9, _drop(name, 25.0 if "UMa" in name else 10.0, (35, 250) if "UMa" in name else (10, 100), 1.5))
     for name, t in (("V2X-Urban", "Urban sidelink between vehicles"), ("V2X-Highway", "Highway sidelink between vehicles")):

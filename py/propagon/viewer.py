@@ -75,7 +75,9 @@ def _paths_data(paths, rx_index, max_paths, dyn_db):
     if not cand:
         return None
     cand.sort(key=lambda c: -c[0])
-    cand = cand[:max_paths]
+    cand = cand[:max(max_paths, 0)]
+    if not cand:
+        return None
     top = 10 * np.log10(max(cand[0][0], 1e-300))
     seg, col = [], []
     for gp, i, p in cand:

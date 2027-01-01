@@ -216,8 +216,8 @@ if HAVE_NUMBA:
             return False
         for k in range(ftri.shape[1]):
             t = ftri[f, k]
-            if t < 0:
-                continue
+            if t < 0:                       # the triangles of a face come first in its row
+                break
             ax, ay, az = tris[t, 0, 0], tris[t, 0, 1], tris[t, 0, 2]
             v1x, v1y, v1z = tris[t, 1, 0] - ax, tris[t, 1, 1] - ay, tris[t, 1, 2] - az
             v2x, v2y, v2z = tris[t, 2, 0] - ax, tris[t, 2, 1] - ay, tris[t, 2, 2] - az
@@ -310,3 +310,176 @@ if HAVE_NUMBA:
                 out[k, r] = _edge_pair_ok(tx, rx[ri], f, x, g, fnorm, foff, flo, fhi, ftri, tris, p0, ev, Le,
                                           n0, t0, nw, lit_region, ground_z, GROUND, NO_FACE)
         return out
+
+    # ------------------------------------------------------------------ #
+    # Geometry of whole city areas
+    # ------------------------------------------------------------------ #
+    @njit(parallel=True, cache=True)
+    def inside_face_kernel(f, P, flo, fhi, ftri, tris, GROUND):
+        """Point ``P[i]`` lies on face ``f[i]`` (:meth:`RayTracer._inside_face`)."""
+        M = f.shape[0]
+        out = np.zeros(M, np.bool_)
+        for i in prange(M):
+            out[i] = _on_face(f[i], P[i, 0], P[i, 1], P[i, 2], flo, fhi, ftri, tris, GROUND)
+        return out
+
+    @njit(parallel=True, cache=True)
+    def toward_faces_kernel(image, n, off, lo, hi, rx):
+        """``(K, N)`` mask of :meth:`RayTracer._toward_faces`: the line from ``image[k]``
+        to ``rx[r]`` crosses plane ``k`` between the two and inside the box ``lo[k], hi[k]``."""
+        K, N = image.shape[0], rx.shape[0]
+        out = np.zeros((K, N), np.bool_)
+        for k in prange(K):
+            ax, ay, az = image[k, 0], image[k, 1], image[k, 2]
+            nx_, ny_, nz_ = n[k, 0], n[k, 1], n[k, 2]
+            h = ax * nx_ + ay * ny_ + az * nz_
+            up = off[k] - h
+            for r in range(N):
+                den = nx_ * rx[r, 0] + ny_ * rx[r, 1] + nz_ * rx[r, 2] - h
+                if den == 0.0:
+                    continue
+                t = up / den
+                if not (t > 0.0 and t < 1.0):
+                    continue
+                p = ax + t * (rx[r, 0] - ax)
+                if not (p >= lo[k, 0] and p <= hi[k, 0]):
+                    continue
+                p = ay + t * (rx[r, 1] - ay)
+                if not (p >= lo[k, 1] and p <= hi[k, 1]):
+                    continue
+                p = az + t * (rx[r, 2] - az)
+                out[k, r] = p >= lo[k, 2] and p <= hi[k, 2]
+        return out
+
+    @njit(parallel=True, cache=True)
+    def near_edges_kernel(tx, rx, ids, p0, ev, Le, n0, t0, nw):
+        """``(edge, receiver)`` pairs that single diffraction can join, a mask
+        ``(K, N)``. A little wider (1e-9) than the exact test, which follows in NumPy
+        for the pairs that pass and alone decides."""
+        K, N = ids.shape[0], rx.shape[0]
+        out = np.zeros((K, N), np.bool_)
+        slack, turn = 1e-9, 2.0 * math.pi
+        for k in prange(K):
+            x = ids[k]
+            ex, ey, ez = ev[x, 0], ev[x, 1], ev[x, 2]
+            ax, ay, az = tx[0] - p0[x, 0], tx[1] - p0[x, 1], tx[2] - p0[x, 2]
+            s1 = ax * ex + ay * ey + az * ez
+            qx, qy, qz = ax - s1 * ex, ay - s1 * ey, az - s1 * ez
+            r1 = math.sqrt(qx * qx + qy * qy + qz * qz)
+            if not r1 > 1e-3 - slack:
+                continue
+            lim = nw[x] * math.pi + slack
+            a = _wedge_angle(qx, qy, qz, x, ev, n0, t0)
+            if a > lim and a < turn - slack:
+                continue
+            for r in range(N):
+                wx, wy, wz = rx[r, 0] - p0[x, 0], rx[r, 1] - p0[x, 1], rx[r, 2] - p0[x, 2]
+                s2 = wx * ex + wy * ey + wz * ez
+                qx, qy, qz = wx - s2 * ex, wy - s2 * ey, wz - s2 * ez
+                r2 = math.sqrt(qx * qx + qy * qy + qz * qz)
+                sq = s1 + (s2 - s1) * r1 / max(r1 + r2, 1e-12)
+                if not (sq > 1e-3 - slack and sq < Le[x] - 1e-3 + slack and r2 > 1e-3 - slack):
+                    continue
+                a = _wedge_angle(qx, qy, qz, x, ev, n0, t0)
+                out[k, r] = a <= lim or a >= turn - slack
+        return out
+
+    @njit(parallel=True, cache=True)
+    def draw_tiles_kernel(rx, off, ct, n_tx, dens, K):
+        """The systematic sampling of :meth:`RayTracer._draw_tiles`, one receiver per
+        iteration, with the same operations in the same order as the array code:
+        ``(drawn tiles (N, K), weights (N, K), number of different tiles (N,))``."""
+        N, T = rx.shape[0], ct.shape[0]
+        tiles = np.empty((N, K), np.int64)
+        weight = np.empty((N, K))
+        count = np.zeros(N, np.int64)
+        for r in prange(N):
+            est, cdf = np.empty(T), np.empty(T)
+            total, last = 0.0, -1
+            for i in range(T):
+                wx, wy, wz = rx[r, 0] - ct[i, 0], rx[r, 1] - ct[i, 1], rx[r, 2] - ct[i, 2]
+                e = 0.0
+                c = wx * n_tx[i, 0] + wy * n_tx[i, 1] + wz * n_tx[i, 2]
+                if c > 0.0:
+                    d = max(math.sqrt(wx * wx + wy * wy + wz * wz), 1e-9)
+                    c = c / d
+                    if c > 1e-3:
+                        e = dens[i] * c / (d * d)
+                est[i] = e
+                total += e
+                cdf[i] = total
+                if e > 0.0:
+                    last = i
+            if not total > 0.0:
+                continue
+            m, i, before = 0, 0, -1
+            for k in range(K):
+                q = (off[r] + k) / K * total
+                while i < T and cdf[i] <= q:
+                    i += 1
+                t = min(i, last)
+                if t == before:
+                    weight[r, m - 1] += 1.0
+                else:
+                    tiles[r, m], weight[r, m] = t, 1.0
+                    m += 1
+                    before = t
+            for j in range(m):
+                weight[r, j] = weight[r, j] / (K * est[tiles[r, j]] / total)
+            count[r] = m
+        return tiles, weight, count
+
+    @njit(parallel=True, cache=True)
+    def coplanar_kernel(first, last, order, normal, lo, hi, gap):
+        """Pairs ``(f, g < f)`` of :meth:`RayTracer._coplanar_faces` among the candidates
+        ``order[first[f]:last[f]]``: once to count them, once to write them down."""
+        F = len(first)
+        count = np.zeros(F + 1, np.int64)
+        out = np.empty((0, 2), np.int64)
+        for write in (False, True):
+            if write:
+                count = np.cumsum(count)
+                out = np.empty((count[-1], 2), np.int64)
+            for f in prange(F):
+                m = 0
+                for i in range(first[f], last[f]):
+                    g = order[i]
+                    if g >= f:
+                        continue
+                    if (lo[f, 0] > hi[g, 0] + gap or hi[f, 0] < lo[g, 0] - gap or lo[f, 1] > hi[g, 1] + gap
+                            or hi[f, 1] < lo[g, 1] - gap or lo[f, 2] > hi[g, 2] + gap or hi[f, 2] < lo[g, 2] - gap):
+                        continue
+                    if abs(normal[f, 0] * normal[g, 0] + normal[f, 1] * normal[g, 1] + normal[f, 2] * normal[g, 2]) > 1 - 1e-6:
+                        if write:
+                            out[count[f] + m, 0], out[count[f] + m, 1] = f, g
+                        m += 1
+                if not write:
+                    count[f + 1] = m
+        return out
+
+if HAVE_NUMBA:
+    @njit(cache=True, parallel=True)
+    def tree_map_kernel(a, b, top, low, x0, y0, step, near):
+        """:meth:`propagon.treemap.TreeMap.crossed`."""
+        N, inside, edge = len(a), np.zeros(len(a)), np.full(len(a), -np.inf)
+        for m in prange(N):
+            dx, dy, dz = b[m, 0] - a[m, 0], b[m, 1] - a[m, 1], b[m, 2] - a[m, 2]
+            flat = math.hypot(dx, dy)
+            length = math.sqrt(flat * flat + dz * dz)
+            n = max(1, int(math.ceil(flat / (0.5 * step))))
+            metres, best = 0.0, -np.inf
+            for q in range(n):
+                t = (q + 0.5) / n
+                i, j = int(math.floor((a[m, 1] + dy * t - y0) / step + 0.5)), int(math.floor((a[m, 0] + dx * t - x0) / step + 0.5))
+                if i < 0 or j < 0 or i >= top.shape[0] or j >= top.shape[1] or not math.isfinite(top[i, j]):
+                    continue
+                z = a[m, 2] + dz * t
+                if z < top[i, j] and z > low[i, j]:
+                    metres += length / n
+                d1, d2 = t * length, (1 - t) * length
+                if min(d1, d2) * flat >= near * length and length > 0:
+                    w = (top[i, j] - z) * flat / length * math.sqrt(2 * length / (d1 * d2))
+                    if w > best:
+                        best = w
+            inside[m], edge[m] = metres, best
+        return inside, edge

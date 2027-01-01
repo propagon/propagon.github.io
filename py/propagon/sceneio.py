@@ -458,8 +458,9 @@ def scene_meshes(scene: Scene, ground_size="auto"):
     """The scene as a list of named meshes ``dict(name, slug, vertices, faces,
     material, kind)``: one per building material, one per named mesh, one per
     object, and a square ground (``ground_size`` metres, ``"auto"`` = scene
-    footprint plus 20 %, ``None`` = no ground). Used by :func:`save_scene`
-    and the viewer."""
+    footprint plus 20 %, ``None`` = no ground). A terrain that the scene holds
+    without triangles (``mesh=False``) is one more mesh, thinned out to at most
+    about 500,000 triangles. Used by :func:`save_scene` and the viewer."""
     groups: dict = {}
     order = []
 
@@ -484,6 +485,11 @@ def scene_meshes(scene: Scene, ground_size="auto"):
             else:
                 nm = b.get("name") or f"mesh {mat.name}"
                 put(("mesh", nm, int(m)), b["tris"][sel], mat, "mesh", nm)
+    ter = getattr(scene, "terrain", None)
+    if ter is not None and not getattr(scene, "terrain_mesh", True):
+        v, f = ter.mesh(max(1, int(np.ceil(np.sqrt(ter.z.size / 250_000)))))
+        put(("terrain",), v[f], next((q for q in scene.materials if q.name == ter.material), None) or get_material(ter.material),
+            "mesh", "terrain")
     out = []
     used = set()
     for k in order:

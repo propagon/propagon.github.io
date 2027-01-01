@@ -502,7 +502,10 @@ class DiffTracer:
         sc = rt.scene
         if rt.terrain_waves is not None:
             raise ValueError("the differentiable tracer works with rays only: use RayTracer(scene) without terrain_waves")
-        if sc.volumes or sc.pillars or sc.bodies:
+        if rt.roof_waves or rt.scattering_depth > 1:
+            raise ValueError("the differentiable tracer has no paths over several roofs and none that scatter after another bounce: use "
+                             "RayTracer(scene) without roof_waves and scattering_depth")
+        if sc.volumes or sc.pillars or sc.bodies or sc.tree_map is not None:
             import warnings
             warnings.warn("the differentiable tracer leaves out trees, weather, round pillars and people", stacklevel=2)
         mats = list(sc.materials) + [sc.ground_material]

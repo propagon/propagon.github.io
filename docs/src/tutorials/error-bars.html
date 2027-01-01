@@ -1,0 +1,57 @@
+<p class="lead-s">Error bars: how sure is a simulated number? (about 20 s)</p>
+<p>Three answers: an error rate from a few blocks, network results from a few user drops, and a coverage map with the shadow fading of its 3GPP scenario. The first two say how well the simulation is known. The third says how far real levels can be from the map in a place like the scenario's.</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 21 s on a 4-core CPU without a GPU, with Propagon 9.3.1; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What the next release added to this</h2>
+<ul><li>New: error bars. <code>propagon.uncertainty</code> keeps two things apart: the spread between random runs, which more runs reduce, and the error of a model against the real world, which they do not. <code>mean_interval</code>, <code>paired_difference</code>, <code>proportion_interval</code>, <code>pooled_interval</code> and <code>rare_rate_interval</code> are for the first, <code>ModelError</code> for the second.</li><li>New: <code>CoverageMap.error_bars</code> and <code>RadioMap.error_bars</code> give a band for the level and the SINR at every point, the probability of coverage, and the covered share with its interval. Maps of a 3GPP path loss take the shadow fading of their scenario, and draw a random line of sight again. For ray-traced maps, and for links with <code>Paths.gain_interval</code>, the error has to be given, for example from a comparison with measurements (<code>ModelError.from_comparison</code>): the ray tracer claims no accuracy of its own. <code>uncertainty.measured_errors()</code> lists what was measured so far: two drives over farm land, and one transmitter in central London.</li><li>New: <code>bler_interval</code>, <code>throughput_interval</code> and <code>ber_interval</code> of link results. No error in 100 blocks is a rate of 0 to 3.7 %. <code>CodedLinkResult.as_dict()</code> also has <code>bler_low</code> and <code>bler_high</code>.</li><li>New: <code>KPIReport.intervals()</code> gives every network KPI with its interval over the user drops, and <code>table()</code> prints the main ones when there are two drops or more. The KPIs themselves are the same as before.</li><li>New: <code>error_bars</code>, <code>error_sd_db</code>, <code>error_mean_db</code> and <code>error_corr_distance_m</code> in the <code>[coverage]</code> section of a setup file.</li><li><code>tools/check_error_bars.py</code> counts how often the 95 % intervals hold the truth: in 92 to 99 % of the cases (<code>docs/error-bars.json</code>). Its part for maps runs before every release.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon.link import Carrier, run_coded
+from propagon.system import Network, kpis, run_drops</code></pre>
+<h2 id="step-2">2. Block error rate</h2>
+<p>Seeing no error does not mean that there is none.</p>
+<pre><code class="language-python">r = run_coded(Carrier(n_rb=6, scs_khz=15), mcs_index=4, snr_db=(-3, -2, -1, 0, 1), n_blocks=100, rng=1)
+print("SNR (dB)   block error rate, 95 % interval")
+for s, b, lo, hi in zip(r.snr_db, r.bler, *r.bler_interval()):
+    print(f"{s:6.1f}     {b:.3f}  ({lo:.3f} to {hi:.3f})")</code></pre>
+<pre class="out">SNR (dB)   block error rate, 95 % interval
+  -3.0     0.990  (0.946 to 0.998)
+  -2.0     0.180  (0.117 to 0.267)
+  -1.0     0.000  (0.000 to 0.037)
+   0.0     0.000  (0.000 to 0.037)
+   1.0     0.000  (0.000 to 0.037)</pre>
+<h2 id="step-3">3. Network results</h2>
+<p>The drops are the independent repeats.</p>
+<pre><code class="language-python">net = Network.hexagonal(n_rings=0)
+runs = run_drops(net, n_drops=10, per_cell=8, n_slots=60)
+for n in (3, 10):
+    print(f"\nAverage spectral efficiency over {n} drops: {kpis(runs[:n]).intervals()['se_avg']}")</code></pre>
+<pre class="out">Average spectral efficiency over 3 drops: 2.051 (1.177 to 2.924, 95 %)
+
+Average spectral efficiency over 10 drops: 2.37 (2.102 to 2.639, 95 %)</pre>
+<h2 id="step-4">4. A coverage map of the 3GPP path loss, with the spread that its scenario states</h2>
+<pre><code class="language-python">x = np.linspace(-500, 500, 51)
+cov = pg.coverage_map([pg.Site([-250, 0, 25]), pg.Site([250, 0, 25])], x, x, fc=3.5e9, method="3gpp", scenario="UMa",
+                      scene=pg.Scene())
+bars = cov.error_bars()
+i = np.unravel_index(np.argmin(cov.best_rx_dbm), cov.best_rx_dbm.shape)
+print(f"\nError from: {bars.error.source}, {bars.error.sd_db} dB with and without line of sight")
+print(f"Weakest point: {cov.best_rx_dbm[i]:.1f} dBm on the map, really {bars.low_dbm[i]:.1f} to {bars.high_dbm[i]:.1f} dBm")
+print(f"Share above -50 dBm: {cov.coverage(rx_dbm=-50):.3f} on the map, expected {bars.coverage(rx_dbm=-50)}")</code></pre>
+<pre class="out">Error from: shadow fading of scenario UMa, (4.0, 6.0) dB with and without line of sight
+Weakest point: -53.3 dBm on the map, really -60.3 to -45.3 dBm
+Share above -50 dBm: 0.712 on the map, expected 0.7373 (0.6894 to 0.7851, 95 %)</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}error-bars/">Error bars</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/89_error_bars.py"><code>examples/89_error_bars.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/error-bars.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.link.sim/#run_coded"><code>run_coded</code></a> <a href="{{docs}}api/propagon.link.numerology/#Carrier"><code>Carrier</code></a> <a href="{{docs}}api/propagon.system.network/#Network.hexagonal"><code>Network.hexagonal</code></a> <a href="{{docs}}api/propagon.system.network/#Network"><code>Network</code></a> <a href="{{docs}}api/propagon.system.kpi/#run_drops"><code>run_drops</code></a> <a href="{{docs}}api/propagon.system.kpi/#kpis"><code>kpis</code></a> <a href="{{docs}}api/propagon.coverage/#coverage_map"><code>pg.coverage_map</code></a> <a href="{{docs}}api/propagon.coverage/#Site"><code>pg.Site</code></a> <a href="{{docs}}api/propagon.scene/#Scene"><code>pg.Scene</code></a></p>

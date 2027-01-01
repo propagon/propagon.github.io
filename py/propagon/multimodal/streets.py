@@ -250,7 +250,9 @@ class StreetNetwork:
 
     def to_sumo(self, folder) -> tuple:
         """Write ``net.nod.xml`` and ``net.edg.xml`` for SUMO's ``netconvert``
-        (``netconvert -n net.nod.xml -e net.edg.xml -o net.net.xml``)."""
+        (``netconvert -n net.nod.xml -e net.edg.xml -o net.net.xml``). The two files cannot
+        say on which side people drive: add ``--lefthand`` for a network with
+        ``drive_on="left"``, which also stands as a comment in ``net.edg.xml``."""
         from pathlib import Path
         from xml.sax.saxutils import quoteattr
         folder = Path(folder)
@@ -259,7 +261,7 @@ class StreetNetwork:
         n = ["<nodes>"] + [f'  <node id="n{i}" x="{p[0]:.3f}" y="{p[1]:.3f}" '
                            f'type="{"traffic_light" if deg[i] > 2 else "priority"}"/>'
                            for i, p in enumerate(self.nodes)] + ["</nodes>"]
-        e = ["<edges>"]
+        e = ["<edges>"] + (["  <!-- traffic on the left: run netconvert with the option lefthand -->"] if self.drive_on == "left" else [])
         for i, s in enumerate(self.streets):
             for tag, a, b, lanes, line in (("f", s.a, s.b, s.lanes_ab, s.line), ("r", s.b, s.a, s.lanes_ba, s.line[::-1])):
                 if lanes:

@@ -15,9 +15,8 @@ agree without fitted constants. Walls may be rough: the specular reflection
 then drops by the Rayleigh factor ``exp(-2 (k s sin psi)^2)`` for a height
 deviation ``s``; the scattered power is not followed.
 
-Curves, junctions, vehicles in the tunnel and arched cross-sections are not
-covered: use the rectangle of equal area for an arch, and the ray tracer
-(:mod:`propagon.raytrace`) for other shapes."""
+Curves, junctions, vehicles in the tunnel and round or arched cross-sections
+are in :mod:`propagon.underground`."""
 from __future__ import annotations
 
 import math

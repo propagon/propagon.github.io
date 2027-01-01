@@ -177,7 +177,8 @@ def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float 
             continue
         f, order = np.asarray(r["faces"], int), np.asarray(r["order"])[:, None]
         inter = r.get("inter", np.full(f.shape, INTER_REFLECTION if r["kind"][0] == 1 else INTER_DIFFRACTION))
-        soil = (inter == INTER_REFLECTION) & (f >= 0) & rt._ground_face[np.maximum(f, 0)] if len(rt._ground_face) else np.zeros(f.shape, bool)
+        soil = (inter == INTER_REFLECTION) & (f >= 0)                           # at an edge ``f`` is the number of the edge, not of a face
+        soil[soil] = rt._ground_face[f[soil]]
         only = (soil | (np.arange(f.shape[1]) >= order)).all(1)
         r = _select(r, ~(only & (r["order"] > 0)) & (r["kind"] != KIND_LOS))
         if r is not None:

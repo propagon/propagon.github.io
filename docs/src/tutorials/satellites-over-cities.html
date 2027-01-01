@@ -1,0 +1,58 @@
+<p class="lead-s">Satellites over a real place: trace the sky once, then fly any orbit through it.</p>
+<p>With the satellite library, <code>sky = atlas.Sky.open("havana-sky")</code> opens a ready-made place. This example makes a small one of its own from a street grid, so it runs without a download (about a minute, less with <code>pip install propagon[fast]</code>).</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 11 s on a 4-core CPU without a GPU, with Propagon 9.3.1; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What the next release added to this</h2>
+<ul><li>New: satellites over real cities (<code>propagon.atlas.sky</code>). <code>atlas.city_sky</code> traces a place once from directions all over the sky, and <code>atlas.Sky.fly</code> flies any satellite, constellation or high-altitude platform through it without tracing again: gain, line of sight, delay, Doppler shift, delay spread and the full paths of every user over time. Line of sight is exact for every direction, from the skyline stored for each user. <code>tools/build_sky.py</code> builds a library of such places (<code>atlas.search(satellite=True)</code>, <code>propagon atlas search --satellite</code>). Clear sky, outdoors, without trees and vehicles.</li><li>New: satellite library <code>sat-1</code>: 101 places in 53 countries and territories at 2, 20 and 30 GHz, 120 street users each, 42 million paths, 2.3 GB, DOI 10.5281/zenodo.25839807. Against new traces of satellites in random directions, line of sight differs in at most 0.4 % of links. The gain differs by 0.3 to 0.4 dB (median) for users who see the satellite and by about 2 dB for blocked ones, but by 3.5 dB between the towers of the Chicago Loop, where one link in ten is off by more than 17 dB. Not compared with satellite measurements.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import atlas</code></pre>
+<h2 id="step-2">2. The sky over a place</h2>
+<p>Every direction traced once (a coarse sky here; the library has 131 directions)</p>
+<pre><code class="language-python">scene = pg.city_grid(4, 4, seed=3)
+sc = atlas.city_sky("grid-sky", 41.9, -87.6, scene=scene, n_users=40, radius_m=60.0, elevations=(15, 30, 50, 70), n_azimuth=12,
+                    carriers=(2e9, 20e9), out="grid-sky.pgs")
+sky = atlas.Sky.open("grid-sky.pgs")
+print(sky)
+for r in sky.statistics(2e9):
+    print(f"  elevation {r['elevation']:2.0f}: {r['los']:4.0%} of the links in line of sight, blocked ones lose {r['blocked_excess_db']} dB (10, 50, 90 %)")</code></pre>
+<pre class="out">Sky('grid-sky', 38 directions, 40 users, [2.0, 20.0] GHz)
+  elevation 15:  18% of the links in line of sight, blocked ones lose [9.5, 23.3, 31.1] dB (10, 50, 90 %)
+  elevation 30:  27% of the links in line of sight, blocked ones lose [6.3, 9.3, 23.5] dB (10, 50, 90 %)
+  elevation 50:  52% of the links in line of sight, blocked ones lose [5.4, 6.9, 20.0] dB (10, 50, 90 %)
+  elevation 70:  79% of the links in line of sight, blocked ones lose [10.4, 17.6, 20.4] dB (10, 50, 90 %)
+  elevation 90: 100% of the links in line of sight, blocked ones lose None dB (10, 50, 90 %)</pre>
+<h2 id="step-3">3. Ten minutes under a constellation</h2>
+<p>The highest satellite serves.</p>
+<pre><code class="language-python">con = atlas.example_constellation("leo-550")
+f = sky.fly(con, 20e9, times=np.arange(0, 600, 1.0))
+print(f"{f.handovers()} satellite changes in ten minutes, elevation {f.elevation.min():.0f} to {f.elevation.max():.0f} degrees")
+print(f"line of sight {f.los.mean():.0%} of the time, Doppler up to {np.nanmax(np.abs(f.doppler_hz)) / 1e3:.0f} kHz")</code></pre>
+<pre class="out">10 satellite changes in ten minutes, elevation 55 to 87 degrees
+line of sight 79% of the time, Doppler up to 244 kHz</pre>
+<h2 id="step-4">4. MIMO channels of all users at one moment</h2>
+<p>A small terminal array under a satellite with one beam.</p>
+<pre><code class="language-python">p = f.paths(300)
+ch = p.to_channel(rx_array=pg.AntennaArray(4, 4, "V", "3gpp"), rx_orientation=(np.degrees(np.arctan2(-p.dod[0, 0, 1], -p.dod[0, 0, 0])), -45.0, 0.0))
+print("channels of", len(ch), "users")</code></pre>
+<pre class="out">channels of 40 users</pre>
+<h2 id="step-5">5. A geostationary satellite and a high-altitude platform use the same file</h2>
+<pre><code class="language-python">geo = sky.fly(pg.Constellation.gso(1, -90.0), 20e9)
+haps = sky.fly(dict(position=(10e3, 5e3, 20e3)), 2e9)
+print(f"geostationary: elevation {geo.elevation[0]:.0f}, median gain {np.median(geo.gain_db):.0f} dB; "
+      f"platform at 20 km: elevation {haps.elevation[0]:.0f}, median gain {np.median(haps.gain_db):.0f} dB")</code></pre>
+<pre class="out">geostationary: elevation 42, median gain -209 dB; platform at 20 km: elevation 61, median gain -124 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}orbits/">Orbits, meshes, analysis</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/91_satellites_over_cities.py"><code>examples/91_satellites_over_cities.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/satellites-over-cities.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scene/#city_grid"><code>pg.city_grid</code></a> <a href="{{docs}}api/propagon.atlas.sky/#city_sky"><code>atlas.city_sky</code></a> <a href="{{docs}}api/propagon.atlas/"><code>atlas</code></a> <a href="{{docs}}api/propagon.atlas.sky/#Sky.open"><code>atlas.Sky.open</code></a> <a href="{{docs}}api/propagon.atlas.sky/#Sky"><code>atlas.Sky</code></a> <a href="{{docs}}api/propagon.atlas.sky/#example_constellation"><code>atlas.example_constellation</code></a> <a href="{{docs}}api/propagon.antenna/#AntennaArray"><code>pg.AntennaArray</code></a> <a href="{{docs}}api/propagon.orbit/#Constellation.gso"><code>pg.Constellation.gso</code></a> <a href="{{docs}}api/propagon.orbit/#Constellation"><code>pg.Constellation</code></a></p>

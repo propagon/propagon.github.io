@@ -279,6 +279,13 @@ class ThroughputResult:
                 return float(s[i - 1] + (s[i] - s[i - 1]) * (fraction - t[i - 1]) / (t[i] - t[i - 1]))
         return float("nan")
 
+    def bler_interval(self, level: float = 0.95, residual: bool = False) -> tuple:
+        """``(low, high)`` arrays over the SNRs: the interval of ``bler_first`` (or of ``residual_bler``) from the number
+        of transport blocks simulated. Every block has its own channel, thus they are independent trials."""
+        from ..uncertainty import proportion_interval
+        p = np.asarray(self.residual_bler if residual else self.bler_first)
+        return proportion_interval(p * self.n_tb, self.n_tb, level)
+
     def as_dict(self) -> dict:
         return {"snr_db": self.snr_db.tolist(), "throughput": self.throughput.tolist(),
                 "bler_first": self.bler_first.tolist(), "residual_bler": self.residual_bler.tolist(),

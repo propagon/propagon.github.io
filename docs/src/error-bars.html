@@ -20,9 +20,10 @@ print(kpis(runs).intervals()["se_avg"])         # 2.37 (2.102 to 2.639, 95 %)</c
 <p>Do masts of 35 m carry more than masts of 25 m? Run both with the same seeds and look at the difference:</p>
 <pre><code>from propagon.uncertainty import mean_interval, paired_difference
 
-def rates(h):                                   # one value per drop, the same drops for both heights
-    net = Network.hexagonal(n_rings=0, h_bs=h)
-    return [kpis([r]).se_avg for r in run_drops(net, n_drops=8, seed=1, per_cell=8, n_slots=60)]
+def rates(height):                              # one value per drop, with the same users
+    net = Network.hexagonal(n_rings=0, h_bs=height)
+    runs = run_drops(net, n_drops=8, seed=1, per_cell=8, n_slots=60)
+    return [kpis([r]).se_avg for r in runs]
 
 low, high = rates(25), rates(35)
 mean_interval(low)                              # 2.301 (1.99 to 2.611, 95 %)
@@ -43,7 +44,8 @@ paired_difference(high, low)                    # 0.1974 (0.09938 to 0.2954, 95 
 <p>A link that loses none of 100 blocks has a block error rate somewhere between 0 and 3.7 %:</p>
 <pre><code>from propagon.link import Carrier, run_coded
 
-r = run_coded(Carrier(n_rb=6, scs_khz=15), mcs_index=4, snr_db=(-3, -2, -1), n_blocks=100, rng=1)
+r = run_coded(Carrier(n_rb=6, scs_khz=15), mcs_index=4,
+              snr_db=(-3, -2, -1), n_blocks=100, rng=1)
 r.bler                                # 0.99, 0.18 and 0
 r.bler_interval()                     # 0.946 to 0.998, 0.117 to 0.267, 0 to 0.037</code></pre>
 

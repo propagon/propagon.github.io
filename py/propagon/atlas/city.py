@@ -39,6 +39,10 @@ LIBRARY_TRACER = dict(max_depth=2, los=True, reflection=True, diffraction=True, 
                       n_rays=20000, wall_model="slab", refraction=False, mixed=False, max_tiles=400,
                       tile_size=4.0, engine="bvh", tiles_per_user=400)
 
+# the same with paths that scatter after other bounces and waves over several roofs. With the trees too (``city_scene(...,
+# trees=True)``) it came closest to the measurements in London and Vienna, see docs/model.md.
+TOWN_TRACER = dict(LIBRARY_TRACER, scattering_depth=3, scattering_rays=(1_000_000, 4_000), roof_waves=True)
+
 ATTRIBUTION = {
     "overture": "Buildings: Overture Maps Foundation (ODbL 1.0, includes OpenStreetMap contributors)",
     "osm": "Buildings: (c) OpenStreetMap contributors (ODbL 1.0)",
@@ -121,6 +125,7 @@ def place_base_stations(scene, n: int = 3, method: str = "roof", mast: float = 3
             cand, score = np.array(cand), np.array(score)
             # stable: roofs of equal height keep the map's order, so every computer picks the same ones
             order = np.argsort(-score, kind="stable")[:max(4 * n, int(0.3 * len(score)))]
+            order = order[scene.inside(cand[order]) < 0]              # not where a taller building stands over the roof
             sel = order[_spread(cand[order], n, score[order])]
             out = list(cand[sel])
     if len(out) < n:
@@ -209,13 +214,14 @@ def ground_from_dsm(terrain, footprints, buffer_m: float = 20.0, open_m: float =
 
 def city_scene(lat: float, lon: float, radius_m: float = 250.0, source: str = "overture", terrain: bool = True,
                geojson=None, glass_height: float | None = 40.0, cache_dir=None, overture_release=None,
-               heights=None):
+               heights=None, trees: bool = False):
     """The :class:`~propagon.scene.Scene` of a square of half-side ``radius_m``
     around ``(lat, lon)`` (origin at the centre) and the attribution list.
     ``heights``: open data sets for the buildings that the map gives no height,
     in order (see :mod:`propagon.atlas.heights`; the libraries use
     :data:`~propagon.atlas.heights.LIBRARY_HEIGHTS`). Without it they stay at
-    the importer's 10 m, marked ``"assumed"``."""
+    the importer's 10 m, marked ``"assumed"``. ``trees`` adds the open map of
+    tree heights (:meth:`Scene.fetch_tree_map <propagon.scene.Scene.fetch_tree_map>`)."""
     from .. import scene as _scene
     from ..terrain import fetch_dem
     s, w, n, e = bbox_around(lat, lon, radius_m)
@@ -272,6 +278,10 @@ def city_scene(lat: float, lon: float, radius_m: float = 250.0, source: str = "o
         _heights.fill_heights(sc, heights, cache_dir=Path(cache_dir) / "heights" if cache_dir else None)
         attrib += _heights.attribution(sc)
     assign_materials(sc, glass_height)        # after the heights: glass goes on the tall buildings
+    if trees:
+        from ..terrain import TREE_HEIGHTS_ATTRIBUTION
+        sc.fetch_tree_map(cache_dir=Path(cache_dir) / "trees" if cache_dir else None, box=box)
+        attrib.append(TREE_HEIGHTS_ATTRIBUTION)
     return sc, attrib
 
 
@@ -362,10 +372,10 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
                   geojson=None, glass_height: float | None = 40.0, tracer: dict | None = None,
                   meta: dict | None = None, out: str | None = None, progress=None, cache_dir=None,
                   scene=None, max_paths: int | None = 32, threshold_db: float | None = None,
-                  variants=(), heights=None) -> Scenario:
+                  variants=(), heights=None, trees: bool = False) -> Scenario:
     """Map area to finished scenario in one call (see the module notes).
 
-    ``tracer`` overrides :data:`LIBRARY_TRACER`. ``meta`` adds fields such as
+    ``tracer`` overrides :data:`LIBRARY_TRACER`, for example :data:`TOWN_TRACER`. ``meta`` adds fields such as
     ``city``, ``country``, ``continent``, ``environment``. ``out``: write the
     file there. ``scene``: use this scene instead of fetching one.
     ``max_paths`` (default 32) keeps the strongest paths per link.
@@ -374,12 +384,12 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
     area with velocities and times), ``"traffic"`` (moving cars and buses along
     that road, with their Doppler), ``"satellite"`` (LEO satellites at 30, 60 and
     90 degrees elevation to the street grid). ``heights``: open data for the
-    buildings without a height in the map, as in :func:`city_scene`."""
+    buildings without a height in the map, and ``trees``, as in :func:`city_scene`."""
     t0 = time.time()
     attrib = []
     if scene is None:
         scene, attrib = city_scene(lat, lon, radius_m, source, terrain, geojson, glass_height, cache_dir,
-                                   heights=heights)
+                                   heights=heights, trees=trees)
     bs = place_base_stations(scene, n_bs, bs_method, mast, half_size=radius_m)
     grid = user_grid(scene, radius_m, grid_spacing, rx_height, center=(0.0, 0.0))
     settings = dict(LIBRARY_TRACER, **(tracer or {}))
@@ -419,7 +429,7 @@ def city_scenario(name: str, lat: float, lon: float, radius_m: float = 250.0, ca
                         bs_to_bs=bs_to_bs, source=source if geojson is None else "geojson", terrain=terrain,
                         glass_height=glass_height, tracer=settings, max_paths=max_paths,
                         threshold_db=threshold_db, variants=list(variants),
-                        heights=list(heights) if heights else None))
+                        heights=list(heights) if heights else None, **({"trees": True} if trees else {})))
     from .format import trace_scenario
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message=".*extrapolated.*")

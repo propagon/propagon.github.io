@@ -5,8 +5,8 @@
     python3 tools/build_tutorials.py --src ../propagon --run --only v2-7
     python3 tools/build_docs.py
 
-Every release of the channel model, of Propagon Link and of Propagon System has a tutorial
-(the TUTORIALS list below says which example script goes with which release). Each script of
+Every release of the channel model, of Propagon Link and of Propagon System has a tutorial, a large
+one has several (the TUTORIALS list below says which example script goes with which release). Each script of
 propagon/examples is split into steps at its comment headers ("# 1. ..."): the comment becomes
 the text of the step, the code below it the code, and what the code prints the output, so the
 output on the page is what the code really prints. With --run the scripts are executed step by
@@ -45,6 +45,10 @@ COLAB = "https://colab.research.google.com/github/propagon/propagon.github.io/bl
 CHANGELOGS = {"core": ("CHANGELOG.md", "https://github.com/propagon/propagon/blob/main/CHANGELOG.md"),
               "link": ("docs/link-changelog.md", "https://github.com/propagon/propagon/blob/main/docs/link-changelog.md"),
               "system": ("docs/system-changelog.md", "https://github.com/propagon/propagon/blob/main/docs/system-changelog.md")}
+
+# The release that is being prepared: None until its number is set, then for example "9.4". In the list below its
+# tutorials have the release NEXT.
+NEXT = None
 
 # (id, product line, release, title, scripts, docs page, live demo)
 TUTORIALS = [
@@ -155,7 +159,24 @@ TUTORIALS = [
     ("system-3-2", "system", "3.2", "Network planning and more RAN", ["examples/system/18_planning_ran.py"], "system-ran", "system/#ppp-demo"),
     ("v9-0", "core", "9.0", "Evaluate a radio technology for 6G", ["examples/90_imt2030_evaluation.py"], "imt2030", "system/#imt2030-toolkit"),
     ("v9-2", "core", "9.2", "Farm land with trees, hedges and houses", ["examples/88_farm_land.py"], "full-wave-planets", None),
+    ("studies", "core", NEXT, "Ready-made studies, and one of your own", ["examples/96_ready_made_studies.py"], "studies", None),
+    ("own-models", "core", NEXT, "A channel model of your own", ["examples/92_your_own_channel_model.py"], "own-models", None),
+    ("error-bars", "core", NEXT, "Error bars: how sure is a number?", ["examples/89_error_bars.py"], "error-bars", None),
+    ("short-links", "core", NEXT, "Short links inside buildings and in the streets", ["examples/95_short_links.py"], "other-models", None),
+    ("whole-town", "core", NEXT, "A whole town: trees, several bounces, waves over the roofs", ["examples/99_whole_town.py"], "whole-towns", None),
+    ("sixg-study", "core", NEXT, "The draft of 3GPP's 6G radio study", ["examples/94_sixg_study.py"], "imt2030", None),
+    ("mars-and-moon", "core", NEXT, "Links from Mars and the Moon to the Earth", ["examples/93_mars_and_moon_links.py"], "mars-and-moon", "worlds/"),
+    ("underground", "core", NEXT, "Tunnels, lava tubes and calls through rock", ["examples/97_underground.py"], "underground", "underground/"),
+    ("sea", "core", NEXT, "Under water and over the sea", ["examples/98_under_and_over_the_sea.py"], "under-water", "sea/"),
+    ("satellites-over-cities", "core", NEXT, "Satellites over a real place", ["examples/91_satellites_over_cities.py"], "orbits", None),
 ]
+# A release with several tutorials: which points of its changelog belong to which of them
+POINTS = {
+    "studies": r"propagon\.studies", "own-models": r"propagon\.models", "error-bars": r"error bars|error_bars|_interval|intervals\(\)",
+    "short-links": r"itu\.p1238", "whole-town": r"behind many buildings", "sixg-study": r"TR 38\.760-1|sense drones|background_drop",
+    "mars-and-moon": r"Mars|Moon|lunar", "underground": r"propagon\.underground|underground\.(Earth|places)",
+    "sea": r"propagon\.ocean|ocean\.|at sea", "satellites-over-cities": r"propagon\.atlas\.sky|library `sat-1`",
+}
 # command-line options the tutorial runs a script with (the long studies have a shorter --quick form)
 ARGV = {f"examples/system/{n}.py": ["--quick"] for n in (
     "06_mobility", "07_mimo", "08_duplex", "09_sensing", "10_satellite", "11_energy", "12_ai_ran", "13_scale",
@@ -403,12 +424,13 @@ def md_inline(s):
     return s
 
 
-def changelog(src, line, release):
-    """The bullets of a release in its changelog, as HTML, and the heading's anchor text."""
+def changelog(src, line, release, points=None):
+    """The bullets of a release in its changelog, as HTML, and the heading's anchor text. `points` is a pattern that picks
+    some of them. The points under a point go with it."""
     f, _ = CHANGELOGS[line]
     text = (src / f).read_text()
     pre = {"core": "", "link": "Link ", "system": "System "}[line]
-    pat = re.compile(re.escape(pre + release) + r"(?:\.0)?(?: |$)")
+    pat = re.compile(re.escape(pre + release) + r"(?:\.0)?(?: |$)" if release else "Unreleased")
     for block in re.split(r"^## ", text, flags=re.M)[1:]:
         head, _, sec = block.partition("\n")
         # a release of several parts has a line like "Layer 2 (4.1):" before each of them
@@ -420,23 +442,32 @@ def changelog(src, line, release):
             break
     else:
         return "", ""
-    items, cur = [], None
+    items, cur = [], None                            # each item: [its lines, [the lines of a point under it], ...]
     paras = []
     for ln in re.split(r"^Known limits", sec, flags=re.M)[0].splitlines():
         if re.match(r"^\s*[-*] ", ln):
             cur = [re.sub(r"^\s*[-*] ", "", ln).strip()]
-            items.append(cur)
+            if ln.startswith(" ") and items:
+                items[-1].append(cur)
+            else:
+                items.append([cur])
         elif ln.strip() and cur is not None and ln.startswith(" "):
             cur.append(ln.strip())
         elif ln.strip() and not ln.startswith("#"):
             cur = None
             paras.append(ln.strip())
+    if points:
+        items = [x for x in items if re.search(points, " ".join(x[0]))]
+        paras = []
     out = []
     if paras:
         out.append("<p>" + md_inline(" ".join(paras)) + "</p>")
     if items:
         shown = items[:10]
-        out.append("<ul>" + "".join(f"<li>{md_inline(' '.join(x))}</li>" for x in shown) + "</ul>")
+
+        def li(x, *under):
+            return f"<li>{md_inline(' '.join(x))}" + ("<ul>" + "".join(li(u) for u in under) + "</ul>" if under else "") + "</li>"
+        out.append("<ul>" + "".join(li(*x) for x in shown) + "</ul>")
         if len(items) > len(shown):
             more = len(items) - len(shown)
             out.append(f"<p>And {more} more change{'s' * (more > 1)} in the release notes.</p>")
@@ -491,7 +522,7 @@ def api_links(code_all, xref):
 
 def page(t, src, xref, results, docs_titles):
     tid, line, release, title, scripts, docs_slug, demo = t
-    label = LINE[line][1] + release
+    label = LINE[line][1] + release if release else "Next release"
     parts = []
     intro_done = False
     all_code = []
@@ -546,7 +577,7 @@ def page(t, src, xref, results, docs_titles):
     for path in scripts:
         if results.get(path):
             ver = results[path]["propagon"]
-    rel_html, heading = changelog(src, line, release)
+    rel_html, heading = changelog(src, line, release, POINTS.get(tid))
     setup = ['<div class="callout"><b>Before you start</b>']
     need = "propagon[torch]" if torch_needed else "propagon[interop]" if line == "core" and release in ("3.2", "3.3") else "propagon"
     setup.append(f"<pre><code class=\"language-shell\">pip install -U {need}</code></pre>")
@@ -570,7 +601,8 @@ def page(t, src, xref, results, docs_titles):
     body = "\n".join(parts)
     body = body.replace("{{SETUP}}", "\n".join(setup))
     if rel_html:
-        body = body.replace("{{RELEASE}}", f'<h2 id="release">What {esc(label)} added</h2>\n{rel_html}\n'
+        name = esc(label if release else "the next release") + (" added to this" if tid in POINTS else " added")
+        body = body.replace("{{RELEASE}}", f'<h2 id="release">What {name}</h2>\n{rel_html}\n'
                                            f'<p>From the <a href="{CHANGELOGS[line][1]}">release notes</a>.</p>')
     else:
         body = body.replace("{{RELEASE}}", "")
@@ -609,7 +641,7 @@ def fmt_secs(s):
 
 def notebook(t, src, steps_by_script):
     tid, line, release, title, scripts, docs_slug, demo = t
-    label = LINE[line][1] + release
+    label = LINE[line][1] + release if release else "Next release"
     cells = []
 
     def md(text):
@@ -641,7 +673,7 @@ def main():
     ap.add_argument("--run", action="store_true", help="run scripts whose code or Propagon version changed since their stored output")
     ap.add_argument("--jobs", type=int, default=1, help="scripts to run at the same time")
     ap.add_argument("--force", action="store_true", help="with --run: run every selected script again")
-    ap.add_argument("--only", help="ids starting with this (with --run)")
+    ap.add_argument("--only", help="ids starting with this, or with one of several separated by commas (with --run)")
     ap.add_argument("--skip", default="", help="comma-separated ids not to run (with --run)")
     a = ap.parse_args()
     src = Path(a.src).resolve()
@@ -657,7 +689,7 @@ def main():
     DATA.mkdir(parents=True, exist_ok=True)
     NB.mkdir(parents=True, exist_ok=True)
     if a.run:
-        run_all([(t[0], p) for t in TUTORIALS for p in t[4] if (not a.only or t[0].startswith(a.only)) and t[0] not in a.skip.split(",")],
+        run_all([(t[0], p) for t in TUTORIALS for p in t[4] if (not a.only or t[0].startswith(tuple(a.only.split(",")))) and t[0] not in a.skip.split(",")],
                 src, a.force, a.jobs)
     groups = {k: [] for k in LINE}
     index_rows = {k: [] for k in LINE}

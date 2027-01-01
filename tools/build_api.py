@@ -503,7 +503,7 @@ def render_text(lines, idx, here, page):
         text = " ".join(para)
         literal = text.endswith("::")
         if literal:
-            text = text[:-1] if not text.endswith(" ::") else text[:-3]
+            text = "" if text == "::" else text[:-3] if text.endswith(" ::") else text[:-1]
         if text.strip():
             out.append(f"<p>{inline(text, idx, here, page)}</p>")
         # an indented block after "::" or after a paragraph: literal code

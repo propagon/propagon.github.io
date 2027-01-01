@@ -159,11 +159,12 @@ def _dominant_right(H):
         u[small] = np.where((p >= r)[small][:, None], np.array([1, 0], H.dtype), np.array([0, 1], H.dtype))
         v = np.einsum("...rt,...r->...t", np.conj(H), u)
     else:
-        A = np.conj(np.swapaxes(H, -1, -2)) @ H
-        v = np.conj(H[..., 0, :])
-        for _ in range(6):
-            v = np.einsum("...ij,...j->...i", A, v)
-            v /= np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-300)
+        Hh = np.conj(np.swapaxes(H, -1, -2))
+        v = np.conj(H[..., 0, :])[..., None]
+        for _ in range(6):                                          # H^H (H v): far less work than (H^H H) v with many ports
+            v = Hh @ (H @ v)
+            v /= np.maximum(np.linalg.norm(v, axis=-2, keepdims=True), 1e-300)
+        v = v[..., 0]
     v = v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-300)
     return v.astype(out_dtype)
 
@@ -648,7 +649,7 @@ class SystemSimulation:
         pending: list[_TB] = []
         beta = 1.0 / getattr(self.sched, "window", 100.0)
         # initial CSI (all cells transmitting)
-        H = self.pack.at(0.0)
+        H = self.pack.at_fast(0.0)
         I_avg = None
         csi_hist = deque(maxlen=max(int(self.csi_delay), 1))                      # [0] = CSI of slot n - delay
         if ul:
@@ -732,7 +733,7 @@ class SystemSimulation:
                     owner[c, ks] = u
                     new_tbs.append(tb)
             # ---- physical layer ----
-            H = self.pack.at(t)
+            H = self.pack.at_fast(t)
             act = owner >= 0
             rbg_used += act.mean(1)
             prb_used += (act * self.rbg_prb[None, :]).sum(1) / self.nprb

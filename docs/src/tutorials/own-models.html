@@ -1,0 +1,84 @@
+<p class="lead-s">Plug in a channel model of your own (propagon.models).</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 9.3.1; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What the next release added to this</h2>
+<ul><li>New: channel models of your own without changing Propagon (<code>propagon.models</code>). <code>@channel_model</code> turns formulas or measured statistics into a scenario with a name: one method is enough, and a standard model fills in the rest. <code>@path_model</code> puts your own program in the place of the ray tracer. Both work in links, networks, coverage maps, setup files and studies (setting <code>channel_model</code>). <code>propagon model new</code> writes a model to start from, and <code>propagon model check</code> finds mistakes such as wrong units. See <code>docs/own-models.md</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import models
+from propagon.system import Network, link_budget, rt_link_budget, rt_users
+
+
+# 1. A model from formulas or measurements. What it does not say comes from "UMi"
+@models.channel_model("Harbour", like="UMi", source="made up for this example", frequency_ghz=(3.3, 3.8))
+class Harbour:
+    def line_of_sight(self, link):
+        return np.exp(-link.distance_2d / 400)                  # open water: long views
+
+    def path_loss(self, link):                                  # dB, and the shadowing in dB
+        n = np.where(link.los, 20.5, 31.0)
+        loss = 32.4 + n * np.log10(link.distance_3d) + 20 * np.log10(link.frequency_ghz)
+        return loss, np.where(link.los, 3.0, 6.0)
+
+    def parameters(self, link):                                 # echoes from cranes and ships
+        return dict(DS=(-6.9, 0.3), n_clusters=8) if link.state == "LOS" else {}</code></pre>
+<h2 id="step-2">2. Let Propagon check it before you use it</h2>
+<pre><code class="language-python">print(models.check("Harbour"))</code></pre>
+<pre class="out">Harbour: ready to use
+  checked: line of sight, path loss and shadowing at 3.3, 3.54, 3.8 GHz from 10 to 5000 m
+  checked: spreads, clusters and correlations of every state
+  checked: a link, twice with the same result
+  checked: a network of 21 cells</pre>
+<h2 id="step-3">3. Its name now works like the name of any scenario</h2>
+<p>One link ...</p>
+<pre><code class="language-python">tx = pg.Transmitter(position=np.array([0.0, 0.0, 10.0]))
+rx = pg.Receiver(position=np.array([60.0, 20.0, 1.5]))
+for name in ("UMi", "Harbour"):
+    ch = pg.Simulation(name, fc=3.5e9, seed=4).run(tx, rx)
+    print(f"{name:8s} {ch.state:5s} loss {ch.loss_db[0]:6.1f} dB, delay spread {1e9 * ch.lsp['DS']:.0f} ns")</code></pre>
+<pre class="out">UMi      NLOS  loss  104.2 dB, delay spread 155 ns
+Harbour  LOS   loss   82.1 dB, delay spread 179 ns</pre>
+<h2 id="step-4">4. .. and a whole network, with the same users in the same places</h2>
+<pre><code class="language-python">for name in ("UMi", "Harbour"):
+    net = Network.hexagonal(isd=300, n_rings=1, sectors=3, h_bs=10, scenario=name, fc=3.5e9, bandwidth=100e6)
+    lb = link_budget(net, net.drop_ues(per_cell=10, seed=1), seed=1)
+    print(f"{name:8s} median coupling loss {np.median(-lb.coupling_serving_db):.1f} dB, median SINR {np.median(lb.sinr_db()):.1f} dB")
+
+
+# 5. The other kind: a program of your own that computes the paths of a link
+@models.path_model("Two rays", source="direct path and sea")
+def two_rays(tx, rx, fc, rng):
+    down = np.array([1, 1, -1])
+    ways = np.array([rx - tx, rx * down - tx])                  # direct, and to the mirror image below the water
+    back = np.array([tx - rx, tx * down - rx])
+    d = np.linalg.norm(ways, axis=1)
+    gain = -20 * np.log10(4 * np.pi * d * fc / 299_792_458.0) - np.array([0.0, 1.0])
+    return models.rays(gain, d / 299_792_458.0, ways, back, los=[True, False], phase_deg=[0, 180])
+
+
+print(models.check("Two rays"))</code></pre>
+<pre class="out">UMi      median coupling loss 121.8 dB, median SINR 2.5 dB
+Harbour  median coupling loss 107.6 dB, median SINR 5.8 dB
+Two rays: ready to use
+  checked: directions, delays and gains of links from 10 to 1000 m
+  checked: a network of two sites</pre>
+<h2 id="step-5">5. It stands in for the ray tracer, here in a network of two sites</h2>
+<pre><code class="language-python">sites = [pg.Site([0.0, 0.0, 20.0]), pg.Site([400.0, 0.0, 20.0])]
+net = Network.from_sites(sites, fc=3.5e9, bandwidth=20e6)
+lb = rt_link_budget(net, rt_users(n=20, area=((20, 380), (-100, 100)), seed=1), tracer=models.tracer("Two rays"))
+print(f"Two rays median SINR {np.median(lb.sinr_db()):.1f} dB")</code></pre>
+<pre class="out">Two rays median SINR 6.6 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}own-models/">Your own model</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/92_your_own_channel_model.py"><code>examples/92_your_own_channel_model.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/own-models.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.models/#channel_model"><code>models.channel_model</code></a> <a href="{{docs}}api/propagon.models/"><code>models</code></a> <a href="{{docs}}api/propagon.models/#check"><code>models.check</code></a> <a href="{{docs}}api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="{{docs}}api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="{{docs}}api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="{{docs}}api/propagon.system.network/#Network.hexagonal"><code>Network.hexagonal</code></a> <a href="{{docs}}api/propagon.system.network/#Network"><code>Network</code></a> <a href="{{docs}}api/propagon.system.budget/#link_budget"><code>link_budget</code></a> <a href="{{docs}}api/propagon.models/#path_model"><code>models.path_model</code></a> <a href="{{docs}}api/propagon.models/#rays"><code>models.rays</code></a> <a href="{{docs}}api/propagon.coverage/#Site"><code>pg.Site</code></a> <a href="{{docs}}api/propagon.system.network/#Network.from_sites"><code>Network.from_sites</code></a> <a href="{{docs}}api/propagon.system.rtnet/#rt_link_budget"><code>rt_link_budget</code></a> <a href="{{docs}}api/propagon.system.rtnet/#rt_users"><code>rt_users</code></a> <a href="{{docs}}api/propagon.models/#tracer"><code>models.tracer</code></a></p>
