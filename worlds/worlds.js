@@ -145,7 +145,7 @@ async function open(p) {
     rows.push(['Relays in low orbit', `one of the two at work is in view ${pc(p.relay.share)} of the time; the longest wait is ${p.relay.longest_gap_h} hours`]);
     rows.push(['Relay that stands still', p.stationary_elevation > 10 ? `a satellite 17,000 km over the equator would stand ${Math.round(p.stationary_elevation)}° high all day (none exists yet)` : 'too low or not in view']);
   } else rows.push(['Planned NASA relay', p.relay.share ? `in view ${pc(p.relay.share)} of the time; the longest wait is ${p.relay.longest_gap_h} hours` : 'not in view: its orbit serves the south']);
-  const dash = 'one point every ' + p.spacing_m + ' m';
+  const dash = 'one point every ' + (p.world === 'moon' && Math.abs(p.lat) > 60 ? Math.max(p.spacing_m, p.lat < -87 ? 0 : 118) : p.spacing_m) + ' m';   // the finer map of the Moon ends at 60 degrees
   $('w-place').innerHTML = `<div class="wmap"><div class="wmapbar"><label>Radio level at <select id="w-band"><option>2.4 GHz</option><option>450 MHz</option></select></label><span id="w-cov"></span></div>
     <canvas id="w-map" role="img" aria-label="Simulated radio level in 8 by 8 km around the mast"></canvas>
     <div class="wramp"><span>-150 dB</span><i></i><span>-80 dB</span><small>simulated; 8 by 8 km; hills shaded three times as steep</small></div></div>
