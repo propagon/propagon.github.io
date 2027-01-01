@@ -168,7 +168,7 @@ TUTORIALS = [
     ("mars-and-moon", "core", NEXT, "Links from Mars and the Moon to the Earth", ["examples/93_mars_and_moon_links.py"], "mars-and-moon", "worlds/"),
     ("underground", "core", NEXT, "Tunnels, lava tubes and calls through rock", ["examples/97_underground.py"], "underground", "underground/"),
     ("sea", "core", NEXT, "Under water and over the sea", ["examples/98_under_and_over_the_sea.py"], "under-water", "sea/"),
-    ("satellites-over-cities", "core", NEXT, "Satellites over a real place", ["examples/91_satellites_over_cities.py"], "orbits", None),
+    ("satellites-over-cities", "core", NEXT, "Satellites over a real place", ["examples/91_satellites_over_cities.py"], "satellites-over-cities", "satellites/"),
 ]
 # A release with several tutorials: which points of its changelog belong to which of them
 POINTS = {

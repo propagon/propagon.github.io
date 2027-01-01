@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Satellites over cities · Propagon docs</title>
+<meta name="description" content="The satellite library: the sky of 101 real places traced once, any satellite, constellation or high platform flown through it, your own places, and how accurate it is. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css?v=4e161ae9">
+<link rel="stylesheet" href="../../assets/chrome.css?v=333b3336">
+<link rel="stylesheet" href="../../docs/docs.css?v=a27fac15">
+</head>
+<body>
+<header class="site" data-page="atlasdocs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas" aria-current="page">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../docs/contributing/" data-nav="project">Project</a><a href="../../releases/" data-nav="releases">Releases</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Atlas docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../">Guides</a><a href="../scenario-library/" aria-current="true">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Atlas menu</button><span class="dbar-t">Satellites over cities</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../">Guides</a><a href="../scenario-library/" aria-current="true">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<div class="dgroup dextra"><a href="../../atlas/">Browse the 608 places</a></div>
+<div class="dgroup"><p>Scenario library</p>
+<a href="../scenario-files/">Scenario files</a>
+<a href="../dataset-generator/">Dataset generator</a>
+<a href="../dataset-tools/">Dataset tools</a>
+<a href="../city-pipeline/">City pipeline</a>
+<a href="../satellites-over-cities/" aria-current="page">Satellites over cities</a>
+<a href="../scenario-library/">The library: 608 places</a>
+<a href="../scenario-library-2/">Earlier libraries</a>
+<a href="../atlas-community/">Add your place</a>
+<a href="../multimodal/">Camera, LiDAR and traffic</a>
+<a href="../scenario-coverage/">Scenario coverage</a>
+</div>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span><a href="../scenario-library/">Atlas</a></p>
+<h1>Satellites over cities</h1> <span class="added">Added in v9.4</span>
+<p>This guide goes with the page <a href="../../satellites/">Satellites over real cities</a>. A satellite is so far away that its wave reaches a few city blocks as a plane wave. Two satellites in the same direction then give the same paths between the buildings, whatever their orbit. We therefore trace a place once from directions all over the sky, and you fly any satellite through the result. You need Propagon 9.4.0 or newer (<code>pip install -U propagon</code>). The <a href="../tutorials/satellites-over-cities/">tutorial</a> goes through an example step by step, and the <a href="../api/propagon.atlas.sky/">API page</a> lists every function.</p>
+<pre><code>from propagon import atlas
+
+atlas.search(satellite=True, country="Japan")     # the places of the satellite library
+sky = atlas.Sky.open("havana-sky")                # downloads the file once
+sats = atlas.example_constellation("leo-550")     # 1,584 satellites at 550 km
+
+f = sky.fly(sats, 2e9, times=range(0, 600))       # the highest satellite serves, for ten minutes
+f.gain_db, f.los, f.delay_s, f.doppler_hz         # one row per person, one column per second
+f.delay_spread_s, f.k_factor_db, f.handovers()</code></pre>
+<h2 id="satellites">Which satellites</h2>
+<p><code>fly</code> takes any <a href="../orbits/">constellation</a>. It also takes one satellite or high platform by its position and velocity in metres east, north and up of the centre of the place:</p>
+<pre><code>f = sky.fly(dict(position=[[0, 20e3, 20e3]]), 2e9)   # a platform 20 km up, to the north</code></pre>
+<p>The example constellations have the orbits that their operators filed, but the place of each satellite on its orbit is made up. They are not the satellites over you today.</p>
+<h2 id="channels">Channels for your antennas</h2>
+<p><code>f.paths(t)</code> gives the full paths of all people at one time step, with polarization, delay, directions and Doppler shift, as the <a href="../ray-tracing/">ray tracer</a> does. Put any antenna array on it:</p>
+<pre><code>p = f.paths(120)                                  # time step 120
+ch = p.to_channel(tx_array=satellite, rx_array=phone)</code></pre>
+<h2 id="inside">What is in a file</h2>
+<ul>
+  <li>The buildings and the ground within 400 m of the centre. A low satellite can be hidden by a building a few streets away.</li>
+  <li>120 people outdoors within 100 m of the centre, at 1.5 m.</li>
+  <li>131 directions: 24 around the horizon at 10 degrees, fewer higher up, and one straight up.</li>
+  <li>For each person the ten strongest paths within 30 dB, at 2, 20 and 30 GHz.</li>
+  <li>For each person the skyline in 360 directions. It decides who sees a satellite, in any direction.</li>
+</ul>
+<p>The files are ordinary <a href="../scenario-files/">scenario files</a>. They stay out of the normal search of the city library: add <code>satellite=True</code>, or <code>--satellite</code> on the command line.</p>
+<h2 id="own">Your own place</h2>
+<p>This needs more packages: <code>pip install "propagon[cities,fast]"</code>. With <code>cities</code> Propagon reads Overture Maps, and with <code>fast</code> it traces several times faster.</p>
+<pre><code>sc = atlas.city_sky("my-street", 48.2082, 16.3738, out="my-street-sky.pgs")
+atlas.Sky(sc).statistics(2e9)                     # who sees the sky, and the loss of the others</code></pre>
+<p>On a four-core machine this street in Vienna took 4 minutes, and more than a quarter of an hour without <code>fast</code>. The places of the library took 3 to 9 minutes each, four at a time.</p>
+<h2 id="accuracy">How accurate it is</h2>
+<p>We traced satellites in random directions again from scratch and compared them with <code>fly</code>:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Place</th><th>In view or not: differs</th><th>In view, median</th><th>Blocked, median (2 / 20 GHz)</th><th>Blocked, 90 % within (2 / 20 GHz)</th></tr></thead>
+<tbody>
+<tr><td>Karachi, suburb</td><td>0.07 %</td><td>0.4 dB</td><td>1.8 / 1.9 dB</td><td>7.1 / 9.3 dB</td></tr>
+<tr><td>Kano</td><td>0.35 %</td><td>0.3 dB</td><td>1.9 / 2.2 dB</td><td>6.5 / 8.6 dB</td></tr>
+<tr><td>Surabaya</td><td>0.42 %</td><td>0.3 dB</td><td>2.4 / 2.7 dB</td><td>8.3 / 11.4 dB</td></tr>
+<tr><td>Chicago Loop</td><td>0.14 %</td><td>0.3 to 0.4 dB</td><td>3.4 / 3.6 dB</td><td>17.1 / 17.5 dB</td></tr>
+</tbody></table></div>
+<p>Between high towers the way of a wave changes fast with the direction, and 131 directions are not enough to follow it. Trace the satellite itself when you need one exact link there.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+  <li>Nothing here has been compared with measurements of a real satellite.</li>
+  <li>Trees, vehicles, people, rain, clouds, the ionosphere and rooms are left out. <code>fly</code> adds the loss in clear air.</li>
+  <li>Compared with the standard models, blocked people in cities lose 12 to 17 dB (median) at 2 GHz. ITU-R P.2108 gives 12 to 21 dB and 3GPP TR 38.811 gives 26 to 34 dB. At 20 GHz it is 14 to 21 dB, against 17 to 26 and 33 to 44 dB.</li>
+  <li>Building heights come from open data. Where there are none, a typical height is assumed.</li>
+</ul>
+<h2 id="licence">Files, licence and citation</h2>
+<p>The 101 places are on the GitHub release <a href="https://github.com/propagon/propagon/releases/tag/sat-1">sat-1</a>, one file each, and on Zenodo as one zip per continent: <a href="https://doi.org/10.5281/zenodo.25839807">10.5281/zenodo.25839807</a>. <a href="../cite/#satellites">How to cite them</a>.</p>
+<p>The files are under the Open Database Licence (ODbL 1.0). Keep these credits when you share them again:</p>
+<ul>
+  <li>Terrain: Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA</li>
+  <li>Buildings: Overture Maps Foundation (ODbL 1.0, includes OpenStreetMap contributors)</li>
+  <li>Building heights: Google Open Buildings 2.5D Temporal, 2023 layer (CC BY 4.0 or ODbL 1.0)</li>
+  <li>Building heights in Europe: EUBUCCO v0.1, Milojevic-Dupont et al., Scientific Data 10, 147 (2023), ODbL 1.0</li>
+  <li>Building heights in Japan: Project PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism (CC BY 4.0), through Flateau by Pacific Spatial Solutions (CC BY 4.0)</li>
+</ul>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/satellites-over-cities.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../city-pipeline/"><span>Previous</span>City pipeline</a><a class="next" href="../scenario-library/"><span>Next</span>The library: 608 places</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#satellites">Which satellites</a><a href="#channels">Channels for your antennas</a><a href="#inside">What is in a file</a><a href="#own">Your own place</a><a href="#accuracy">How accurate it is</a><a href="#limits">Limits</a><a href="#licence">Files, licence and citation</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js?v=e68d6294"></script>
+<script src="../../docs/docs.js?v=7e7dced1"></script>
+</body>
+</html>
