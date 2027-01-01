@@ -26,6 +26,7 @@
     app: { label: 'Web app', at: 'demos' }, link: { label: 'Propagon Link', at: 'demos' }, system: { label: 'Propagon System', at: 'demos' },
     stack: { label: 'Network stack', at: 'demos' }, twin: { label: 'Live twin', at: 'demos' },
     privacy: { label: 'Privacy', at: 'releases' },
+    satellites: { label: 'Satellites', at: 'atlas' },
     worlds: { label: 'Mars and the Moon', at: 'atlas' },
     underground: { label: 'Underground', at: 'atlas' },
     sea: { label: 'The sea', at: 'atlas' },

@@ -1,4 +1,5 @@
-"""Integrated sensing and communication (ISAC) channels, TR 38.901 V19.5.0 Clause 7.9.
+"""Integrated sensing and communication (ISAC) channels, TR 38.901 V19.5.0 Clause 7.9,
+with the changes of V19.6.0.
 
 The ISAC channel between a sensing transmitter (STX) and a sensing receiver
 (SRX) is the sum of one *target channel* per sensing target (ST) and a
@@ -20,11 +21,14 @@ The ISAC channel between a sensing transmitter (STX) and a sensing receiver
   can block LOS; mobile scatterers follow Clause 7.9.5.4.
 
 The tables come from the spec docx (``tools/extract_isac_tables.py``).
-UAV targets use the TRP-UAV links of Table 7.9.3-2: the TR 36.777 Annex B
-aerial links (UMa-AV, UMi-AV, RMa-AV) with the Clause B.1.3 fast fading
-(:mod:`propagon.scenarios.tr36777`).
+UAV targets use the TRP-UAV and UE-UAV links of Table 7.9.3-2: the TR 36.777
+Annex B aerial links (UMa-AV, UMi-AV, RMa-AV) with the Clause B.1.3 fast
+fading (:mod:`propagon.scenarios.tr36777`). UAVs over suburbs (SMa) follow the
+draft TR 38.760-1 V1.0.0 Clause A.9: SMa-AV links and, for monostatic sensing,
+the background of RMa. The draft covers nothing else in SMa: other targets and
+the bistatic background there are ordinary SMa links, Propagon's own choice.
 
-Not modelled: aerial UEs as sensing nodes, UE-UAV and UAV-UAV links, the
+Not modelled: aerial UEs as sensing nodes and UAV-UAV links, the
 37.885 vehicular links (Highway / Urban grid), spatial consistency between
 links (Clause 7.9.5.1), the low-power clusters of Clause 7.9.5.5 and
 blockage.
@@ -43,7 +47,7 @@ from . import backend as _backend
 from .antenna import AntennaArray
 from .clusters import generate_clusters
 from .geometry import SPEED_OF_LIGHT, angles_of, rotation_matrix, unit_vector, wavelength
-from .scenarios.tr38901 import LSP_NAMES, InF, InH, RMa, UMa, UMi, get_scenario
+from .scenarios.tr38901 import LSP_NAMES, InF, InH, RMa, SMa, UMa, UMi, get_scenario
 from .simulation import psd_sqrt
 
 C = SPEED_OF_LIGHT
@@ -71,6 +75,16 @@ K12 = {"uav-large": (6.05, 1.33), "human-2": (0.5714, 0.1), "vehicle": (6.0, 1.6
        "vehicle-5": (6.0, 1.65), "agv": (12.0, 1.45), "agv-5": (12.0, 1.45)}
 # rays of the monostatic background with ZOA below these are dropped (Sec. 7.9.4.2 Step 4)
 _BG_ZOA_MIN = {"UMi": 50.0, "UMa": 80.0, "RMa": 90.0}
+
+
+def _bg_zoa_min(scenario: str, height: float, rule: str) -> float:
+    """Smallest ZOA of the monostatic background: by scenario (TR 38.901 up to
+    V19.5.0) or by the height of the sensing node (V19.6.0)."""
+    if scenario not in _BG_ZOA_MIN:
+        return 0.0
+    if rule == "scenario":
+        return _BG_ZOA_MIN[scenario]
+    return 90.0 if height >= 35.0 else 80.0 if height >= 25.0 else 50.0 if height >= 10.0 else 0.0
 
 
 def tables() -> dict:
@@ -184,7 +198,7 @@ class SensingNode:
 
     def __post_init__(self):
         if self.kind not in ("trp", "ue"):
-            raise ValueError("kind must be 'trp' or 'ue' (aerial UEs need TR 36.777, not modelled)")
+            raise ValueError("kind must be 'trp' or 'ue' (aerial UEs are not modelled as sensing nodes)")
         self.position = np.asarray(self.position, dtype=float)
         self.velocity = np.asarray(self.velocity, dtype=float)
 
@@ -435,7 +449,7 @@ class ISACSimulation:
 
     Parameters
     ----------
-    scenario: ``"UMa"``, ``"UMi"``, ``"RMa"``, ``"InH"`` or an InF variant
+    scenario: ``"UMa"``, ``"UMi"``, ``"RMa"``, ``"SMa"``, ``"InH"`` or an InF variant
         (e.g. ``"InF-SH"``); the communication scenario the sensing scenario
         is built on.
     fc: carrier frequency [Hz].
@@ -455,16 +469,25 @@ class ISACSimulation:
         clutter and its maximum speed in m/s) or ``None``.
     room: largest room/hall dimension for the 2L/c bound of the absolute
         delay in InH/InF (defaults 120 m for InH, the hall size for InF).
+    background_drop: which steep rays of the monostatic background are left
+        out in UMi, UMa, RMa and SMa (Clause 7.9.4.2 Step 4). ``"scenario"``
+        (default): the rule up to V19.5.0, a limit per scenario, which is closer
+        to the companies' calibration results. ``"height"``: the rule of
+        V19.6.0, a limit from the height of the sensing node: 50 degrees from
+        10 m, 80 from 25 m, 90 from 35 m, and none below 10 m, as for a UE.
     """
 
     def __init__(self, scenario="UMa", fc: float = 6e9, seed: int | None = None,
                  release: int | None = None, coupling: str = "option2", drop_db=None,
                  isd: float | None = None, walls=(), eo_los_blocking: bool = True,
-                 mobile_scatterers=None, room: float | None = None):
+                 mobile_scatterers=None, room: float | None = None, background_drop: str = "scenario"):
+        if background_drop not in ("scenario", "height"):
+            raise ValueError("background_drop must be 'scenario' or 'height'")
+        self.background_drop = background_drop
         self.base = get_scenario(scenario, release)
         self.name = self.base.name
         if not isinstance(self.base, (UMa, UMi, RMa, InH, InF)):
-            raise ValueError("ISAC is available for UMa, UMi, RMa, InH and InF")
+            raise ValueError("ISAC is available for UMa, UMi, RMa, SMa, InH and InF")
         self.release = release
         self.fc = float(fc)
         self.lam = wavelength(self.fc)
@@ -483,6 +506,7 @@ class ISACSimulation:
         self.rng = np.random.default_rng(seed)
         self.cache = None
         self._aerial = None
+        self._ue_aerial = None
         ad = tables()["absolute_delay"]
         key = self.name if self.name in ad else self.name.split("-")[0]
         self.abs_delay = ad[key]
@@ -496,6 +520,12 @@ class ISACSimulation:
         """Reference link model for a link between ``kind_a`` and ``kind_b``
         (``'trp'``/``'ue'``; targets count as terrestrial UEs). Returns
         (scenario, bs_is_a, mods)."""
+        if kind_b == "uav" and kind_a == "ue":  # Case 7: UMi-AV with the UE as the TRP
+            if self._ue_aerial is None:
+                from .scenarios.tr36777 import UEAerial, aerial_scenario
+                aerial_scenario(self.base)  # raises where no aerial model exists
+                self._ue_aerial = UEAerial(getattr(self.base, "release", 19), self.name)
+            return self._ue_aerial, True, {"abs_delay": "UMi"}
         if kind_b == "uav":  # Table 7.9.3-2 TRP-UAV link: TR 36.777 B.1.3
             if self._aerial is None:
                 from .scenarios.tr36777 import aerial_scenario
@@ -614,8 +644,8 @@ class ISACSimulation:
                      loss_db=link["pl"] - link["sf"], pl_los_db=link["pl_los"], los=link["los"],
                      d3d=link["d3d"])
 
-    def _delta_tau(self):
-        a = self.abs_delay
+    def _delta_tau(self, key: str | None = None):
+        a = tables()["absolute_delay"][key] if key else self.abs_delay
         return 10 ** (a["mu_lg"] + a["sigma_lg"] * self.rng.standard_normal())
 
     def _add_walls(self, rays: _Rays, src, dst):
@@ -650,14 +680,12 @@ class ISACSimulation:
         ss = sigma_s_std_db(target.kind)
         mu_s = -np.log(10) / 20 * ss ** 2
         cap = 10 ** ((mu_s + 3 * ss) / 10)
-        if target.aerial and "ue" in (stx.kind, srx.kind):
-            raise NotImplementedError("UAV targets: only TRP-UAV links (TR 36.777) are modelled, not UE-UAV")
         out = []
         for ip, (sp, set_i, v_sp) in enumerate(zip(pos, sets, vel)):
             sc, bs_a, mods = self._model(stx.kind, "uav" if target.aerial else "ue")
             l_tx = self._draw(sc, mods, stx.position, sp, target_ut=True,
                               blocked=self._blocked(stx.position, sp))
-            dt_tx = self._delta_tau()
+            dt_tx = self._delta_tau(mods.get("abs_delay"))
             tx = self._rays(l_tx, True, dt_tx, True)
             self._add_walls(tx, stx.position, sp)
             if mono:
@@ -667,7 +695,7 @@ class ISACSimulation:
                 sc2, _, mods2 = self._model(srx.kind, "uav" if target.aerial else "ue")
                 l_rx = self._draw(sc2, mods2, srx.position, sp, target_ut=True,
                                   blocked=self._blocked(srx.position, sp))
-                rx = self._rays(l_rx, False, self._delta_tau(), True)
+                rx = self._rays(l_rx, False, self._delta_tau(mods2.get("abs_delay")), True)
                 self._add_walls(rx, sp, srx.position)
             # Step 9: couple rays at the scattering point
             it, jr = self._couple(tx.kind, rx.kind, mono)
@@ -752,6 +780,9 @@ class ISACSimulation:
                          ls=dict(loss=r.loss_db, los=r.los))]
         # monostatic: three reference points (Sec. 7.9.4.2 Steps 2-5)
         key = self.name.split("-")[0] if self.name.startswith("InF") else self.name
+        rural = isinstance(self.base, SMa)   # draft TR 38.760-1 A.9: the background of RMa-AV
+        key = "RMa" if rural else key
+        base = RMa() if rural else self.base
         tab = tables()["background_trp_mono" if stx.kind == "trp" else "background_ut_mono"][key]
         rng = self.rng
         d = rng.gamma(tab["alpha_d"], 1 / tab["beta_d"], 3) + tab["c_d"]
@@ -763,23 +794,22 @@ class ISACSimulation:
             ph = phi0 + r_i * 2 * np.pi / 3
             rp = np.array([stx.position[0] + d[r_i] * np.cos(ph),
                            stx.position[1] + d[r_i] * np.sin(ph), h[r_i]])
+            sc, mods = base, {}
             if stx.kind == "trp":
-                sc, _, mods = self._model("trp", "ue")
                 link = self._draw(sc, mods, stx.position, rp, force_nlos=True)
                 ang = link["clusters"].zod, link["clusters"].aod
             else:  # the RP acts as a TRP; ZOD offset 0 (note to Step 4)
-                sc, _, mods = self._model("trp", "ue")
-                mods = dict(mods, zod_offset=0.0)
+                mods = dict(zod_offset=0.0)
                 link = self._draw(sc, mods, rp, stx.position, force_nlos=True)
                 ang = link["clusters"].zoa, link["clusters"].aoa
             cl = link["clusters"]
             n, m = cl.aod.shape
             p = (cl.powers[:, None] / m * np.ones((1, m))).ravel()
             zen, az = ang[0].ravel(), ang[1].ravel()
-            keep = zen >= _BG_ZOA_MIN.get(sc.name if sc.name in _BG_ZOA_MIN else "", 0.0)
+            keep = zen >= _bg_zoa_min(sc.name, float(stx.position[2]), self.background_drop)
             dirs = unit_vector(np.deg2rad(zen), np.deg2rad(az))
             cpm = _cpm_nlos(cl.xpr, cl.phases).reshape(-1, 2, 2)
-            dtau = self._delta_tau()
+            dtau = self._delta_tau("RMa" if rural else None)
             if self.room is not None:
                 dtau = min(dtau, 2 * self.room / C)
             tau = cl.ray_delays.ravel() + max((link["d3d"] - d0) / C, 0.0) + dtau

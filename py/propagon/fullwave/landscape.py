@@ -177,7 +177,8 @@ def over_terrain(rt, tx, rx, fc, recs, side: float | None = None, detail: float 
             continue
         f, order = np.asarray(r["faces"], int), np.asarray(r["order"])[:, None]
         inter = r.get("inter", np.full(f.shape, INTER_REFLECTION if r["kind"][0] == 1 else INTER_DIFFRACTION))
-        soil = (inter == INTER_REFLECTION) & (f >= 0) & rt._ground_face[np.maximum(f, 0)] if len(rt._ground_face) else np.zeros(f.shape, bool)
+        soil = (inter == INTER_REFLECTION) & (f >= 0)                           # at an edge ``f`` is the number of the edge, not of a face
+        soil[soil] = rt._ground_face[f[soil]]
         only = (soil | (np.arange(f.shape[1]) >= order)).all(1)
         r = _select(r, ~(only & (r["order"] > 0)) & (r["kind"] != KIND_LOS))
         if r is not None:
@@ -353,6 +354,9 @@ def _towards(ter, ground, fc, tx, rx, height, i, out, detail, rough):
     last = max(last, float(s[1:][np.diff(way) <= 0].max(initial=0.0)))          # and slopes that send it to the receiver
     reach = min(max(1.25 * last + 50, 5 * height / max(slope, 0.02), 40 * lam, 200.0), edge)
     s, z = terrain_slice(ter, rx[:2], az, reach, max(4 * lam + height, 2 * step))
+    if sc > edge - max(0.05 * edge, 10 * step):                                # the map ends on the way up: level ground beyond it, or the loss would
+        more = np.arange(step, max(0.3 * edge, 20 * step), step)               # follow from the open end of the hill
+        s, z, reach = np.r_[s, s[-1] + more], np.r_[z, np.full(len(more), z[-1])], reach + more[-1]
     w = TerrainWave(s, z, fc, height, ground=ground, radius=ter.radius, detail=detail, length=reach, roughness=rough)
     base = rx[2] - height - float(w.surface(0.0))
     xt, zt = (np.atleast_1d(np.asarray(v, float)) for v in w._plane(dist, tx[2] - base))

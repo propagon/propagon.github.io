@@ -398,6 +398,20 @@ class RadioMap:
         good = ok & (np.nan_to_num(v, nan=-np.inf) >= threshold)
         return float((w * good).sum() / max((w * ok).sum(), 1e-30))
 
+    def error_bars(self, error, level: float = 0.95, draws: int | None = None, seed: int = 0):
+        """How far the real levels can be from this map: a :class:`~propagon.uncertainty.MapErrorBars` with a band per
+        point, the interval of the covered share and the probability of coverage at every point.
+
+        ``error`` is a :class:`~propagon.uncertainty.ModelError` with one number for all points, because a radio map does
+        not keep the line of sight. It comes from a comparison with measurements: the ray tracer has no built-in
+        accuracy. Every transmitter keeps the beam that the map chose for it."""
+        from .uncertainty import map_error_bars
+        idx = np.flatnonzero(self.surface.valid)
+        a = self.surface.areas[idx]
+        return map_error_bars(self.rss_dbm[:, idx], self.surface.points[idx], self.noise_dbm, error,
+                              [np.asarray(s.position, float) for s in self.sites], None, (self.surface.n,), idx,
+                              a if len(a) and np.all(a > 0) else None, level, draws, seed)
+
     def sample_positions(self, n: int, metric: str = "path_gain", min_val: float | None = None,
                          max_val: float | None = None, min_dist: float | None = None,
                          max_dist: float | None = None, tx_association: bool = True, tx: int | None = None,
@@ -600,7 +614,8 @@ def _radio_map_sbr(sites, surface, fc, tracer, precs, rx_antenna, coherent, band
     sc = tracer.scene
     left = [n for n, have in (("trees and weather", sc.volumes), ("round pillars", sc.pillars), ("people", sc.bodies),
                               ("the inside of patterned walls", any(m.surface is not None for m in sc.materials)),
-                              ("waves over the terrain", tracer.terrain_waves is not None)) if have]
+                              ("waves over the terrain", tracer.terrain_waves is not None), ("the map of trees", sc.tree_map is not None),
+                              ("waves over several roofs", tracer.roof_waves)) if have]
     if left:
         import warnings
         warnings.warn(f"method='sbr' leaves out {', '.join(left)}: use method='paths'", stacklevel=3)

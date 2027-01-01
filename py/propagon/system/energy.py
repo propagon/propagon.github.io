@@ -13,6 +13,12 @@ as System 2.1).
   fraction of active TxRUs ``sa``, the occupied bandwidth ``sf`` and the
   PSD per TxRU ``sp`` (baseline formula with A = 0.4 and one or two PA
   efficiency values, or the optional formula), active UL power with ``sa``.
+  Reference configuration Set 4 (around 7 GHz, 400 MHz, 256 TxRU, 56 dBm)
+  and BS Category 2.1 (Category 2 with faster transitions) come from Tables
+  A.6-1 to A.6-4 of TR 38.760-1 V1.0.0, the draft study on the 6G radio
+  (``data/study_38760.json``): their values may still change.
+  :meth:`PowerModel.partial_sleep` is Option 2 of its clause A.6.1.4 (a part
+  of the TxRUs sleeps deeper than the rest).
 * :class:`CommonSignals`: what a cell sends and listens to without traffic:
   SS/PBCH blocks at the candidate positions of TS 38.213 clause 4.1
   (Case C for 30 kHz, Case D for 120 kHz; TR 38.864 Annex B: 20 ms
@@ -56,6 +62,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .study6g import load_38760
+
 __all__ = ["NES_RU", "nes_run", "evaluate_38864", "NESEvaluation", "case_values", "PowerModel", "CommonSignals", "EnergyReport", "energy", "saving", "cell_dtx", "txru_subset",
            "nes_scenario", "NES_CASE", "NES_LOADS", "reference_38864", "compare_38864", "STATES",
            "ssb_symbols", "load_ru"]
@@ -84,8 +92,10 @@ class PowerModel:
     """BS power consumption model of TR 38.864 clause 5.1 for one cell
     (one carrier, one TRP).
 
-    ``category``: BS Category 1 or 2 (Table 5.1-3); ``ref_set``: reference
-    configuration 1, 2 or 3 (Table 5.1-1); ``static``: ``"baseline"``
+    ``category``: BS Category 1 or 2 (Table 5.1-3), or 2.1; ``ref_set``:
+    reference configuration 1, 2 or 3 (Table 5.1-1), or 4 (around 7 GHz).
+    Category 2.1 and Set 4 are from the draft TR 38.760-1 V1.0.0 and may
+    still change; ``static``: ``"baseline"``
     (P_static = P3, the micro sleep power) or ``"optional"`` (1.5 P3);
     ``A``: share of the antenna part in the dynamic DL power (baseline 0.4,
     optional 0.1 or 0.7); ``eta``: ``"one"`` (PA efficiency factor 1) or
@@ -97,7 +107,7 @@ class PowerModel:
     enter (``"deep_sleep"``, ``"light_sleep"`` or ``"micro_sleep"``, as some
     companies assume). Powers are relative (deep sleep = 1), energies in
     relative power times milliseconds."""
-    category: int = 1
+    category: float = 1
     ref_set: int = 1
     static: str = "baseline"
     A: float = 0.4
@@ -106,15 +116,17 @@ class PowerModel:
     deepest: str = "deep_sleep"
 
     def __post_init__(self):
-        pm = _load()["power_model"]
-        if str(self.category) not in pm["states"] or str(self.ref_set) not in pm["reference"]:
-            raise ValueError("category must be 1 or 2 and ref_set 1, 2 or 3")
+        cat = f"{self.category:g}"
+        self.draft = cat == "2.1" or self.ref_set == 4
+        pm = (load_38760() if self.draft else _load())["power_model"]
+        if cat not in pm["states"] or str(self.ref_set) not in pm["reference"]:
+            raise ValueError("category must be 1, 2 or 2.1 and ref_set 1, 2, 3 or 4")
         if self.static not in ("baseline", "optional") or self.eta not in ("one", "two") \
                 or self.formula not in ("baseline", "optional"):
             raise ValueError("static: 'baseline'/'optional', eta: 'one'/'two', formula: 'baseline'/'optional'")
         if self.deepest not in ("deep_sleep", "light_sleep", "micro_sleep"):
             raise ValueError("deepest: 'deep_sleep', 'light_sleep' or 'micro_sleep'")
-        s = pm["states"][str(self.category)][str(self.ref_set)]
+        s = pm["states"][cat][str(self.ref_set)]
         self.reference = dict(pm["reference"][str(self.ref_set)])
         self.p = {k: float(v["p"]) for k, v in s.items()}
         self.t_ms = {k: float(s[k]["t_ms"]) for k in ("light_sleep", "deep_sleep")}
@@ -159,6 +171,26 @@ class PowerModel:
                                   self.p["deep_sleep"] * g + self.e["deep_sleep"], np.inf)])
         k = np.argmin(cand, axis=0)
         return np.take_along_axis(cand, k[None], 0)[0], k + 2
+
+    def partial_sleep(self, state: str, rest: str, share: float, k: float = 0.8) -> float:
+        """Power while the share ``share`` of the TxRUs is in ``state`` and the
+        rest in the deeper (or the same) state ``rest``: Option 2 of the draft
+        TR 38.760-1 V1.0.0 clause A.6.1.4, P = (1 - k) P_j + k (x_a P_j +
+        (1 - x_a) P_i), with x_a the share rounded up to a quarter and ``k``
+        one of 0.5, 0.8, 0.9 and 0.99, or any other value between 0 and 1.
+        Active TxRUs count as ``"micro_sleep"`` here; their dynamic power comes
+        on top. The draft allows it for Set 4 with more than 64 TxRUs, and names
+        listening for an uplink wake-up signal as its use."""
+        depth = ("micro_sleep", "light_sleep", "deep_sleep")
+        if self.ref_set != 4:
+            raise ValueError("partial sleep is defined for ref_set=4 only")
+        if state not in depth or rest not in depth or depth.index(rest) < depth.index(state):
+            raise ValueError("state and rest: 'micro_sleep', 'light_sleep' or 'deep_sleep', rest not lighter than state")
+        if not 0 < share <= 1 or not 0 < k < 1:
+            raise ValueError("share must lie in (0, 1] and k between 0 and 1")
+        xa = math.ceil(4 * share - 1e-9) / 4
+        pj, pi = self.p[state], self.p[rest]
+        return (1 - k) * pj + k * (xa * pj + (1 - xa) * pi)
 
     def summary(self) -> dict:
         return dict(category=self.category, ref_set=self.ref_set, static=self.static, A=self.A, eta=self.eta,

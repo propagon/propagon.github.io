@@ -20,18 +20,27 @@ from .format import DeviceSet
 # --------------------------------------------------------------------------- #
 
 def _slab(scene, x0, y0, x1, y1, z0, z1, material):
-    """A thin wall from (x0, y0) to (x1, y1), as an extruded rectangle."""
-    from ..scene import Building
-    d = np.array([x1 - x0, y1 - y0], float)
-    L = float(np.linalg.norm(d))
-    if L < 1e-6:
+    """A wall from (x0, y0) to (x1, y1), as one sheet: the ray tracer gives every surface
+    that a wave crosses the thickness of its material, thus a box of two would count twice."""
+    if math.hypot(x1 - x0, y1 - y0) < 1e-6:
         return
-    n = np.array([-d[1], d[0]]) / L
-    from ..materials import get_material
-    t = 0.5 * max(get_material(material).thickness, 0.05)
-    a, b = np.array([x0, y0]), np.array([x1, y1])
-    fp = [a - t * n, b - t * n, b + t * n, a + t * n]
-    scene.add_building(Building(np.array(fp), z1 - z0, z0, material))
+    scene.add_mesh([[x0, y0, z0], [x1, y1, z0], [x1, y1, z1], [x0, y0, z1]], [[0, 1, 2], [0, 2, 3]], material=material)
+
+
+def _occupied(scene, p, gap: float = 0.1):
+    """Which points ``p (N, 3)`` lie in a machine or closer than ``gap`` metres to a wall."""
+    out = scene.inside(p) >= 0 if scene.n_buildings else np.zeros(len(p), bool)
+    T = np.concatenate([b["tris"] for b in scene._blocks if b["building"] < 0] or [np.zeros((0, 3, 3))])
+    T = T[np.ptp(T[:, :, 2], axis=1) > 1e-6]                                   # the walls, not the ceiling
+    lo, hi = T.min(1), T.max(1)
+    for wall in np.unique(np.c_[T[:, 0, :2], T[:, 1, :2], T[:, 2, :2], lo[:, 2], hi[:, 2]], axis=0):
+        q = wall[:6].reshape(3, 2)
+        far = np.linalg.norm(q[:, None] - q[None], axis=-1)
+        a, b = (q[k] for k in np.unravel_index(np.argmax(far), far.shape))
+        t = np.clip((p[:, :2] - a) @ (b - a) / far.max() ** 2, 0, 1)
+        near = np.linalg.norm(p[:, :2] - a - t[:, None] * (b - a), axis=1) < gap
+        out |= near & (p[:, 2] >= wall[6]) & (p[:, 2] <= wall[7])
+    return out
 
 
 def _plane(scene, x0, y0, x1, y1, z, material, step=10.0):
@@ -106,9 +115,8 @@ def ceiling_grid(length, width, height, pitch=20.0, drop=0.3, name="ap", xs=None
     ys = np.arange(-width / 2 + pitch / 2, width / 2, pitch) if ys is None else np.asarray(ys, float)
     X, Y = np.meshgrid(xs, ys)
     p = np.c_[X.ravel(), Y.ravel(), np.full(X.size, height - drop)]
-    if scene is not None and scene.n_buildings:
-        bad = scene.inside(p) >= 0
-        p[bad, 0] += 1.5
+    if scene is not None:
+        p[_occupied(scene, p), 0] += 1.5
     return DeviceSet(name, p, "bs")
 
 
@@ -119,7 +127,7 @@ def floor_grid(scene, length, width, spacing=2.0, height=1.0, margin=0.5, name="
     X, Y = np.meshgrid(x, y)
     p = np.c_[X.ravel(), Y.ravel(), np.full(X.size, height)]
     idx = np.arange(len(p))
-    keep = scene.inside(p) < 0 if scene.n_buildings else np.ones(len(p), bool)
+    keep = ~_occupied(scene, p)
     return DeviceSet(name, p[keep], "grid", grid=dict(x=x.tolist(), y=y.tolist(), z=float(height),
                                                        spacing=float(spacing), shape=[len(y), len(x)],
                                                        index=idx[keep]))

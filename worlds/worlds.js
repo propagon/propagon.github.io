@@ -1,4 +1,4 @@
-// Mars and the Moon: the globe, the places with their radio maps, the landscapes, and three demos (py/world_demos.py).
+// Mars and the Moon: the globe, the places with their radio maps, the landscapes, and the demos (py/world_demos.py).
 (() => {
 const $ = id => document.getElementById(id), D = Math.PI / 180;
 const BASE = new URL('../', document.currentScript.src);
@@ -145,7 +145,7 @@ async function open(p) {
     rows.push(['Relays in low orbit', `one of the two at work is in view ${pc(p.relay.share)} of the time; the longest wait is ${p.relay.longest_gap_h} hours`]);
     rows.push(['Relay that stands still', p.stationary_elevation > 10 ? `a satellite 17,000 km over the equator would stand ${Math.round(p.stationary_elevation)}° high all day (none exists yet)` : 'too low or not in view']);
   } else rows.push(['Planned NASA relay', p.relay.share ? `in view ${pc(p.relay.share)} of the time; the longest wait is ${p.relay.longest_gap_h} hours` : 'not in view: its orbit serves the south']);
-  const dash = 'one point every ' + p.spacing_m + ' m';
+  const dash = 'one point every ' + (p.world === 'moon' && Math.abs(p.lat) > 60 ? Math.max(p.spacing_m, p.lat < -87 ? 0 : 118) : p.spacing_m) + ' m';   // the finer map of the Moon ends at 60 degrees
   $('w-place').innerHTML = `<div class="wmap"><div class="wmapbar"><label>Radio level at <select id="w-band"><option>2.4 GHz</option><option>450 MHz</option></select></label><span id="w-cov"></span></div>
     <canvas id="w-map" role="img" aria-label="Simulated radio level in 8 by 8 km around the mast"></canvas>
     <div class="wramp"><span>-150 dB</span><i></i><span>-80 dB</span><small>simulated; 8 by 8 km; hills shaded three times as steep</small></div></div>
@@ -199,7 +199,7 @@ function runner(id, fn) {
 }
 const kpi = (id, items) => { $(id).innerHTML = items.map(([v, l]) => `<span><b>${v}</b>${l}</span>`).join(''); };
 const rate = r => r >= 1e9 ? (r / 1e9).toFixed(1) + ' Gbit/s' : r >= 1e6 ? (r / 1e6).toFixed(r < 1e7 ? 1 : 0) + ' Mbit/s' : r >= 1e3 ? (r / 1e3).toFixed(r < 1e4 ? 1 : 0) + ' kbit/s' : r.toFixed(0) + ' bit/s';
-const NAMES = { 'as it is': 'As it is', 'coding over 10 seconds': 'Bits mixed over 10 seconds', '70 m antenna': '70 m dish on the Earth', 'four 34 m antennas': 'Four 34 m dishes together', 'Ka-band': 'The higher band, 32 or 26 GHz',
+const NAMES = { 'as it is': 'As it is', 'bits mixed within each block': 'Bits mixed within each message', 'bits mixed over 10 seconds': 'Bits mixed over 10 seconds', 'lost blocks sent again': 'Lost messages sent again', '70 m antenna': '70 m dish on the Earth', 'four 34 m antennas': 'Four 34 m dishes together', 'Ka-band': 'The higher band, 32 or 26 GHz',
   'relay ahead of the Earth (L4)': 'Relay ahead of the Earth', 'relay behind the Earth (L5)': 'Relay behind the Earth' };
 const bars = (rows, note) => {                                                    // [name, value, words, small text]; the first bar is grey
   const l = rows.map(q => Math.log10(Math.max(q[1], 1))), lo = Math.min(...l) - 0.3, hi = Math.max(...l);
@@ -236,7 +236,7 @@ runner('pl-run', async () => {
   if (!r.proven) says.push('So close to the Sun real receivers lost the signal although it was strong enough: in 1997 the spacecraft NEAR got only half of its messages through at 1.3°. Take the data rates as upper limits.');
   if (n) says.push(`Mars is within 2.3° of the Sun from ${n.start} to ${n.end}, closest on ${n.day} at ${n.angle}°.`);
   says.push('Data rate with a code close to the limit of theory and 3 dB in reserve. The real orbiter is slower when Mars is near, because its radio stops at 6 Mbit/s.');
-  if (w === 'moon') says[says.length - 1] = 'A lander with 5 W and a dish of 0.5 m, with a code close to the limit of theory and 3 dB in reserve. The warm Moon adds ' + Math.round(r.moon_noise) + ' K of noise.';
+  if (w === 'moon') says[says.length - 1] = 'A lander with 5 W and a dish of 0.5 m, with a code close to the limit of theory and 3 dB in reserve. The warm Moon adds ' + Math.round(r.moon_noise) + ' K of noise.' + ($('pl-b').value === 'X' ? ' One mission may use only 10 MHz at 8.5 GHz, and this limits the data rate.' : '');
   $('pl-note').textContent = says.join(' ');
 });
 runner('ma-run', async () => {
@@ -265,9 +265,42 @@ runner('fl-run', async () => {
     + (l === 'Pathfinder' && b === 'X' ? 'Pathfinder is a warning: its antenna looked back, where the formula lets the waves pass, and yet they were lost. ' : '') + 'JPL calls a wave safe only at three times the limit. The time starts 133 km above the mean ground of Mars.';
 });
 
+const gaps = y => y.map(v => v ? v : NaN), month = (day, d) => new Date(Date.parse(day + 'T00:00Z') + d * 864e5).toISOString().slice(0, 7);
+runner('ls-run', async () => {
+  const day = $('ls-d').value || '2027-02-19', s = $('ls-s').value, r = await call('laser_day', { day, sender: s, telescope: $('ls-t').value }), on = r.rate > 0;
+  const big = v => v >= 1e6 ? (v / 1e6).toFixed(v < 1e7 ? 1 : 0) + ' million' : Math.round(v / 1e3) + ' thousand', bits = b => b >= 1e12 ? (b / 1e12).toFixed(1) + ' Tbit' : b ? mbit(b) : 'nothing';
+  kpi('ls-kpi', [[on ? rate(r.rate) : 'no link', 'at the best moment'], [big(r.photons), 'photons of the laser counted a second'], [r.spot_km.toLocaleString('en') + ' km', 'width of the spot on the Earth'],
+    [bits(r.volume), 'in this day, clouds included'], [bits(r.radio_volume), 'by radio from an orbiter, 32 GHz']]);
+  const mb = y => gaps(y).map(v => v / 1e6), pair = (x, a, b) => [{ name: 'Laser', x, y: mb(a) }, { name: 'Radio', x, y: mb(b), color: '#e76624' }], top = [0.01, 1000];
+  lineChart($('ls-c1'), { xLabel: 'Hours of the day (UTC)', yLabel: 'Data rate (Mbit/s)', unit: 'Mbit/s', yLog: true, yRange: top, series: pair(r.hours, r.laser, r.radio) });
+  lineChart($('ls-c2'), { xLabel: 'Days from ' + day, yLabel: 'Data rate (Mbit/s)', unit: 'Mbit/s', yLog: true, yRange: top, series: pair(r.days, r.laser_far, r.radio_far) });
+  $('ls-note').textContent = (r.too_near ? `Mars stands ${r.sun_angle}° from the Sun in the sky. A telescope must not look closer than 12°, so the laser has to wait. ` : !on ? 'Too few photons arrive for a link. ' : '')
+    + (on ? `The telescope sees Mars for ${r.contact} hours. The link needs ${r.per_bit} photons for one bit and keeps 3 dB in reserve. Clouds hide the sky for a third of the time. ` : '')
+    + 'The laser has 4 W and a telescope of 22 cm, as on the spacecraft Psyche, and the losses that JPL planned. NASA\'s real link was up to 2 dB better. The radio has 35 W and a dish of 3 m, as on the Mars Reconnaissance Orbiter, and NASA\'s three stations with 34 m dishes that take turns.';
+});
+const EXTRA = { none: '', map: 'With the height from a map three satellites are enough. We gave the map an error of 5 m. ', station: 'The station measures the same satellites and sends their errors to the rover. What is left is the noise of both receivers. ' };
+runner('mp-run', async () => {
+  const f = $('mp-f').value, e = $('mp-e').value, r = await call('moon_place', { place: $('mp-p').value, fleet: f, extra: e }), m = v => v === null ? 'none' : v < 1 ? Math.round(100 * v) + ' cm' : v.toFixed(v < 10 ? 1 : 0) + ' m';
+  const wait = r.wait_h >= 240 ? 'always' : r.wait_h ? r.wait_h + ' h' : 'none';
+  kpi('mp-kpi', [[pc(r.share), 'of the time it knows its place'], [m(r.horizontal), 'error along the ground'], [m(r.vertical), 'error of the height'], [r.clock_ns === null ? 'none' : Math.round(r.clock_ns) + ' ns', 'error of its clock'], [wait, 'longest wait']]);
+  lineChart($('mp-c1'), { xLabel: 'Hours', yLabel: 'Satellites', yRange: [0, Math.max(6, ...r.satellites) + 0.5], refs: [{ y: r.need, name: r.need + ' needed' }], series: [{ name: 'In view', x: r.hours, y: r.satellites }] });
+  const nan = y => y.map(v => v === null ? NaN : v);
+  lineChart($('mp-c2'), { xLabel: 'Hours', yLabel: 'Error (m)', unit: 'm', yLog: true, yRange: [0.1, 1000], series: [{ name: 'Ground', x: r.hours, y: nan(r.along) }, { name: 'Height', x: r.hours, y: nan(r.up), color: '#e76624' }] });
+  $('mp-note').textContent = (r.share < 0.01 ? 'The first satellites serve the south. Here a receiver almost never hears four of them at a time. ' : '') + EXTRA[e]
+    + { nasa: 'The five orbits are those that NASA published. ', two: 'NASA published its five orbits. Of ESA\'s four we know one and spread the others evenly. ', all: 'NASA published its five orbits. Of ESA\'s four and Japan\'s eight we know one each and spread the others evenly. ', own: 'Two orbits of 24 hours with three satellites each, evenly spaced in time. The pull of the Earth keeps their shape. ' }[f]
+    + 'The errors are typical ones over ten days: half of the time they are smaller. Each distance is wrong by 4.5 m, which is what NASA demands of its satellites. The common standard would allow more than four times as much. The hills around the place are in it, echoes are not.';
+});
+runner('fs-run', async () => {
+  const f = Number($('fs-f').value), h = Number($('fs-h').value), r = await call('far_side', { mhz: f, height_km: h });
+  kpi('fs-kpi', [[r.edge + '°', 'behind the edge it is 80 dB weaker'], [r.km.toLocaleString('en') + ' km', 'along the ground'], [pc(r.share), h ? 'of the sky at that height is at least as quiet' : 'of the Moon is at least as quiet']]);
+  lineChart($('fs-c1'), { xLabel: 'Degrees behind the edge', yLabel: 'Weaker by (dB)', unit: 'dB', yRange: [0, 160], xRange: [0, 30], refs: [{ y: 80, name: '80 dB' }], series: [{ name: 'Weaker by', x: r.angle, y: r.loss.map(v => v > 160 ? NaN : v) }] });
+  $('fs-t').innerHTML = '<table><thead><tr><th>Place</th><th>Behind the edge</th><th>Weaker by</th></tr></thead><tbody>' + r.places.map(p => `<tr><th scope="row">${p.name}<small>${p.zone ? 'in the protected zone' : 'outside the protected zone'}</small></th><td data-l="Behind the edge">${p.behind > 0 ? p.behind + '°' : 'on the near side'}</td><td data-l="Weaker by">${p.loss > 150 ? 'more than 150 dB' : p.loss + ' dB'}</td></tr>`).join('') + '</tbody></table>';
+});
+
 fetch(new URL('data/worlds/index.json', BASE)).then(r => r.json()).then(j => {
   places = j.places; show(world);
   $('rd-p').replaceChildren(...places.filter(p => p.world === 'mars').map(p => new Option(p.name, p.id, p.id === 'gale', p.id === 'gale')));
+  $('mp-p').replaceChildren(...places.filter(p => p.world === 'moon').map(p => new Option(p.name, p.id, p.id === 'southridge', p.id === 'southridge')));
 }).catch(() => { $('w-list').textContent = 'The list of places could not be loaded.'; });
 show(world); requestAnimationFrame(turn);
 })();

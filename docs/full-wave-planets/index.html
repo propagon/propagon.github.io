@@ -36,24 +36,26 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">The Moon and Mars</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span>Getting started</span><i>8</i></summary>
+<details class="dgroup dfold" open><summary><span>Getting started</span><i>9</i></summary>
 <a href="../">Overview</a>
 <a href="../install/">Installation</a>
 <a href="../known-issues/">Which version?</a>
 <a href="../quickstart/">Quick start</a>
+<a href="../studies/">Ready-made studies</a>
 <a href="../phone-app/">Phone app</a>
 <a href="../concepts/">Concepts</a>
 <a href="../quadriga/">For QuaDRiGa users</a>
 <a href="../cite/">How to cite</a>
 </details>
-<details class="dgroup dfold"><summary><span>Channel model</span><i>18</i></summary>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>19</i></summary>
 <a href="../scenarios/">Scenarios</a>
 <a href="../scenario-families/">More scenarios</a>
 <a href="../other-models/">Terrain and other models</a>
+<a href="../own-models/">Your own model</a>
 <a href="../builders/">Builders</a>
 <a href="../drives-plots-matlab/">Plots and MATLAB</a>
 <a href="../indoor-factory/">Indoor factory</a>
@@ -79,11 +81,12 @@
 <a href="../isac/">Sensing (ISAC)</a>
 <a href="../imt2030/">6G evaluation</a>
 </details>
-<details class="dgroup dfold"><summary><span>Site-specific channels</span><i>17</i></summary>
+<details class="dgroup dfold"><summary><span>Site-specific channels</span><i>18</i></summary>
 <a href="../site-maps/">3D site maps</a>
 <a href="../ray-tracing/">Ray tracer</a>
 <a href="../gpu-ray-tracing/">Ray-tracing engine</a>
 <a href="../interaction-physics/">Interaction physics</a>
+<a href="../whole-towns/">Whole towns</a>
 <a href="../moving-scenes/">Moving scenes</a>
 <a href="../radio-maps/">Radio maps</a>
 <a href="../gradients/">Gradients</a>
@@ -116,13 +119,14 @@
 <a href="../scene-editor/">3D scene editor</a>
 <a href="../twin-feeds/">Connect a network</a>
 </details>
-<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>10</i></summary>
+<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>11</i></summary>
 <a href="../ai-datasets/">AI/ML datasets</a>
 <a href="../differentiable-channel/">Differentiable channel</a>
 <a href="../generative-models/">Generative models</a>
 <a href="../neural-radio-maps/">Neural radio maps</a>
 <a href="../benchmarks/">Benchmarks</a>
 <a href="../learned-calibration/">Learned calibration</a>
+<a href="../error-bars/">Error bars</a>
 <a href="../model-hub/">Model hub</a>
 <a href="../cli/">Setup files and ns-3</a>
 <a href="../gpu/">GPU backends</a>
@@ -236,7 +240,7 @@ seen["elevation"]                        # by satellite and time</code></pre>
           <tr><td>8.4 GHz</td><td>248 K</td><td>239 K</td><td>126 K</td></tr>
           <tr><td>26 GHz</td><td>261 K</td><td>225 K</td><td>132 K</td></tr>
         </tbody></table></div>
-      <p>Radio telescopes saw the whole Moon at 1.4 GHz as a disk of 233 K, with an error of 2 K. Our Moon has 224 K with 8 % of iron and titanium in the soil, 225 K with 5 % and 221 K with 15 %. Eight other measurements between 1 and 100 GHz are at most 3 % away from it. These numbers come from the version after 9.3.1. Version 9.3.1 makes the ground at 450 MHz 30 K too warm, because it takes too little loss in the deep soil. Away from the equator its deep ground is also too warm, by 20 K at 60 degrees of latitude and 32 K at 85 degrees.</p>
+      <p>Radio telescopes saw the whole Moon at 1.4 GHz as a disk of 233 K, with an error of 2 K. Our Moon has 224 K with 8 % of iron and titanium in the soil, 225 K with 5 % and 221 K with 15 %. Eight other measurements between 1 and 100 GHz are at most 3 % away from it. These numbers hold from version 9.4 on. Version 9.3.1 makes the ground at 450 MHz 30 K too warm, because there the warmth rises too fast with depth. Away from the equator its deep ground is also too warm, by 20 K at 60 degrees of latitude and 32 K at 85 degrees.</p>
       <h2 id="air">Air and dust of Mars</h2>
       <p>The air of Mars takes only 0.00001 dB per kilometer at 32 GHz. The dust of a normal day takes even less, and the storm of 2018 took 0.00009 dB per kilometer. If the grains were as lossy as the worst published value, the storm would take 0.005 dB per kilometer. For radio, the hills of Mars matter far more than its dust. Put air or dust into a scene with <code>add_volume</code>:</p>
 <pre><code>from propagon import planets
@@ -293,9 +297,9 @@ wave.loss_db([1000, 2000, 3000], 1.5)             # dB beyond free space</code><
         <li><code>LandWave</code> stays in one vertical slice too. A wave that goes around a house or along a street is missing, so with many houses on the line the loss comes out too high.</li>
         <li>A wave stays in the vertical slice between the two antennas. Waves that go around the side of a hill, or that a slope beside the link reflects, are not computed.</li>
         <li>Waves that come back from hills behind the receiver are not computed. For slopes above 50 degrees the errors grow to 2 dB.</li>
-        <li>Where a place loses more than about 70 dB beyond free space, the loss is uncertain by several dB. A finer <code>detail=0.075</code> goes 10 dB deeper.</li>
+        <li>Deep behind hills the loss is mostly too small. Up to 60 dB below free space it is usually right to about 1 dB. At 60 to 80 dB the usual error is 3 dB and single places are off by 20 dB, beyond 80 dB it is 10 dB, and a finer step (<code>detail</code>) hardly helps. Take losses of more than 60 dB beyond free space as lower limits. The next version corrects this.</li>
         <li>Stones that the height map does not show count only as a rough surface (<code>roughness</code>).</li>
-        <li>In version 9.3.1 <code>skyline</code> sees only the hills inside the map of the polar region, which ends about 90 km from the south pole of the Moon. The next version reads the ground beyond it too.</li>
+        <li>Up to version 9.3.1 <code>skyline</code> saw only the hills inside the map of the polar region, which ends about 90 km from the south pole of the Moon. Since v9.4 it reads the ground beyond it too.</li>
       </ul>
       <p style="font-size:14px;color:var(--mute)">Height maps: NASA/GSFC/MIT (LOLA and MOLA), JAXA (SELENE), ESA/DLR/FU Berlin (Mars Express HRSC), NASA/GSFC/Arizona State University (LROC), NASA/JPL-Caltech/University of Arizona (HiRISE) and the USGS. Lunar soil and temperature: <a href="https://arxiv.org/abs/1711.00977">Hayne et al., 2017</a>. Radio telescopes: Zhang et al., 2012, as quoted in <a href="https://arxiv.org/abs/1312.5956">arXiv:1312.5956</a>. Apollo 17: <a href="https://arxiv.org/abs/2611.38758">arXiv:2611.38758</a>. Relay orbits: <a href="https://arxiv.org/abs/2510.25161">Iiyama and Gao, 2025</a>. Sky noise: <a href="https://arxiv.org/abs/1912.12699">Braun et al., 2019</a>. Dust: <a href="https://arxiv.org/abs/2008.01968">Chen-Chen et al., 2020</a>, and <a href="https://arxiv.org/abs/2412.10921">arXiv:2412.10921</a> for the lossy grains. Danish hills: Hviid et al., 1995, <a href="https://doi.org/10.1109/8.366349">doi:10.1109/8.366349</a>, read from figures in <a href="https://arxiv.org/abs/2603.02529">arXiv:2603.02529</a> and <a href="https://arxiv.org/abs/2611.32698">arXiv:2611.32698</a>. Farm in North Carolina: Vargas Villar et al., 2026, read from figures in <a href="https://arxiv.org/abs/2604.06444">arXiv:2604.06444</a>. Tree heights: High Resolution Canopy Height Maps, Meta and World Resources Institute, CC BY 4.0, <a href="https://arxiv.org/abs/2304.07213">Tolan et al., 2024</a>. Bekaa valley: <a href="https://doi.org/10.5281/zenodo.1560654">doi:10.5281/zenodo.1560654</a>. Except for the times and the Bekaa valley, all numbers on this page come from <code>tools/check_planets.py</code> and <code>tools/check_landcover.py</code> in the simulator.</p>
 <script src="../../assets/charts.js?v=056171c0"></script>
@@ -349,7 +353,7 @@ wave.loss_db([1000, 2000, 3000], 1.5)             # dB beyond free space</code><
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../assets/chrome.js?v=f95296e7"></script>
+<script src="../../assets/chrome.js?v=e68d6294"></script>
 <script src="../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

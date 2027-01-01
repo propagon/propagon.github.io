@@ -1,0 +1,21 @@
+<p class="crumb-mod"><code>from propagon import rooftops</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/rooftops.py">propagon/rooftops.py</a></p>
+<p>Waves over the roofs of a town.</p>
+<p>A phone in a street rarely sees the mast, and often no single edge sees both: the wave bends over a row of roofs. With <code>RayTracer(scene, roof_waves=True)</code> such a receiver gets one more path, in the upright plane through both ends:</p>
+<pre><code class="language-python">paths = pg.RayTracer(scene, roof_waves=True).trace(tx, rx, 3.5e9)
+paths.interactions[0, 0]                                 # [2, 2]: the first and the last edge that the wave touches</code></pre>
+<p>Its way is that of a string stretched from the transmitter over all edges to the receiver. Its strength is that of a wave behind knife edges, one behind the other: those that the string touches and those that reach into the first Fresnel zone below it. The repeated Kirchhoff integral over the openings above them (Vogler, Radio Sci. 17, 1982; Whitteker, Radio Sci. 25, 1990) is worked out here (<a href="#behind_edges"><code>behind_edges</code></a>), not with the rules of thumb that replace many edges by one. Over <code>N</code> edges of the same height with equal gaps a level wave keeps <code>1 / (N + 1)</code> of its field.</p>
+<p>The last edge matters most, because a wave that runs level over a roof is short-circuited by its surface. It is the wedge of the ray tracer with the materials of roof and wall. The edges before it count as thin black screens, as in the model of Walfisch and Bertoni. A path over one edge alone is that of the ray tracer, and edges below it weaken it by the same calculation.</p>
+<p>What it leaves out: the shape of the roofs that a map does not tell (a parapet makes the signal in the street stronger, a gable weaker), waves that go over some roofs and around others, and reflections in the street after the last roof.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#behind_edges"><code>behind_edges</code></a></td><td>Field behind black knife edges, one after the other, over that of a wave in empty space.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="behind_edges" class="api-h"><span class="k">def</span>behind_edges</h2>
+<div class="api-sig"><b>behind_edges</b>(pieces, turns, k: float, count=None) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/rooftops.py#L37">source</a></p>
+<p>Field behind black knife edges, one after the other, over that of a wave in empty space.</p>
+<p><code>pieces (M, N + 1)</code>: metres from the source to the first edge, between the edges and from the last one to the receiver. <code>turns (M, N)</code>: angles (radians) by which the way turns down at each edge, negative where it turns up because the edge is below the straight way. <code>count (M,)</code>: edges of each row where rows have fewer than <code>N</code>. <code>k</code>: wave number (1/m). Returns complex numbers <code>(M,)</code>. Their phase counts from a wave that takes the length of a string stretched over the edges.</p>
+<p>The wave above each edge is an integral over the wave above the edge before. Along lines that start at the edges and are turned by 45 degrees in the complex plane its kernels are bells, and the integrand is largest where these lines cross the string. This tells how far each integral has to go and how many nodes it takes for 0.01 dB. Edges so far below the string that they would cost all digits are left out.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>

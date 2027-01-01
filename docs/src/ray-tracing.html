@@ -18,24 +18,28 @@ pg.set_backend("torch", device="cuda")          # ray queries on the GPU (2.4 en
         <li><strong>Diffraction.</strong> Uniform theory of diffraction (Kouyoumjian and Pathak) with Luebbers' coefficients for lossy wedges, on convex building corners and roof edges, single diffraction.</li>
         <li><strong>Scattering.</strong> Wall tiles re-radiate S² of the incident power with a Lambertian pattern (Degli-Esposti et al. 2007, S = 0.4 by default), and specular reflections lose the same share.</li>
         <li><strong>Checks.</strong> Free space is exact. The two-ray ground model matches within 0.5 dB, a wall reflection equals the Fresnel coefficient, and the UTD half-plane matches the Fresnel-Kirchhoff knife edge within 0.001 dB (exactly half the field on the shadow boundary). Scattering is reciprocal, and GPU and CPU blockage agree. Since 2.4 every ray query runs on a BVH engine, checked against NVIDIA Sionna RT: see <a href="../gpu-ray-tracing/">Ray-tracing engine and GPU</a>.</li>
-        <li><strong>Limits.</strong> One diffraction per path. Since v2.5, <code>mixed=True</code> adds reflections before and after the diffraction or scattering, and <code>refraction=True</code> lets paths pass through walls (see <a href="../interaction-physics/">interaction physics</a>). Deep shadows can still lack paths; the hybrid module adds the 3GPP stochastic part there.</li>
+        <li><strong>Limits.</strong> One diffraction per path. Since v2.5, <code>mixed=True</code> adds reflections before and after the diffraction or scattering, and <code>refraction=True</code> lets paths pass through walls (see <a href="../interaction-physics/">interaction physics</a>). Deep shadows can still lack paths; the hybrid module adds the 3GPP stochastic part there, and since v9.4 there are more paths for <a href="../whole-towns/">whole towns</a>.</li>
       </ul>
       <h2 id="measured-city">Against a measured city</h2>
-      <p>Ofcom measured the signal of one transmitter, 25 m high, on the streets of central London in spring 2017, at six frequencies from 449 MHz to 5.85 GHz. Propagon traced the 5,000 places within 1 km with the settings of the city library, and nothing was adjusted to the measured levels. The errors (rms):</p>
+      <p>Ofcom measured the signal of one transmitter, 25 m high, on the streets of central London in spring 2017, at six frequencies from 449 MHz to 5.85 GHz. Propagon traced the 5,000 places within 1 km with the settings of the city library, and nothing in the ray tracer was adjusted to the measurements. The errors (rms):</p>
       <div class="status" style="overflow-x:auto"><table>
         <thead><tr><th>Town</th><th>Transmitter</th><th>Ray tracer</th><th>TR 38.901 UMa formula</th></tr></thead>
         <tbody>
-          <tr><td>City library: the map of today, heights from open data</td><td>as published</td><td>15.4 dB</td><td>12.0 dB</td></tr>
-          <tr><td>The same</td><td>on the raised road</td><td>15.0 dB</td><td>12.0 dB</td></tr>
-          <tr><td>London of 2015, from a laser survey</td><td>as published</td><td>13.1 dB</td><td>12.0 dB</td></tr>
-          <tr><td>The same</td><td>on the raised road</td><td>11.9 dB</td><td>11.2 dB</td></tr>
-          <tr><td>Of these, places behind buildings (87 %)</td><td></td><td>11.2 dB, mean +1.1 dB</td><td>10.8 dB, mean -8.2 dB</td></tr>
+          <tr><td>City library: the map of today, heights from open data</td><td>as published</td><td>15.4 dB</td><td>11.9 dB</td></tr>
+          <tr><td>The same</td><td>on the station's deck</td><td>14.0 dB</td><td>11.2 dB</td></tr>
+          <tr><td>London of 2015, from a laser survey</td><td>as published</td><td>13.0 dB</td><td>11.8 dB</td></tr>
+          <tr><td>The same</td><td>on the station's deck</td><td>10.2 dB, mean +0.6 dB</td><td>10.5 dB, mean -6.4 dB</td></tr>
         </tbody></table></div>
-      <p>A positive mean is a signal predicted too strong. Whole blocks next to the transmitter were torn down after the measurements, and the map of today lacks them. A survey of 2015 still has them. The published position is a building 24 m high, while the van with the mast stood on a raised structure. All six frequencies were strongest on a raised road 60 m away, so the van most likely stood there.</p>
+      <p>A positive mean is a signal predicted too strong. Two things in the lower rows differ from today's map and from the published data. Neither was chosen by the error of the ray tracer:</p>
       <ul>
-        <li><strong>On average the ray tracer is not better than the formula.</strong> With the London of 2015 the difference is small enough to be chance. Behind buildings its mean is close to the measurement, while the formula is 8 dB too weak there, but its single places scatter more.</li>
-        <li><strong>The map matters most.</strong> With the town as it stood, the error falls by 2 to 3 dB. The scene has no trees: nearly one value in ten comes from a place that sees the transmitter in the scene, while something was in the way in the survey. There the signal comes out 14 dB too strong.</li>
-        <li><strong>Waves over several roofs are missing.</strong> For 10 % of the values the tracer finds no path, nearly always behind two or more roof edges. They are not in the table.</li>
+        <li><strong>The town.</strong> Whole blocks next to the transmitter were torn down after the measurements, and the map of today lacks them. A laser survey of 2015 still has them.</li>
+        <li><strong>The transmitter.</strong> The published position is a building 24 m high, while the van with the mast stood on a raised structure. By its height this is the deck of Euston station. The spot on it was found without tracing rays: from there, the loss over the roofs of the survey explains best how the measured loss changes over the town. It is 86 m from the published point, give or take 10 m. The eight next best spots gave 9.9 to 12.2 dB, and this one 10.5 dB at the same 600 places.</li>
+      </ul>
+      <p>What to expect from this:</p>
+      <ul>
+        <li><strong>With the right town and spot, the ray tracer is as good as the formula.</strong> Its mean is right, while the formula is 6 dB too weak, but its single places scatter more. Behind buildings it is better up to 300 m (7.6 against 13.1 dB) and worse beyond 700 m (10.8 against 7.8 dB).</li>
+        <li><strong>The map and the position matter most.</strong> Together they take the error from 15.4 to 10.2 dB. The scene has no trees: for 7 % of the values it shows the transmitter in open view, while the survey has something in the way, in half of the cases a tree. There the signal comes out 14 dB too strong.</li>
+        <li><strong>Waves over several roofs are missing.</strong> For 9 % of the values the tracer finds no path, nearly always behind two or more roof edges. They are not in the table. Version 9.4 has such waves as an option, with several bounces and the trees of a town, and the error falls to 8.5 dB: see <a href="../whole-towns/">whole towns</a>.</li>
         <li><strong>It is one transmitter in one town.</strong> The numbers per frequency and distance, and the tool that repeats the comparison, are in the <a href="https://github.com/propagon/propagon#ray-tracing-against-a-measured-city">simulator's repository</a>.</li>
       </ul>
       <p>See the <a href="../../demos/#raytrace">ray tracing demo</a>.</p>

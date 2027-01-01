@@ -501,18 +501,27 @@ def _mirror(shape, keep, ident):
     return other if np.all(other >= 0) else None
 
 
+def _upwards(A):
+    """Eigenvalues of ``A``, the lowest first, and their vectors, from the inverse. Where a tunnel ends in a point at its side the
+    nodes are so close that ``A`` has entries 1e9 times as large as its low eigenvalues. Their rounding would spoil these."""
+    d = 1 / np.sqrt(np.diag(A))
+    G = np.linalg.inv(A * d * d[:, None]) * d * d[:, None]
+    lam, V = np.linalg.eigh((G + G.T) / 2)
+    return 1 / np.maximum(lam[::-1], 1e-300), V[:, ::-1]
+
+
 def _lowest(A, count, partner):
     """The ``count`` lowest eigenvalues of ``A`` and their vectors; even and odd modes apart when there is a ``partner`` for each node."""
     if partner is None:
-        lam, V = np.linalg.eigh(A)
+        lam, V = _upwards(A)
         return lam[:count], V[:, :count]
     n = np.arange(len(A))
     left, mid = n[n < partner], n[n == partner]
     right = partner[left]
     a, b = A[np.ix_(left, left)], A[np.ix_(left, right)]
     c = math.sqrt(2) * A[np.ix_(left, mid)]
-    l1, v1 = np.linalg.eigh(np.block([[a + b, c], [c.T, A[np.ix_(mid, mid)]]]))
-    l2, v2 = np.linalg.eigh(a - b)
+    l1, v1 = _upwards(np.block([[a + b, c], [c.T, A[np.ix_(mid, mid)]]]))
+    l2, v2 = _upwards(a - b)
     V = np.zeros((len(A), len(A)))[:, :len(l1) + len(l2)]
     k, h = len(left), math.sqrt(0.5)
     V[left, :len(l1)], V[right, :len(l1)], V[mid, :len(l1)] = h * v1[:k], h * v1[:k], v1[k:]

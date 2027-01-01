@@ -912,12 +912,16 @@ class TerrainWave:
     ground), ...]`` when it changes along the way. ``radius``: radius of the planet
     in m (``None``: flat); with air, multiply it by the usual factor (4/3 on Earth).
     ``smooth=False`` keeps the corners between the points of the profile.
-    ``detail``: size of the pieces of ground in periods of the interference on it. With
-    the default, places that lose 60 dB more than in free space are right to about 1 dB,
-    and those that lose 70 dB to about 3 dB. ``0.075`` reaches 10 dB further, ``0.2``
-    (for fast maps) 10 dB less. ``elements``: ``(height, weight)`` of several sources
-    around the antenna's middle, for an upright array. ``length``: solve only up to
-    this distance.
+    ``detail``: size of the pieces of ground in periods of the interference on it. Over
+    smooth ground the default is right to about 1 dB where the wave is 60 dB weaker than
+    in free space, and to about 3 dB at 70 dB. Over real ground this holds down to 45 dB.
+    Deeper in the shadow most places are still right, but single ones lose up to 48 dB
+    more than computed. ``0.075`` reaches 10 dB further, ``0.0375`` is right to about 1 dB
+    at most places down to 80 dB (4 to 6 times the computing time), ``0.2`` (for fast maps)
+    reaches 10 dB less. Take losses beyond about 65 dB as lower limits, whatever the steps
+    are: the waves go outward once, and small errors of the lit ground pass through the hill.
+    ``elements``: ``(height, weight)`` of several sources around the antenna's middle, for an
+    upright array. ``length``: solve only up to this distance.
     ``roughness``: standard deviation in m of the height of stones and ripples too
     small for the profile; they weaken the wave that the ground mirrors (Rayleigh).
     """

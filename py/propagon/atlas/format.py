@@ -27,12 +27,17 @@ thousands of receivers opens instantly.
 """
 from __future__ import annotations
 
+import collections
 import datetime as _dt
 import hashlib
 import io
 import json
 import os
+import sys
+import time
 import zipfile
+import zlib
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -50,7 +55,8 @@ TRACER_KEYS = ("max_depth", "los", "reflection", "diffraction", "penetration", "
                "roughness", "max_edge_distance", "scattering", "scattering_coefficient", "tile_size",
                "max_tiles", "seed", "wall_model", "engine", "refraction", "max_transmissions", "mixed",
                "diffraction_lit_region", "scattering_pattern", "scattering_xpd", "mixed_rays", "mixed_band",
-               "tiles_per_user")
+               "tiles_per_user", "scattering_box", "volume_rays", "volume_walks", "body_rays", "terrain_waves",
+               "roof_waves", "scattering_depth", "scattering_rays", "scattering_paths")
 
 _TRACER_ATTR = {"los": "use_los", "reflection": "use_reflection", "diffraction": "use_diffraction",
                 "penetration": "use_penetration", "ground": "use_ground", "scattering": "use_scattering",
@@ -72,8 +78,10 @@ def tracer_settings(tracer) -> dict:
             v = v.item()
         if isinstance(v, float) and not np.isfinite(v):
             v = None if k != "max_edge_distance" else "inf"
+        if k == "roof_waves" and not v or k.startswith(("scattering_depth", "scattering_rays", "scattering_paths")) and getattr(tracer, "scattering_depth", 1) == 1:
+            v = None                               # newer than 9.3.1: not named where not used, so that earlier versions can read the file
         if v is not None:
-            out[k] = v
+            out[k] = list(v) if isinstance(v, tuple) else v
     return out
 
 
@@ -195,8 +203,11 @@ def scene_arrays(scene) -> tuple[dict, dict]:
     from ..scene import Scene  # noqa: F401  (type only)
     mats = list(scene.materials)
     names = {n: list(v) for n, v in scene._mat_index.items()}
+    trees = scene.tree_map
     lost = [n for n, have in (("trees and weather", scene.volumes), ("round pillars", scene.pillars), ("people", scene.bodies),
-                              ("the inside of patterned walls", any(m.surface is not None for m in mats))) if have]
+                              ("the inside of patterned walls", any(m.surface is not None for m in mats)),
+                              ("what the trees of the map are made of", trees is not None and trees.medium is not None and trees.medium_name is None))
+            if have]
     if lost:
         import warnings
         warnings.warn(f"scenario files do not hold {', '.join(lost)}: the stored paths keep their effect, but the "
@@ -286,15 +297,19 @@ def scene_arrays(scene) -> tuple[dict, dict]:
         arr["mesh/face_kind"] = cat.astype(np.int8)
         arr["mesh/face_building"] = bidx.astype(np.int32)
     man = dict(materials=[material_record(m) for m in mats], ground_material=gi, ground_z=scene.ground_z,
-               origin=list(scene.origin) if scene.origin is not None else None,
+               ground_plane=bool(getattr(scene, "ground_plane", True)), origin=list(scene.origin) if scene.origin is not None else None,
                n_buildings=len(B), n_triangles=int(len(tris)), objects=objs,
                building_names=[b.name for b in B] if any(b.name for b in B) else None,
                building_height_source=[b.height_source for b in B] if any(b.height_source for b in B) else None,
                building_ids=[b.osm_id for b in B] if any(b.osm_id for b in B) else None,
                terrain=None if terrain is None else dict(
                    material=mi(terrain.material), origin=list(terrain.origin) if terrain.origin else None,
-                   elevation_at_origin=terrain.elevation_at_origin, source=terrain.source))
+                   elevation_at_origin=terrain.elevation_at_origin, source=terrain.source, radius=terrain.radius, curve=terrain.curve,
+                   mesh=bool(getattr(scene, "terrain_mesh", True))))
     man["materials"] = [material_record(m) for m in mats]
+    if trees is not None:                                  # newer than 9.3.1: earlier versions leave them out
+        arr["scene/tree_top"], arr["scene/tree_low"] = trees.top, np.where(np.isfinite(trees.top), trees.low, 0).astype(np.float32)
+        man["trees"] = dict(x0=trees.x0, y0=trees.y0, step=trees.step, medium=trees.medium_name)
     return arr, man
 
 
@@ -306,6 +321,7 @@ def scene_from_arrays(get, man):
     mats = [material_from_record(r) for r in man["materials"]]
     sc = Scene(origin=man.get("origin"), ground_z=man.get("ground_z", 0.0),
                ground_material=mats[man["ground_material"]])
+    sc.ground_plane = bool(man.get("ground_plane", True))              # not in files before 9.3.2
     if man.get("n_buildings"):
         xy, st = get("scene/building_xy"), get("scene/building_start").astype(np.intp)
         base, h = get("scene/building_base"), get("scene/building_height")
@@ -319,11 +335,18 @@ def scene_from_arrays(get, man):
                                      height_source=src[i] or ""))
     t = man.get("terrain")
     if t is not None:
+        from ..materials import MATERIALS
+        tm = mats[t["material"]]
         ter = Terrain(get("scene/terrain_x"), get("scene/terrain_y"), get("scene/terrain_z").astype(float),
-                      origin=tuple(t["origin"]) if t.get("origin") else None, material=mats[t["material"]].name,
-                      elevation_at_origin=t.get("elevation_at_origin", 0.0), source=t.get("source", ""))
-        ter.add_to(sc)
+                      origin=tuple(t["origin"]) if t.get("origin") else None, material=tm.name if MATERIALS.get(tm.name) == tm else tm,
+                      elevation_at_origin=t.get("elevation_at_origin", 0.0), source=t.get("source", ""),
+                      radius=t.get("radius"), curve=t.get("curve"))              # these and "mesh": not in files before 9.3.2
+        ter.add_to(sc, mesh=t.get("mesh", True))
         sc.ground_z = man.get("ground_z", sc.ground_z)
+    t = man.get("trees")
+    if t is not None:
+        from ..treemap import TreeMap
+        sc.tree_map = TreeMap(get("scene/tree_top"), get("scene/tree_low"), t["x0"], t["y0"], t["step"], t.get("medium"))
     if man.get("_has_mesh"):
         T, M = get("scene/mesh_triangles"), get("scene/mesh_material")
         for m in np.unique(M):
@@ -357,7 +380,7 @@ def prune_paths(p, max_paths: int | None = None, threshold_db: float | None = No
     ``threshold_db`` of the strongest (power of both polarizations), in delay
     order. Returns ``p`` changed in place.
 
-    ``keep_scattered_power`` (for tiles drawn per receiver, ``RayTracer(tiles_per_user=...)``):
+    ``keep_scattered_power`` (for paths drawn per receiver, ``RayTracer(tiles_per_user=...)`` or ``scattering_depth``):
     the kept scattering paths of a receiver are scaled up to the power of all its scattering
     paths, as each drawn path stands for a share of it. When none would be kept, the scattering
     paths together take the place of the weakest kept path if they are stronger than it (their
@@ -391,6 +414,11 @@ def prune_paths(p, max_paths: int | None = None, threshold_db: float | None = No
         p.a = np.where((scat & keep)[..., None, None], p.a * gain[:, None, None, None], p.a).astype(p.a.dtype, copy=False)
     p.valid = keep
     return p
+
+
+def _draws(rt) -> bool:
+    """True for a tracer that draws scattered paths at random: each of them stands for a share of the power."""
+    return bool(getattr(rt, "tiles_per_user", None)) or bool(getattr(rt, "use_scattering", False) and getattr(rt, "scattering_depth", 1) > 1)
 
 
 def _pruning(meta) -> dict:
@@ -669,13 +697,26 @@ class Scenario:
     def retrace(self, fc, tx_set: str | None = None, rx_set: str | None = None, **tracer_override):
         """Trace (again) with the stored scene and settings, at any carrier or a list of
         carriers (traced together, sharing the geometry), and store the result. Without
-        sets, every stored pair is traced."""
+        sets, every stored pair is traced. Settings in ``tracer_override`` become those of
+        the scenario when all of its links are traced again; a warning tells when some
+        links keep paths of the old settings."""
         pairs = sorted({(l["tx_set"], l["rx_set"]) for l in self.links}) if tx_set is None else [(tx_set, rx_set)]
         rt = self.make_tracer(**tracer_override)
         prune = _pruning(self.meta)
+        if _draws(rt) and self.meta.get("pruning"):
+            prune["keep_scattered_power"] = True                # as trace_scenario
         fcs = [float(f) for f in np.atleast_1d(np.asarray(fc, float))]
-        # the same tracing as trace_scenario: no self links within one set, same pruning
-        got = {(ts, rs): _trace_pair(self, rt, ts, rs, fcs, prune) for ts, rs in pairs}
+        # the same tracing as trace_scenario: no self links within one set, same pruning, same groups of receivers
+        got = {(ts, rs): _trace_pair(self, rt, ts, rs, fcs, prune, int(self.meta.get("rx_chunk") or 500)) for ts, rs in pairs}
+        if tracer_override:
+            old = [l for l in self.links if (l["tx_set"], l["rx_set"]) not in got or not np.isclose(l["fc"], fcs, rtol=1e-6, atol=0).any()]
+            if old:
+                import warnings
+                warnings.warn(f"{len(old)} links keep the paths of the settings before: the scenario still names those", stacklevel=2)
+            else:
+                self.tracer = tracer_settings(rt)
+                if prune["keep_scattered_power"]:
+                    self.meta["pruning"]["keep_scattered_power"] = True
         for f in fcs:                                    # links stored in the order of one carrier at a time
             for ts, rs in pairs:
                 self.add_flat(ts, rs, f, got[ts, rs][f])
@@ -833,12 +874,9 @@ class Scenario:
         checks = {}
         tmp = path + ".part"
         with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-            for n, a in arrays.items():
-                buf = io.BytesIO()
-                np.lib.format.write_array(buf, np.ascontiguousarray(a), allow_pickle=False)
-                data = buf.getvalue()
-                checks[n] = hashlib.sha256(data).hexdigest()
-                z.writestr(n + ".npy", data)
+            for n, info, check, data in _packed(arrays):
+                checks[n] = check
+                _add_packed(z, info, data)
             man = self.manifest()
             man["checksums"] = checks
             z.writestr("manifest.json", json.dumps(man, indent=1, default=_json_default))
@@ -900,6 +938,50 @@ class Scenario:
             self._zip = None
 
 
+def _pack_array(item):
+    """One array as a compressed member of a ZIP file: name, its record, SHA-256 and the compressed bytes."""
+    n, a = item
+    buf = io.BytesIO()
+    np.lib.format.write_array(buf, np.ascontiguousarray(a), allow_pickle=False)
+    data = buf.getbuffer()
+    info = zipfile.ZipInfo(n + ".npy", date_time=time.localtime(time.time())[:6])
+    info.compress_type, info.external_attr = zipfile.ZIP_DEFLATED, 0o600 << 16
+    c = zlib.compressobj(6, zlib.DEFLATED, -15)
+    packed = c.compress(data) + c.flush()
+    info.CRC, info.file_size, info.compress_size = zlib.crc32(data), len(data), len(packed)
+    return n, info, hashlib.sha256(data).hexdigest(), packed
+
+
+def _packed(arrays: dict):
+    """:func:`_pack_array` of every array in order, on several cores: compressing the paths of a
+    city takes longer than tracing them. A few arrays at a time bound the memory; in the browser,
+    which has no threads, one after the other."""
+    items, n = list(arrays.items()), min(8, os.cpu_count() or 1)
+    if n > 1 and sys.platform != "emscripten" and sum(np.asarray(a).nbytes for a in arrays.values()) > 1_000_000:
+        with ThreadPoolExecutor(n) as pool:
+            waiting = collections.deque()
+            for it in items:
+                waiting.append(pool.submit(_pack_array, it))
+                if len(waiting) >= 2 * n:
+                    yield waiting.popleft().result()
+            while waiting:
+                yield waiting.popleft().result()
+    else:
+        yield from map(_pack_array, items)
+
+
+def _add_packed(z: zipfile.ZipFile, info: zipfile.ZipInfo, data: bytes):
+    """Append an already compressed member to an open ZIP file (``zipfile`` only takes uncompressed ones)."""
+    z.fp.seek(z.start_dir)
+    info.header_offset = z.fp.tell()
+    z.fp.write(info.FileHeader())
+    z.fp.write(data)
+    z.start_dir = z.fp.tell()
+    z.filelist.append(info)
+    z.NameToInfo[info.filename] = info
+    z._didModify = True
+
+
 def load(path, verify: bool = True) -> Scenario:
     """Open a scenario file (arrays are read when first used), a library
     scenario by name (2.14: downloaded once into the cache, see
@@ -928,7 +1010,7 @@ def trace_scenario(name: str, scene, transmitters: dict, receivers: dict, carrie
     BS set also among the receivers for base-station to base-station paths).
     ``max_paths`` / ``threshold_db`` keep only the strongest paths per link
     (see :func:`prune_paths`; recorded in the manifest). With tiles drawn for each
-    receiver (``tiles_per_user``), pruning keeps the scattered power. Receivers are traced
+    receiver (``tiles_per_user``, ``scattering_depth``), pruning keeps the scattered power. Receivers are traced
     ``rx_chunk`` at a time to bound memory, each group for all ``carriers`` at once: the
     geometry is the same at every carrier, so its answers are kept between them. A wall that
     reflects towards one receiver of a group is also tried together with the ground for the
@@ -941,7 +1023,7 @@ def trace_scenario(name: str, scene, transmitters: dict, receivers: dict, carrie
     sc.meta["rx_chunk"] = int(rx_chunk)             # the groups: the check of the file traces them so (9.3.1)
     if max_paths is not None or threshold_db is not None:
         sc.meta["pruning"] = dict(max_paths=max_paths, threshold_db=threshold_db)
-        if getattr(rt, "tiles_per_user", None):
+        if _draws(rt):
             sc.meta["pruning"]["keep_scattered_power"] = True
     sc.set_scene(scene)
     for k, v in transmitters.items():
@@ -980,12 +1062,14 @@ def _trace_pair(sc, rt, ts, rs, fcs, prune=None, rx_chunk=500, step=None):
     flats = {fc: [] for fc in fcs}
     before = rt._memo
     for j in range(len(tx)):
+        memo = _Memo()                                   # what depends on the transmitter alone is kept for all groups
         for lo in range(0, max(len(rx), 1), rx_chunk):
             sel = np.arange(lo, min(lo + rx_chunk, len(rx)))
             me = sel[sel == j] if ts == rs else sel[:0]
             others = sel[sel != j] if ts == rs else sel
-            if len(fcs) > 1 and before is None:
-                rt._memo = _Memo()
+            if before is None and (len(fcs) > 1 or len(rx) > rx_chunk):
+                memo.next_receivers()
+                rt._memo = memo
             try:
                 for fc in fcs:
                     # BS-BS: no self link (it would be a zero-length path)

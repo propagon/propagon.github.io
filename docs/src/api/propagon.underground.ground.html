@@ -1,0 +1,58 @@
+<p class="crumb-mod"><code>from propagon.underground import ground</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/ground.py">propagon/underground/ground.py</a></p>
+<p>Soils and rocks, and the natural noise that limits radio through the ground.</p>
+<ul><li><a href="#soil"><code>soil</code></a> and <code>SOILS</code>: moist soil after Mironov et al. (2009) or Recommendation ITU-R P.527-6 (09/2021), section 5.2;</li><li><a href="#ohmic"><code>ohmic</code></a>: rock or soil at low frequencies, from its permittivity and conductivity;</li><li><a href="#noise_figure"><code>noise_figure</code></a>, <a href="#magnetic_noise"><code>magnetic_noise</code></a>: lightning around the world and machines, after Recommendation ITU-R P.372-15 (09/2021), figures 1 and 2 and table 1.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#soil"><code>soil</code></a></td><td>Permittivity of moist soil as a function of the frequency in Hz, for the material of a layer or a wall.</td></tr>
+<tr><td><a href="#ohmic"><code>ohmic</code></a></td><td>Ground with a fixed permittivity and conductivity (S/m), as a function of the frequency in Hz.</td></tr>
+<tr><td><a href="#loss_per_metre"><code>loss_per_metre</code></a></td><td>Loss (dB) of a flat wave per metre of soil or rock.</td></tr>
+<tr><td><a href="#noise_figure"><code>noise_figure</code></a></td><td>Noise at the surface, Fa in dB over k T0 b for a short upright antenna, from 5 Hz to 20 MHz.</td></tr>
+<tr><td><a href="#magnetic_noise"><code>magnetic_noise</code></a></td><td>The same noise as a level magnetic field at the surface, in A/m in a band of 1 Hz (P.372-15 eq. (7) with H = E / 377 ohm). Upright loops pick it up from the direction of the storms; a level loop on even ground gets less.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="soil" class="api-h"><span class="k">def</span>soil</h2>
+<div class="api-sig"><b>soil</b>(
+    moisture: float = 0.2,
+    kind='loam',
+    temperature: float | None = None,
+    grains: float = 2.65,
+    density: float | None = None,
+    conductivity: float | None = None,
+    model: str = 'mironov'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/ground.py#L30">source</a></p>
+<p>Permittivity of moist soil as a function of the frequency in Hz, for the <code>material</code> of a layer or a wall.</p>
+<p><code>moisture</code>: litres of water in a litre of soil (0.03 bone dry, 0.2 a field, 0.4 soaked). <code>kind</code>: a name from <code>SOILS</code>, or the shares <code>(sand, clay)</code> in percent, the rest being silt. <code>conductivity</code>: that of the moist soil at low frequencies (S/m) where it is known, above all for salty soil; otherwise it follows from the clay.</p>
+<p><code>model="mironov"</code>: water bound to the grains and free water, set by the share of clay alone, from measurements of 15 soils from 45 MHz to 26.5 GHz at 20 to 22 Celsius (V. L. Mironov, L. G. Kosolapova, S. V. Fomin, IEEE Trans. Geoscience and Remote Sensing 47, 2059, 2009; numbers as in the emission model CMEM 5.1 of the ECMWF, <a href="https://doi.org/10.5281/zenodo.3516115">https://doi.org/10.5281/zenodo.3516115</a>). Soils with the same clay differ in their loss: by a factor of about two at 300 MHz, less at higher frequencies.</p>
+<p><code>model="itu"</code>: Recommendation ITU-R P.527-6, section 5.2, from 100 MHz to 1,000 GHz. It also takes the <code>temperature</code> (15 Celsius), the density of the <code>grains</code> and the <code>density</code> of the dry soil (g/cm3, by default from the shares, eq. (57)). Below about 1 GHz it gives impossible values for sand, loose soil and dry clay, which raise an error here.</p>
+</div>
+<div class="api-obj">
+<h2 id="ohmic" class="api-h"><span class="k">def</span>ohmic</h2>
+<div class="api-sig"><b>ohmic</b>(permittivity: float, conductivity: float)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/ground.py#L122">source</a></p>
+<p>Ground with a fixed <code>permittivity</code> and <code>conductivity</code> (S/m), as a function of the frequency in Hz.</p>
+</div>
+<div class="api-obj">
+<h2 id="loss_per_metre" class="api-h"><span class="k">def</span>loss_per_metre</h2>
+<div class="api-sig"><b>loss_per_metre</b>(material, fc: float) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/ground.py#L134">source</a></p>
+<p>Loss (dB) of a flat wave per metre of soil or rock.</p>
+</div>
+<div class="api-obj">
+<h2 id="noise_figure" class="api-h"><span class="k">def</span>noise_figure</h2>
+<div class="api-sig"><b>noise_figure</b>(fc, lightning: float = 0.5, place: str = 'quiet')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/ground.py#L157">source</a></p>
+<p>Noise at the surface, <code>Fa</code> in dB over <code>k T0 b</code> for a short upright antenna, from 5 Hz to 20 MHz.</p>
+<p><code>lightning</code>: 0 for the calmest hours on Earth, 1 for the noisiest, in between on the straight line in dB. <code>place</code>: <code>"quiet"</code>, <code>"rural"</code>, <code>"residential"</code> or <code>"city"</code> adds the noise of machines from 25 kHz up; <code>None</code> leaves it out. The hum of the mains and its harmonics is not part of it: near power lines it can be much stronger.</p>
+</div>
+<div class="api-obj">
+<h2 id="magnetic_noise" class="api-h"><span class="k">def</span>magnetic_noise</h2>
+<div class="api-sig"><b>magnetic_noise</b>(fc, lightning: float = 0.5, place: str = 'quiet')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/ground.py#L176">source</a></p>
+<p>The same noise as a level magnetic field at the surface, in A/m in a band of 1 Hz (P.372-15 eq. (7) with <code>H = E / 377 ohm</code>). Upright loops pick it up from the direction of the storms; a level loop on even ground gets less.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="SOILS"><td><code>SOILS</code></td><td><code>{'sandy loam': (51.52, 13.42, 35.06, 2.66, 1.6006), 'loam': (41.96, 8.53, 49.51, 2.7, 1...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>

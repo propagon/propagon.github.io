@@ -1,0 +1,80 @@
+<p class="crumb-mod"><code>from propagon.ocean import message</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/message.py">propagon/ocean/message.py</a></p>
+<p>Noise of the sea, the data rate that a sound link can carry, and a simple modem to send text.</p>
+<ul><li>noise: the four sources of Coates (1990) as printed by Lucani, Stojanovic and Medard, arXiv:0801.0426, equations (4) to (7), with the wind term from Wenz (1962): turbulence, ships, waves, heat;</li><li>data rate: Shannon's limit with the power spread over the band in the best way (water-filling);</li><li>modem: two tones per bit that hop through the band, with a convolutional code (rate 1/3, constraint length 9, generators 557, 663 and 711 in octal) and shuffled bits. It is meant for tests and teaching and follows no standard for sound.</li></ul>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#SoundLink"><code>SoundLink</code></a></td><td>class · Budget of a sound link over paths with power in W of sound. efficiency: of the electric power, only for electric_power. source_gain_db and receiver_gain_db: directivity, taken as the same for all paths.</td></tr>
+<tr><td><a href="#HoppingModem"><code>HoppingModem</code></a></td><td>class · Sends bytes as tones: every coded bit is one of two tones, and the pair hops through the band by a plan that both sides know.</td></tr>
+<tr><td><a href="#noise_db"><code>noise_db</code></a></td><td>Noise of the sea in dB over 1 uPa^2/Hz. wind in m/s; ships from 0 (none near) to 1 (busy). parts: the four sources one by one.</td></tr>
+<tr><td><a href="#noise_samples"><code>noise_samples</code></a></td><td>Gaussian noise of the sea in uPa, count samples at rate per second. Nothing below 10 Hz.</td></tr>
+<tr><td><a href="#source_level"><code>source_level</code></a></td><td>Level in dB over 1 uPa at 1 m of a source that sends power in W of sound, 170.9 dB for 1 W to all sides.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="SoundLink" class="api-h"><span class="k">class</span>SoundLink</h2>
+<div class="api-sig"><b>SoundLink</b>(
+    paths: object,
+    power: float = 1.0,
+    wind: float | None = None,
+    ships: float = 0.5,
+    source_gain_db: float = 0.0,
+    receiver_gain_db: float = 0.0,
+    efficiency: float = 0.5
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/message.py#L42">source</a></p>
+<p>Budget of a sound link over <code>paths</code> with <code>power</code> in W of sound. <code>efficiency</code>: of the electric power, only for <code>electric_power</code>. <code>source_gain_db</code> and <code>receiver_gain_db</code>: directivity, taken as the same for all paths.</p>
+<div class="api-meth">
+<h3 class="api-m" id="SoundLink.electric_power"><span class="k">property</span>electric_power</h3>
+
+<h3 class="api-m" id="SoundLink.snr_db">snr_db</h3>
+<div class="api-sig"><b>snr_db</b>(fc, bandwidth)</div>
+<p>Signal over noise with the power spread evenly over <code>bandwidth</code> in Hz around <code>fc</code>.</p>
+<h3 class="api-m" id="SoundLink.capacity">capacity</h3>
+<div class="api-sig"><b>capacity</b>(band=(100.0, 200000.0), points: int = 600, coherent: bool = False)</div>
+<p>Shannon's limit in bit/s inside <code>band</code> in Hz, with the power spread in the best way: <code>rate</code>, <code>low</code> and <code>high</code> end of the band that is used, and <code>best</code>, the frequency with the least loss and noise together.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="HoppingModem" class="api-h"><span class="k">class</span>HoppingModem</h2>
+<div class="api-sig"><b>HoppingModem</b>(
+    fc: float = 11520.0,
+    bandwidth: float = 4160.0,
+    symbol: float = 0.00625,
+    rate: float = 48000.0,
+    late: float = 0.5
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/message.py#L114">source</a></p>
+<p>Sends bytes as tones: every coded bit is one of two tones, and the pair hops through the band by a plan that both sides know. Early echoes of one bit have died away before its pair is used again, and late ones seldom meet it. Every echo follows the plan with its own delay: the receiver finds those delays and adds the echoes up.</p>
+<p><code>fc</code>: middle and <code>bandwidth</code> of the band in Hz, <code>symbol</code>: length of a tone in s, <code>rate</code>: samples per second, <code>late</code> in s: echoes that come more than this before or after the strongest one are not added up. To add up echoes takes five pairs of tones, a band of 10 / <code>symbol</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="HoppingModem.send">send</h3>
+<div class="api-sig"><b>send</b>(data: bytes)</div>
+<p>Samples with a peak of 1: a sweep to find the start, a pause, and the tones.</p>
+<h3 class="api-m" id="HoppingModem.receive">receive</h3>
+<div class="api-sig"><b>receive</b>(samples, count: int, stretch: float = 0.0) -&gt; bytes</div>
+<p>The <code>count</code> bytes in a recording. <code>stretch</code>: the relative shift of the frequency, where the ends move.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="noise_db" class="api-h"><span class="k">def</span>noise_db</h2>
+<div class="api-sig"><b>noise_db</b>(fc, wind: float = 5.0, ships: float = 0.5, parts: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/message.py#L19">source</a></p>
+<p>Noise of the sea in dB over 1 uPa^2/Hz. <code>wind</code> in m/s; <code>ships</code> from 0 (none near) to 1 (busy). <code>parts</code>: the four sources one by one.</p>
+</div>
+<div class="api-obj">
+<h2 id="noise_samples" class="api-h"><span class="k">def</span>noise_samples</h2>
+<div class="api-sig"><b>noise_samples</b>(count: int, rate: float, wind: float = 5.0, ships: float = 0.5, seed=0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/message.py#L27">source</a></p>
+<p>Gaussian noise of the sea in uPa, <code>count</code> samples at <code>rate</code> per second. Nothing below 10 Hz.</p>
+</div>
+<div class="api-obj">
+<h2 id="source_level" class="api-h"><span class="k">def</span>source_level</h2>
+<div class="api-sig"><b>source_level</b>(
+    power: float,
+    directivity_db: float = 0.0,
+    density: float = 1025.0,
+    speed: float = 1500.0
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/message.py#L36">source</a></p>
+<p>Level in dB over 1 uPa at 1 m of a source that sends <code>power</code> in W of sound, 170.9 dB for 1 W to all sides.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>

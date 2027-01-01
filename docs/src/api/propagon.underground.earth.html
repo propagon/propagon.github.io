@@ -1,0 +1,83 @@
+<p class="crumb-mod"><code>from propagon.underground import earth</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/earth.py">propagon/underground/earth.py</a></p>
+<p>Radio and magnetic fields through soil and rock, exact for flat layers.</p>
+<pre><code class="language-python">from propagon import underground as ug
+
+field = ug.Earth([(ug.soil(moisture=0.2), 0.6), (ug.soil(moisture=0.3), None)])       # from the top down, under air
+field.loss(868e6, tx=(0, 0, -0.4), rx=(50, 0, 2.0))       # a sensor 40 cm deep to a mast of 2 m, 50 m away
+
+rock = ug.Earth([(ug.ohmic(10, 0.01), None)])             # permittivity 10, 0.01 S/m
+E, H = rock.field(1e3, (0, 0, -200), [[0, 0, 0]], magnetic=(0, 0, 1))       # a loop 200 m deep, seen on the surface</code></pre>
+<p>Source and receiver may be in any layer, or in the air. The field of a short wire (<code>electric</code>, A m) or a small loop (<code>magnetic</code>, A m2) is the direct wave plus an integral over plane waves that pass and reflect at all layers (Sommerfeld). It holds at every distance and frequency, from the induction field of a rescue beacon at 1 kHz to a sensor at 5 GHz, with the wave that leaves the soil and runs along the surface. <code>z</code> is the height over the surface, negative under ground. <code>exp(+j w t)</code>: losses are a negative imaginary part of the permittivity.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Loop"><code>Loop</code></a></td><td>class · A coil: radius (m), turns, resistance of its wire (ohm, by default copper of wire m diameter with the skin effect), standing at position with its axis along axis.</td></tr>
+<tr><td><a href="#Earth"><code>Earth</code></a></td><td>class · Flat layers under air: (material, thickness in m) from the surface down, the last with thickness None. Materials as in Line. air: permittivity above the surface; give the first rock here when the surface is far away.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Loop" class="api-h"><span class="k">class</span>Loop</h2>
+<div class="api-sig"><b>Loop</b>(
+    position: tuple,
+    radius: float,
+    turns: int = 1,
+    axis: tuple = (0, 0, 1),
+    wire: float = 0.001,
+    resistance: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/earth.py#L51">source</a></p>
+<p>A coil: <code>radius</code> (m), <code>turns</code>, resistance of its wire (ohm, by default copper of <code>wire</code> m diameter with the skin effect), standing at <code>position</code> with its axis along <code>axis</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Loop.area"><span class="k">property</span>area</h3>
+<p>Area of all turns together (m2).</p>
+<h3 class="api-m" id="Loop.henry"><span class="k">property</span>henry</h3>
+<p>Inductance of a round bundle of all turns.</p>
+<h3 class="api-m" id="Loop.ohms">ohms</h3>
+<div class="api-sig"><b>ohms</b>(fc)</div>
+<p>Resistance of the wire at <code>fc</code>: direct current, or the skin of the wire when it is thinner. Turns are taken as far enough apart not to disturb each other. For what the ground adds see <a href="#Earth.ohms"><code>Earth.ohms</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Earth" class="api-h"><span class="k">class</span>Earth</h2>
+<div class="api-sig"><b>Earth</b>(layers: list, air: object = 1.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/earth.py#L86">source</a></p>
+<p>Flat layers under air: <code>(material, thickness in m)</code> from the surface down, the last with thickness <code>None</code>. Materials as in <code>Line</code>. <code>air</code>: permittivity above the surface; give the first rock here when the surface is far away.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Earth.permittivity">permittivity</h3>
+<div class="api-sig"><b>permittivity</b>(fc: float) -&gt; np.ndarray</div>
+<p>Complex relative permittivity of the air and of every layer.</p>
+<h3 class="api-m" id="Earth.layer">layer</h3>
+<div class="api-sig"><b>layer</b>(z: float) -&gt; int</div>
+<p>Number of the layer at height <code>z</code>: 0 is the air.</p>
+<h3 class="api-m" id="Earth.field">field</h3>
+<div class="api-sig"><b>field</b>(
+    fc: float,
+    source,
+    points,
+    electric=(0, 0, 0),
+    magnetic=(0, 0, 0),
+    loop: float = 0.0
+)</div>
+<p>Electric (V/m) and magnetic (A/m) field <code>(n, 3)</code> at <code>points</code> of a short wire with current times length <code>electric</code> (A m) and a small loop with current times area <code>magnetic</code> (A m2) at <code>source</code>. <code>loop</code>: radius in m of a level loop that is not small; only for points outside the layer of the source or below and above its plane.</p>
+<h3 class="api-m" id="Earth.gain">gain</h3>
+<div class="api-sig"><b>gain</b>(fc: float, tx, rx, tx_axis=(0, 0, 1), rx_axis=(0, 0, 1)) -&gt; np.ndarray</div>
+<p>Complex gain between two short antennas along <code>tx_axis</code> and <code>rx_axis</code>, one at <code>tx</code> and one at each <code>rx</code>.</p>
+<p>Each is matched to its own surroundings and counted without the gain of its pattern, thus <code>20 log10|gain|</code> is the path gain between isotropic antennas of the same polarization, as elsewhere in Propagon. In a lossy medium "matched" means: to the wave resistance of the medium without its losses. What a real antenna loses by warming the soil that touches it comes on top.</p>
+<h3 class="api-m" id="Earth.loss">loss</h3>
+<div class="api-sig"><b>loss</b>(fc: float, tx, rx, tx_axis=(0, 0, 1), rx_axis=(0, 0, 1)) -&gt; np.ndarray</div>
+<p>Path loss (dB) between antennas without gain, see <code>gain</code>.</p>
+<h3 class="api-m" id="Earth.ohms">ohms</h3>
+<div class="api-sig"><b>ohms</b>(fc: float, coil: Loop) -&gt; float</div>
+<p>Resistance of a coil in or over the ground: its wire, and the currents that it drives through soil and rock. For a coil much smaller than the skin depth, inside the ground, the second part is <code>2/3 (w mu0 N)^2 s a^3</code>. The surface and other layers count for a level coil; for an upright one the ground is taken as endless.</p>
+<h3 class="api-m" id="Earth.coupling">coupling</h3>
+<div class="api-sig"><b>coupling</b>(fc: float, tx: Loop, rx: Loop) -&gt; complex</div>
+<p>Voltage in the coil <code>rx</code> per ampere in the coil <code>tx</code> (ohm). A receiving coil is taken as small.</p>
+<h3 class="api-m" id="Earth.coil_loss">coil_loss</h3>
+<div class="api-sig"><b>coil_loss</b>(fc: float, tx: Loop, rx: Loop) -&gt; float</div>
+<p>Loss (dB) from the power fed into the coil <code>tx</code> to the most that the coil <code>rx</code> can hand on, both tuned to <code>fc</code>. See <code>chain_loss</code> for more than two coils.</p>
+</div>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="MU0"><td><code>MU0</code></td><td><code>4e-07 * math.pi</code></td></tr>
+<tr id="EPS0"><td><code>EPS0</code></td><td><code>1 / (MU0 * _C ** 2)</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>

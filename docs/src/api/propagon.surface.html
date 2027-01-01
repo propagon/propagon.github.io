@@ -1,0 +1,134 @@
+<p class="crumb-mod"><code>from propagon import surface</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/surface.py">propagon/surface.py</a></p>
+<p>Radio between places on the ground of Mars, the Moon or the Earth: loss over many lines of real terrain.</p>
+<pre><code class="language-python">from propagon import surface
+
+s = surface.ground_lines("mars", 18.4447, 77.4508, fc=[433e6, 2.4e9], height=10, receiver=1.5,
+                         length=4000, azimuths=12, source="jezero-1m")
+s.fit(433e6)                              # path loss exponent and spread, all places
+s.fit(433e6, "hidden")                    # only places behind a hill
+s.coverage(433e6, limit_db=130)           # share of the places at every distance that a radio reaches</code></pre>
+<p>Each line is solved with <code>propagon.fullwave.TerrainWave</code>, which follows the wave over the ground in a vertical slice. Waves that travel around the side of a hill are missing, so that losses far behind steep hills are upper values. What the other slopes in sight throw back comes from <a href="#echoes"><code>echoes</code></a>:</p>
+<pre><code class="language-python">hills = planets.fetch_heights("moon", -89.45, -137.3, 20e3, spacing=40)
+e = surface.echoes(hills, tx=(0, 0, 10), rx=(1500, -800, 1.5), fc=2.4e9)
+e.direct_db, e.total_db                   # loss of the wave over the ground, and the strength of all echoes, both over free space
+e.delay_spread()                          # s
+e.ceiling_db()                            # best signal quality that 4G reaches: late echoes disturb the next symbol
+e.tdl()                                   # the same as a tapped delay line for link simulations</code></pre>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#GroundLines"><code>GroundLines</code></a></td><td>class · Results of ground_lines: loss_db (lines, frequencies, places) over free space, visible (lines, places), distance (places) in m, fc in Hz, and starts (lines, 3): latitude and longitude of the mast and azimuth of the line.</td></tr>
+<tr><td><a href="#Echoes"><code>Echoes</code></a></td><td>class · Results of echoes, one entry for each piece of ground that both antennas see: delay in s after the straight line between the antennas, power as a share of the wave in free space on that line, place (n, 2) in m.</td></tr>
+<tr><td><a href="#ground_lines"><code>ground_lines</code></a></td><td>Loss from masts of height m to antennas receiver m above the ground on straight lines over real terrain.</td></tr>
+<tr><td><a href="#ground_echo"><code>ground_echo</code></a></td><td>Strength and power of the echo that rough ground throws back in all directions: its radar cross section per square metre is strength * (cos a * cos b) ** (power / 2) for a wave that comes in at the angle a from the …</td></tr>
+<tr><td><a href="#echoes"><code>echoes</code></a></td><td>What the hills in sight of both antennas throw back, and when.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="GroundLines" class="api-h"><span class="k">class</span>GroundLines</h2>
+<div class="api-sig"><b>GroundLines</b>(
+    fc: np.ndarray,
+    distance: np.ndarray,
+    loss_db: np.ndarray,
+    visible: np.ndarray,
+    starts: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/surface.py#L37">source</a></p>
+<p>Results of <a href="#ground_lines"><code>ground_lines</code></a>: <code>loss_db</code> (lines, frequencies, places) over free space, <code>visible</code> (lines, places), <code>distance</code> (places) in m, <code>fc</code> in Hz, and <code>starts</code> (lines, 3): latitude and longitude of the mast and azimuth of the line.</p>
+<div class="api-meth">
+<h3 class="api-m" id="GroundLines.excess">excess</h3>
+<div class="api-sig"><b>excess</b>(fc, average: float = 50.0) -&gt; np.ndarray</div>
+<p>Loss in dB over free space (lines, places), from the mean power over <code>average</code> m along the line (0: as computed).</p>
+<h3 class="api-m" id="GroundLines.path_loss">path_loss</h3>
+<div class="api-sig"><b>path_loss</b>(fc, average: float = 50.0) -&gt; np.ndarray</div>
+<p>Loss in dB between two antennas of 0 dBi (lines, places).</p>
+<h3 class="api-m" id="GroundLines.fit">fit</h3>
+<div class="api-sig"><b>fit</b>(fc, where: str = 'all', average: float = 50.0) -&gt; dict</div>
+<p>Straight line through the path loss over the logarithm of the distance: <code>exponent</code> (2 is free space), <code>at_1m</code> in dB, <code>spread</code> in dB (standard deviation around it), and <code>excess</code> in dB, the median over free space. The line holds between the first and the last distance only: do not read the value at 1 m as a loss.</p>
+<h3 class="api-m" id="GroundLines.coverage">coverage</h3>
+<div class="api-sig"><b>coverage</b>(fc, limit_db: float, average: float = 50.0) -&gt; np.ndarray</div>
+<p>Share of the lines on which the path loss stays below <code>limit_db</code>, at every distance.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Echoes" class="api-h"><span class="k">class</span>Echoes</h2>
+<div class="api-sig"><b>Echoes</b>(
+    delay: np.ndarray,
+    power: np.ndarray,
+    place: np.ndarray,
+    direct_db: float,
+    distance: float
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/surface.py#L158">source</a></p>
+<p>Results of <a href="#echoes"><code>echoes</code></a>, one entry for each piece of ground that both antennas see: <code>delay</code> in s after the straight line between the antennas, <code>power</code> as a share of the wave in free space on that line, <code>place</code> (n, 2) in m. <code>direct_db</code>: loss of the wave over the ground from one antenna to the other, over free space. <code>distance</code> between them in m.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Echoes.total_db"><span class="k">property</span>total_db</h3>
+<p>All echoes together, in dB over the wave in free space.</p>
+<h3 class="api-m" id="Echoes.loss_db"><span class="k">property</span>loss_db</h3>
+<p>Loss over free space of the direct wave and the echoes together.</p>
+<h3 class="api-m" id="Echoes.lead_db"><span class="k">property</span>lead_db</h3>
+<p>How much stronger the direct wave is than all echoes (the K factor). Below 0 the link lives on echoes.</p>
+<h3 class="api-m" id="Echoes.delay_spread">delay_spread</h3>
+<div class="api-sig"><b>delay_spread</b>(direct: bool = True) -&gt; float</div>
+<p>Rms spread of the delay in s, with the direct wave or of the echoes alone.</p>
+<h3 class="api-m" id="Echoes.profile">profile</h3>
+<div class="api-sig"><b>profile</b>(step: float = 1e-07) -&gt; tuple</div>
+<p>Delays in s and the power that arrives in each <code>step</code>, as a share of that in free space, the direct wave in the first.</p>
+<h3 class="api-m" id="Echoes.ceiling_db">ceiling_db</h3>
+<div class="api-sig"><b>ceiling_db</b>(guard: float = 4.7e-06, symbol: float = 6.67e-05) -&gt; float</div>
+<p>Best ratio of signal to interference in dB that a radio with symbols of <code>symbol</code> s and a guard interval of <code>guard</code> s reaches, however strong its transmitter is: echoes that miss the guard interval disturb the next symbol. The default holds for 4G and for 5G with 15 kHz between carriers; 5G with 30 kHz has half of both. The receiver picks the best moment to start.</p>
+<h3 class="api-m" id="Echoes.tdl">tdl</h3>
+<div class="api-sig"><b>tdl</b>(step: float = 1e-07)</div>
+<p>The same as a tapped delay line, <a href="{{docs}}api/propagon.cdl/#TDL"><code>propagon.cdl.TDL</code></a>, for link simulations: the direct wave steady, the echoes fading.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ground_lines" class="api-h"><span class="k">def</span>ground_lines</h2>
+<div class="api-sig"><b>ground_lines</b>(
+    world,
+    lat=None,
+    lon=None,
+    fc=433000000.0,
+    height: float = 10.0,
+    receiver: float = 1.5,
+    length: float = 4000.0,
+    azimuths=12,
+    starts=((0.0, 0.0),),
+    spacing: float | None = None,
+    step: float = 10.0,
+    first: float = 100.0,
+    source: str | None = None,
+    pol: str = 'vertical',
+    ground=None,
+    profiles=None,
+    cache_dir=None,
+    detail: float = 0.15
+) -&gt; GroundLines</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/surface.py#L89">source</a></p>
+<p>Loss from masts of <code>height</code> m to antennas <code>receiver</code> m above the ground on straight lines over real terrain.</p>
+<p><code>lat</code>, <code>lon</code>: middle of the area; <code>starts</code>: places of the masts, m east and north of it; <code>azimuths</code>: a number of directions or a list in degrees from north. <code>spacing</code> of the ground in m (default: that of the map <code>source</code>), <code>step</code> of the results, which begin <code>first</code> m from the mast. <code>profiles</code>: your own list of <code>(x, z)</code> in m instead of a map. Lines that leave the map are skipped; if all do, an error is raised. <code>ground</code>: default <a href="{{docs}}api/propagon.planets/#regolith"><code>propagon.planets.regolith</code></a>. <code>detail</code>: size of the steps, as in <code>propagon.fullwave.TerrainWave</code>; the default is right down to 45 dB below free space, <code>0.0375</code> down to 80 dB.</p>
+</div>
+<div class="api-obj">
+<h2 id="ground_echo" class="api-h"><span class="k">def</span>ground_echo</h2>
+<div class="api-sig"><b>ground_echo</b>(fc: float) -&gt; tuple</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/surface.py#L137">source</a></p>
+<p>Strength and power of the echo that rough ground throws back in all directions: its radar cross section per square metre is <code>strength * (cos a * cos b) ** (power / 2)</code> for a wave that comes in at the angle <code>a</code> from the vertical of the ground and leaves at <code>b</code>.</p>
+<p>Between the values that were measured on the Moon. All of its echo is 7 % of that of a mirror ball of its size (Evans 1969). Rough ground brings 12 % of this at 0.43 GHz after Hagfors (1967), or 20 % at 0.44 GHz, 30 % at 8.3 GHz and 85 % at 35 GHz after Evans (J. Res. NBS 69D, 1965, Table 4): taken here as 10 % up to 2.4 GHz and more above. With the shares of Evans the echoes are 3 dB stronger at 0.43 GHz, 4 dB at 2.4 GHz and 0.4 dB at 8.4 GHz. Bistatic radar from the orbiter Clementine near the south pole found less, 0.004 cos a cos b (Simpson and Tyler 1999). That is the only law measured with two antennas apart, and it gives about 6 dB less behind hills (5 to 9 dB at single places): <code>echo=(0.004, 2)</code> in <a href="#echoes"><code>echoes</code></a>, the careful choice for plans. Other radar work from the Earth found up to 6 dB more. Mountains with forest on the Earth gave -21 +- 3 dB at 0.9 GHz (Driessen 2000), here -20 dB. Expect errors of 6 dB, and more at single places: fields of fresh rock are brighter, smooth plains darker. Mars is taken to be the same, but its young lava is brighter. Mirror reflections from single cliffs are not included.</p>
+</div>
+<div class="api-obj">
+<h2 id="echoes" class="api-h"><span class="k">def</span>echoes</h2>
+<div class="api-sig"><b>echoes</b>(
+    terrain,
+    tx,
+    rx,
+    fc: float,
+    echo=None,
+    direct: bool = True,
+    ground=None,
+    pol: str = 'vertical',
+    detail: float = 0.15
+) -&gt; Echoes</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/surface.py#L251">source</a></p>
+<p>What the hills in sight of both antennas throw back, and when.</p>
+<p><code>terrain</code>: heights from <a href="{{docs}}api/propagon.planets/#fetch_heights"><code>propagon.planets.fetch_heights</code></a> or any <a href="{{docs}}api/propagon.terrain/#Terrain"><code>propagon.terrain.Terrain</code></a> in plain coordinates. <code>tx</code>, <code>rx</code>: m east and north of its middle and m above the ground, both antennas without direction. <code>echo</code>: <code>(strength, power)</code> as in <a href="#ground_echo"><code>ground_echo</code></a>, by default its values for <code>fc</code>. With <code>direct</code> the wave straight from one to the other is solved over the ground with <code>propagon.fullwave.TerrainWave</code> (<code>ground</code>: its soil, by default that of the map; <code>detail</code>: size of its steps); without, it is taken as in free space.</p>
+<p>Each piece of ground of the map counts as rough: its echo follows from the radar equation with its own tilt, size and distances. Points of 20 to 80 m give the same within 1 dB. A map 20 km wide is enough for the strength; the spread of the delay still grows with 40 km, as single far slopes come very late. Left out: ground that only one antenna sees, and echoes of echoes. Nobody has measured echoes between two antennas on the ground of the Moon or Mars yet: expect errors of 6 dB (<a href="#ground_echo"><code>ground_echo</code></a>).</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>

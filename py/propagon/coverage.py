@@ -122,7 +122,9 @@ class CoverageMap:
 
     ``gain_db (S, ny, nx)``: path gain including the transmit antenna (NaN
     inside buildings, ``-inf`` without a path). ``los``, ``delay_spread`` (s)
-    and ``angular_spread`` (deg, azimuth of arrival) per site."""
+    and ``angular_spread`` (deg, azimuth of arrival) per site. ``scenario``: the
+    3GPP scenario of a map made with ``method="3gpp"``. :meth:`error_bars` says how
+    far the real levels can be from the map."""
 
     x: np.ndarray
     y: np.ndarray
@@ -137,6 +139,7 @@ class CoverageMap:
     noise_figure_db: float = 7.0
     method: str = ""
     info: dict = field(default_factory=dict)
+    scenario: object = None
 
     @property
     def n_sites(self):
@@ -205,7 +208,7 @@ class CoverageMap:
         idx = list(idx)
         return CoverageMap(self.x, self.y, self.z, self.fc, [self.sites[i] for i in idx], self.gain_db[idx],
                            self.los[idx], self.delay_spread[idx], self.angular_spread[idx],
-                           self.bandwidth, self.noise_figure_db, self.method, dict(self.info))
+                           self.bandwidth, self.noise_figure_db, self.method, dict(self.info), self.scenario)
 
     def serving(self, what: str) -> np.ndarray:
         """``delay_spread``, ``angular_spread`` or ``los`` of the best server."""
@@ -213,6 +216,41 @@ class CoverageMap:
         b = self.best_server
         out = np.take_along_axis(a, np.maximum(b, 0)[None], 0)[0].astype(float)
         return np.where(b < 0, np.nan, out)
+
+    def error_bars(self, error=None, level: float = 0.95, draws: int | None = None, seed: int = 0):
+        """How far the real levels can be from this map: a :class:`~propagon.uncertainty.MapErrorBars` with a band per
+        point, the interval of the covered share and the probability of coverage at every point.
+
+        ``error`` is a :class:`~propagon.uncertainty.ModelError`. Maps of a 3GPP path loss (``method="3gpp"``) take the
+        shadow fading of their scenario by default. If their line of sight was drawn at random (no scene), it is drawn
+        again too. Ray-traced maps need an error from a comparison with measurements
+        (:meth:`~propagon.uncertainty.ModelError.from_comparison`): there is no built-in accuracy of the ray tracer.
+        ``draws`` possible maps are made (by default 400, on large maps down to 100)."""
+        from .uncertainty import ModelError, map_error_bars
+        idx = np.flatnonzero(~self.indoor.ravel())
+        X, Y = np.meshgrid(self.x, self.y)
+        P = np.c_[X.ravel(), Y.ravel()][idx]
+        if error is None:
+            if self.method != "3gpp":
+                raise ValueError(f"a map made with method={self.method!r} has no error of its own: pass a ModelError, for example "
+                                 "ModelError.from_comparison(predicted, measured) with measurements of a similar place")
+            d = np.min([np.hypot(*(P - s.position[:2]).T) for s in self.sites], axis=0)
+            error = ModelError.from_scenario(self.scenario, self.fc, h_bs=self.info["h_bs"], h_ut=self.z,
+                                             distance=float(np.median(np.maximum(d, 10.0))) if len(d) else 200.0)
+        los = self.los.reshape(self.n_sites, -1)[:, idx]
+        redraw = self._los_draw(P, los) if self.info.get("los_from") == "random" else None
+        return map_error_bars(self.rx_dbm.reshape(self.n_sites, -1)[:, idx], P, self.noise_dbm, error,
+                              [s.position for s in self.sites], los, self.indoor.shape, idx, None, level, draws, seed, redraw)
+
+    def _los_draw(self, P, los):
+        """Probability of line of sight of every link and the change of its level when that state flips."""
+        p, other = np.zeros(los.shape), np.zeros(los.shape)
+        for s, site in enumerate(self.sites):
+            pos = site.position
+            q = np.c_[P, np.full(len(P), self.z)]
+            p[s], pl, alt = _loss_3gpp(self.scenario, pos, q, self.z, self.fc, float(pos[2]), los[s])
+            other[s] = pl - alt
+        return dict(p=p, other=other, corr_distance_m=float(self.scenario.los_corr_dist))
 
     def summary(self, rx_dbm: float = -100.0, sinr_db: float = 0.0) -> dict:
         ok = ~self.indoor
@@ -261,6 +299,17 @@ def _site_position(site, scene, heights):
     return p
 
 
+def _loss_3gpp(sc, pos, q, z, fc, h_bs, los):
+    """``(probability of line of sight, median loss in the state los, loss in the other state)`` of links to ``q``."""
+    d = q - pos
+    d2 = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1.0)
+    d3 = np.maximum(np.linalg.norm(d, axis=1), 1.0)
+    h_ut = np.full(len(q), float(z))
+    p = np.asarray(sc.los_probability(d2, h_ut, h_bs=h_bs), float)
+    pl = [np.asarray(sc.pathloss(d2, d3, h_bs, h_ut, fc / 1e9, v)[0], float) for v in (los, ~los)]
+    return p, pl[0], pl[1]
+
+
 def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, method: str = "raytrace",
                  tracer=None, scenario="UMa", bandwidth: float = 20e6, noise_figure_db: float = 7.0,
                  tx_pol: str = "V", heights: str = "absolute", seed: int = 0, hybrid=None,
@@ -298,6 +347,7 @@ def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, met
     los = np.zeros((S, N), bool)
     ds = np.full((S, N), np.nan)
     asp = np.full((S, N), np.nan)
+    sc = None
     if method in ("raytrace", "hybrid"):
         from .raytrace import RayTracer
         hm = None
@@ -344,6 +394,7 @@ def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, met
         rng = np.random.default_rng(seed)
         q = pts[out_idx]
         u = rng.random(len(q))
+        above = []
         for s, site in enumerate(sites):
             pos = _site_position(site, scene, heights)
             d = q - pos
@@ -361,12 +412,14 @@ def coverage_map(sites, x, y, z: float = 1.5, fc: float = 3.5e9, scene=None, met
                 g = g + site.antenna_gain_db(d / d3[:, None], fc)
             gain[s, out_idx] = g
             los[s, out_idx] = L
-        info = dict(scenario=getattr(sc, "name", str(scenario)))
+            above.append(h_bs)
+        info = dict(scenario=getattr(sc, "name", str(scenario)), los_from="random" if scene is None else "map",
+                    h_bs=float(np.median(above)) if above else 0.0)
     else:
         raise ValueError("method must be 'raytrace', 'hybrid' or '3gpp'")
     r = lambda a: a.reshape((S,) + shp)                                        # noqa: E731
     return CoverageMap(np.asarray(x, float), np.asarray(y, float), float(z), float(fc), sites, r(gain), r(los),
-                       r(ds), r(asp), float(bandwidth), float(noise_figure_db), method, info)
+                       r(ds), r(asp), float(bandwidth), float(noise_figure_db), method, info, sc)
 
 
 # --------------------------------------------------------------------------- #

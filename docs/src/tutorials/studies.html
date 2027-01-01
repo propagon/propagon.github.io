@@ -1,0 +1,71 @@
+<p class="lead-s">Ready-made studies: a question in, an answer with its report out (propagon.studies).</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 43 s on a 4-core CPU without a GPU, with Propagon 9.4.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v9.4 added to this</h2>
+<ul><li>New: ready-made studies (<code>propagon.studies</code>, command <code>propagon study</code>). A study answers one common question with a complete simulation, from a setup file in which every setting is explained to a report with the answer, the charts, what it assumes and what it does not tell you. There are eight: where to put base stations (<code>sites</code>), which band to use (<code>band</code>), how far apart base stations can be (<code>spacing</code>), how many users a cell can serve (<code>users</code>), how many antennas are worth it (<code>antennas</code>), whether a network outside is enough indoors (<code>indoor</code>), how much energy can be saved (<code>night</code>), and whether a satellite reaches an ordinary phone (<code>satellite</code>). <code>@study</code> adds one of your own. See <code>docs/studies.md</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">from propagon import studies
+from propagon.studies import Setting, bars, study, table</code></pre>
+<h2 id="step-2">2. The studies that come with Propagon</h2>
+<pre><code class="language-python">for name, s in studies.catalog().items():
+    print(f"{name:10s} {s.question}")</code></pre>
+<pre class="out">sites      Where should I put base stations, and how many do I need?
+band       Which frequency band should I use?
+spacing    How far apart can base stations be?
+users      How many users can one cell serve?
+antennas   How many antennas does a base station need?
+indoor     Is a network outside enough for the people inside?
+night      How much energy can the network save when few people use it?
+satellite  Can a satellite reach an ordinary phone?</pre>
+<h2 id="step-3">3. Run one as it is</h2>
+<p>Where should base stations go on this map?</p>
+<pre><code class="language-python">r = studies.run("sites")
+print("\n" + r.answer)
+r.save("study-sites")                       # report.html, result.json, CSV files and the setup</code></pre>
+<pre class="out">5 base stations give 95 % of the streets and open places at least -85 dBm. The map shows where to put them. With places picked at random from the same list, you would need about 9. If the signal turns out 6 dB weaker than computed, the answer stays the same.</pre>
+<h2 id="step-4">4. Change settings</h2>
+<p>The same map at 28 GHz, with small poles in the streets.</p>
+<pre><code class="language-python">r = studies.run("sites", frequency_ghz=28.0, where="poles", candidates=30, power_dbm=40.0, signal_dbm=-100.0)
+print("\n" + r.answer)
+
+
+# 4. A study of your own: a function with its question and settings above it
+@study("reach", "How far does a street-level link reach?",
+       "Compares the path loss of 3GPP TR 38.901 with the loss that a link can bear.",
+       [Setting("frequency_ghz", 3.5, "Carrier frequency", "GHz", 0.5, 100),
+        Setting("budget_db", 120.0, "Largest path loss the link can bear", "dB", 60, 200)], repeats=1)
+def reach(p, ctx):
+    import numpy as np
+
+    from propagon.scenarios import get_scenario
+    d = np.arange(20.0, 5000.0, 5.0)
+    d3 = np.hypot(d, 8.5)
+    out = {}
+    for name, los in (("In sight", True), ("Around a corner", False)):
+        pl = get_scenario("UMi").pathloss(d, d3, 10.0, np.full(d.shape, 1.5), p["frequency_ghz"], np.full(d.shape, los))[0]
+        good = d[pl &lt;= p["budget_db"]]
+        out[name] = float(good.max()) if good.size else 0.0
+    return dict(answer=f"About {out['In sight']:.0f} m in sight, and {out['Around a corner']:.0f} m around a corner.",
+                kpis=[(k, f"{v:.0f} m") for k, v in out.items()],
+                charts=[bars("Reach", "Distance (m)", list(out), [("Reach", list(out.values()))])],
+                tables=[table("Reach", ["Link", "Distance (m)"], [[k, v] for k, v in out.items()])],
+                assumptions=["Median path loss of UMi street canyon, without shadowing."],
+                limits=["The largest distance looked at is 5 km."])
+
+
+print("\n" + studies.run("reach").answer)</code></pre>
+<pre class="out">8 base stations give 95 % of the streets and open places at least -100 dBm. The map shows where to put them. With places picked at random from the same list, you would need about 19. If the signal turns out 6 dB weaker than computed, you need 10.
+
+About 1050 m in sight, and 270 m around a corner.</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}studies/">Ready-made studies</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/96_ready_made_studies.py"><code>examples/96_ready_made_studies.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/studies.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.studies.core/#catalog"><code>studies.catalog</code></a> <a href="{{docs}}api/propagon.studies/"><code>studies</code></a> <a href="{{docs}}api/propagon.studies.core/#run"><code>studies.run</code></a> <a href="{{docs}}api/propagon.studies.core/#study"><code>study</code></a> <a href="{{docs}}api/propagon.studies.core/#Setting"><code>Setting</code></a> <a href="{{docs}}api/propagon.scenarios.tr38901/#get_scenario"><code>get_scenario</code></a> <a href="{{docs}}api/propagon.studies.core/#bars"><code>bars</code></a> <a href="{{docs}}api/propagon.studies.core/#table"><code>table</code></a></p>

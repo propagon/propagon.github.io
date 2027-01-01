@@ -175,6 +175,9 @@ def main():
     recs.append({"k": "demo", "s": "Atlas", "t": "Mars and the Moon", "u": "worlds/",
                  "d": "Radio on two other worlds, with a globe, 24 places, a link to the Earth and a solar storm to try.",
                  "x": "Radio on Mars and the Moon: rover, relay satellites, link to the Earth, solar storm, ionosphere, conjunction, dust, radio maps of Jezero, Gale, Apollo 17, the lunar south pole."})
+    recs.append({"k": "demo", "s": "Atlas", "t": "Satellites over real cities", "u": "satellites/",
+                 "d": "Fly a satellite over 101 real places and see who can reach it from the street. Files to download.",
+                 "x": "Satellite channel library: NTN, satcom, LEO pass, line of sight, elevation, skyline, Doppler, S band, Ka band, 2, 20 and 30 GHz, sat-1, dataset."})
     recs.append({"k": "demo", "s": "Atlas", "t": "Under the ground", "u": "underground/",
                  "d": "Fly through tunnels on the Moon and Mars, a metro and a real mine in 3D, with 19 places and three demos to try.",
                  "x": "Radio in tunnels, lava tubes, caves, mines, metros, road tunnels and pipes on the Earth, the Moon and Mars: settlement, colony, corner, crossing, bend, train, roof, buried sensor in soil, rescue call through rock, magnetic loop, leaky feeder."})

@@ -21,6 +21,10 @@ methodologies:
   91-109 %), truncated-Gaussian jitter (STD 2 ms in [-4, 4] ms), a random
   per-user offset, the dual-eye-buffer option (Table 5.1.1.5-1) and the
   packet delay budget (10 ms VR/AR, 15 ms CG).
+  ``"gaming"`` (immersive games) and ``"UL-video"`` (video sent by the
+  users) are the values of TR 38.760-1 V1.0.0 Tables A.1-14 to A.1-16, the
+  draft study on the 6G radio, where they stand in square brackets: 3GPP has
+  not settled them.
 * :class:`PeriodicTraffic` - fixed-size periodic packets, for example the
   XR UL pose/control stream (Table 5.2-1: 100 bytes every 4 ms, PDB 10 ms)
   or the audio/data stream of multi-stream option 2 (Table 5.1.2.2-1).
@@ -234,19 +238,29 @@ XR_APPS = {
     "VR": dict(rate_mbps=(30.0, 45.0), fps=60.0, pdb_ms=10.0),
     "AR": dict(rate_mbps=(30.0, 45.0), fps=60.0, pdb_ms=10.0),
     "CG": dict(rate_mbps=(30.0, 8.0), fps=60.0, pdb_ms=15.0),
+    # TR 38.760-1 V1.0.0 (draft, not settled) Tables A.1-14 / A.1-15 and A.1-16: the first value of each list
+    "GAMING": dict(rate_mbps=(100.0, 300.0, 500.0), fps=90.0, pdb_ms=15.0, size=(0.25, 0.25, 3.0)),
+    "UL-VIDEO": dict(rate_mbps=(20.0, 60.0, 100.0), fps=15.0, pdb_ms=10.0, jitter=None, direction="UL",
+                     size=(0.105, 0.5, 1.5), size_2=(0.25, 0.25, 3.0)),
 }
 
 
 @dataclass
 class XRTraffic(TrafficModel):
-    """TR 38.838 single-stream DL XR video (Clause 5.1.1).
+    """TR 38.838 single-stream XR video (Clause 5.1.1).
 
     ``app``: ``"VR"``, ``"AR"`` or ``"CG"`` (sets the default data rate, frame
-    rate and PDB); ``rate_mbps``, ``fps``, ``pdb_ms`` override them.
+    rate and PDB), or from the draft TR 38.760-1 V1.0.0, not settled by 3GPP:
+    ``"gaming"`` (immersive games: 100, 300 or 500 Mbit/s, 90 or 120 frames/s,
+    15 ms, or 10 or 30 ms, frames of 25 to 300 % of the mean) and
+    ``"UL-video"`` (sent by the users: 20, 60 or 100 Mbit/s, 15 or 30
+    frames/s, 10 or 15 ms; ``size_model="optional"`` takes the draft's second
+    candidate for the frame size); ``rate_mbps``, ``fps``, ``pdb_ms`` override them.
     ``size_model``: ``"baseline"`` (STD 10.5 %, 50-150 % of the mean) or
     ``"optional"`` (3 %, 91-109 %; dual eye: 4 %, 88-112 %). ``jitter``:
     ``"baseline"`` (STD 2 ms in [-4, 4] ms), ``"optional"`` ([-5, 5] ms) or
-    ``None``. ``dual_eye``: separate left / right eye packets (twice the
+    ``None``; ``"default"`` is the baseline, and none for ``"UL-video"``, where it
+    is optional. ``dual_eye``: separate left / right eye packets (twice the
     frame rate, half the size). ``success_rate``: packet success requirement
     X (99 %)."""
     app: str = "VR"
@@ -254,7 +268,7 @@ class XRTraffic(TrafficModel):
     fps: float | None = None
     pdb_ms: float | None = None
     size_model: str = "baseline"
-    jitter: str | None = "baseline"
+    jitter: str | None = "default"
     dual_eye: bool = False
     success_rate: float = 0.99
 
@@ -263,6 +277,11 @@ class XRTraffic(TrafficModel):
         self.rate_mbps = float(self.rate_mbps if self.rate_mbps is not None else a["rate_mbps"][0])
         self.fps = float(self.fps if self.fps is not None else a["fps"])
         self.pdb_ms = float(self.pdb_ms if self.pdb_ms is not None else a["pdb_ms"])
+        self.direction = a.get("direction", "DL")
+        if self.jitter == "default":
+            self.jitter = a.get("jitter", "baseline")
+        if self.app.upper() == "GAMING" and self.size_model != "baseline":
+            raise ValueError("gaming has one size model, 'baseline'")
         self.name = f"XR {self.app.upper()} {self.rate_mbps:g} Mbps {self.fps:g} fps"
 
     @property
@@ -275,6 +294,9 @@ class XRTraffic(TrafficModel):
         return self.rate_mbps * 1e6 / self.packet_rate / 8.0
 
     def size_params(self):
+        a = XR_APPS[self.app.upper()]
+        if "size" in a:
+            return a["size"] if self.size_model == "baseline" else a["size_2"]
         if self.size_model == "baseline":
             return 0.105, 0.5, 1.5
         return (0.04, 0.88, 1.12) if self.dual_eye else (0.03, 0.91, 1.09)

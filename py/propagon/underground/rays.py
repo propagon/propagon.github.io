@@ -13,18 +13,15 @@ from __future__ import annotations
 
 import numpy as np
 
-__all__ = ["Billiard"]
+__all__ = ["Billiard", "Outline"]
 
 
-class Billiard:
-    """Ways from the point ``(y0, z0)`` of a :class:`~propagon.underground.Shape` to others, over up to ``bounces``
-    reflections. ``fan``: how many directions are tried."""
+class Outline:
+    """The walls around a :class:`~propagon.underground.Shape` as rays meet them. Parts: 0 floor, 1 left and 2 right upright
+    wall, 3 curved wall, 4 flat roof, 5 + i box i."""
 
-    def __init__(self, shape, y0: float, z0: float, bounces: int = 14, fan: int = 3000):
-        if shape.boxes:
-            raise ValueError("rays are for tunnels without boxes")
-        self.shape, self.start, self.bounces = shape, (float(y0), float(z0)), int(bounces)
-        s = shape
+    def __init__(self, shape):
+        self.shape = s = shape
         if s.kind == "rectangle":
             self._walls, self._arc = s.height, None
         elif s.kind == "arch":
@@ -32,11 +29,6 @@ class Billiard:
         else:
             self._walls, self._arc = 0.0, (s._axis, s._full / 2, s._full / 2 - s.floor)
         self._flat = s.kind != "ellipse" or s.floor > 0                # whether there is a flat floor
-        # Neighbouring rays belong together if they met the same walls in the same order. At a corner of 90 degrees the order
-        # does not matter, only how often each wall was met; and an arch goes over into its upright walls without a kink.
-        self._count = {"rectangle": np.array([1, 100, 10 ** 4, 0, 10 ** 6]), "arch": np.array([1, 100, 100, 100, 0])}.get(s.kind)
-        self._angles = (np.arange(fan) + 0.5) * 2 * np.pi / fan
-        self._fan = self._trace(self._angles)
 
     def _step(self, p, d):
         """Next point on the wall: distance, inner normal, curvature, and which part of the wall it is."""
@@ -45,7 +37,8 @@ class Billiard:
         normal, bend = np.zeros((n, 2)), np.zeros(n)
 
         def take(t, ok, which, ny, nz, curvature=0.0):
-            use = ok & (t > -1e-9) & (t < far) & (d[:, 0] * ny + d[:, 1] * nz < 0)      # in a corner the next wall is 0 m away
+            speed = d[:, 0] * ny + d[:, 1] * nz
+            use = ok & (t * speed < 1e-8) & (t < far) & (speed < 0)    # in a corner the next wall is 0 m away, or behind by a rounding
             far[use], part[use] = np.maximum(t[use], 0.0), which
             normal[use, 0], normal[use, 1] = np.broadcast_to(ny, n)[use], np.broadcast_to(nz, n)[use]
             bend[use] = np.broadcast_to(curvature, n)[use]
@@ -70,6 +63,37 @@ class Billiard:
                 t = -p[:, 1] / d[:, 1]
                 take(t, (d[:, 1] < 0) & (np.abs(p[:, 0] + t * d[:, 0]) <= s.width / 2 * (1 + 1e-9)), 0, 0.0, 1.0)
         return far, normal, bend, part
+
+    def hit(self, p, d):
+        """Where rays from the points ``p (2, n)`` meet a wall or a box: distance in lengths of ``d (2, n)``, inner normal, part."""
+        far, normal, _, part = self._step(p.T, d.T)
+        normal = normal.T
+        with np.errstate(divide="ignore", invalid="ignore"):
+            for i, b in enumerate(self.shape.boxes):
+                for ny, nz, t in ((0.0, 1.0, (b.height - p[1]) / d[1]), (1.0, 0.0, (b.y + b.width / 2 - p[0]) / d[0]),
+                                  (-1.0, 0.0, (b.y - b.width / 2 - p[0]) / d[0])):
+                    y, z = p[0] + t * d[0], p[1] + t * d[1]
+                    speed = d[0] * ny + d[1] * nz
+                    use = (t * speed < 1e-8) & (t < far) & (speed < 0) & (z <= b.height + 1e-9) & (np.abs(y - b.y) <= b.width / 2 + 1e-9)
+                    far, part = np.where(use, np.maximum(t, 0.0), far), np.where(use, 5 + i, part)
+                    normal = np.where(use, np.array([[ny], [nz]]), normal)
+        return far, normal, part
+
+
+class Billiard(Outline):
+    """Ways from the point ``(y0, z0)`` of a :class:`~propagon.underground.Shape` to others, over up to ``bounces``
+    reflections. ``fan``: how many directions are tried."""
+
+    def __init__(self, shape, y0: float, z0: float, bounces: int = 14, fan: int = 3000):
+        if shape.boxes:
+            raise ValueError("rays are for tunnels without boxes")
+        super().__init__(shape)
+        self.start, self.bounces = (float(y0), float(z0)), int(bounces)
+        # Neighbouring rays belong together if they met the same walls in the same order. At a corner of 90 degrees the order
+        # does not matter, only how often each wall was met; and an arch goes over into its upright walls without a kink.
+        self._count = {"rectangle": np.array([1, 100, 10 ** 4, 0, 10 ** 6]), "arch": np.array([1, 100, 100, 100, 0])}.get(shape.kind)
+        self._angles = (np.arange(fan) + 0.5) * 2 * np.pi / fan
+        self._fan = self._trace(self._angles)
 
     def _trace(self, angle, bounces=None):
         """Follow rays: lists over the straight parts of point, direction, length, way so far, width of the bundle and its

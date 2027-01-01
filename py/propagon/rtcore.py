@@ -140,13 +140,15 @@ def _dot3(a, c):
 # The tree
 # --------------------------------------------------------------------------- #
 
-def _use_kernels():
-    """Compiled kernels (numba) for the NumPy backend, unless turned off."""
+def _use_kernels(be: Backend | None = None):
+    """Compiled kernels (numba), unless turned off. With a backend: only where its rays run on the
+    CPU in double precision, NumPy or PyTorch."""
     from .kernels import HAVE_NUMBA
-    return HAVE_NUMBA and USE_KERNELS
+    return HAVE_NUMBA and USE_KERNELS and (be is None or be.name == "numpy" or (
+        be.name == "torch" and str(be.device).startswith("cpu") and be.precision == "double"))
 
 
-USE_KERNELS = True          # set False to force the array traversal on the NumPy backend
+USE_KERNELS = True          # set False to force the array traversal on the CPU
 
 
 class BVH:
@@ -250,7 +252,7 @@ class BVH:
             h_out = np.zeros(N, bool)
         if N == 0 or self.n_triangles == 0:
             return (t_out, i_out) if closest else h_out
-        if be.name == "numpy" and _use_kernels():
+        if _use_kernels(be):
             from . import kernels
             K = self._dev.get("numba")
             if K is None:
@@ -267,6 +269,8 @@ class BVH:
         L = self.leaf_size
         # rays per chunk: the frontier holds a few pairs per ray and level
         rows = int(max(1024, be.max_elements // (16 * L)))
+        if be.name == "numpy" or be.name == "torch" and str(be.device).startswith("cpu"):
+            rows = min(rows, 4096)                   # on a CPU the work arrays then stay in its cache
         with np.errstate(divide="ignore", invalid="ignore"):
             inv_all = 1.0 / np.where(d == 0, 1e-300, d)
         for s in range(0, N, rows):

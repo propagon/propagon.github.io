@@ -36,24 +36,26 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Terrain and other models</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span>Getting started</span><i>8</i></summary>
+<details class="dgroup dfold" open><summary><span>Getting started</span><i>9</i></summary>
 <a href="../">Overview</a>
 <a href="../install/">Installation</a>
 <a href="../known-issues/">Which version?</a>
 <a href="../quickstart/">Quick start</a>
+<a href="../studies/">Ready-made studies</a>
 <a href="../phone-app/">Phone app</a>
 <a href="../concepts/">Concepts</a>
 <a href="../quadriga/">For QuaDRiGa users</a>
 <a href="../cite/">How to cite</a>
 </details>
-<details class="dgroup dfold" open><summary><span>Channel model</span><i>18</i></summary>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>19</i></summary>
 <a href="../scenarios/">Scenarios</a>
 <a href="../scenario-families/">More scenarios</a>
 <a href="../other-models/" aria-current="page">Terrain and other models</a>
+<a href="../own-models/">Your own model</a>
 <a href="../builders/">Builders</a>
 <a href="../drives-plots-matlab/">Plots and MATLAB</a>
 <a href="../indoor-factory/">Indoor factory</a>
@@ -79,11 +81,12 @@
 <a href="../isac/">Sensing (ISAC)</a>
 <a href="../imt2030/">6G evaluation</a>
 </details>
-<details class="dgroup dfold"><summary><span>Site-specific channels</span><i>17</i></summary>
+<details class="dgroup dfold"><summary><span>Site-specific channels</span><i>18</i></summary>
 <a href="../site-maps/">3D site maps</a>
 <a href="../ray-tracing/">Ray tracer</a>
 <a href="../gpu-ray-tracing/">Ray-tracing engine</a>
 <a href="../interaction-physics/">Interaction physics</a>
+<a href="../whole-towns/">Whole towns</a>
 <a href="../moving-scenes/">Moving scenes</a>
 <a href="../radio-maps/">Radio maps</a>
 <a href="../gradients/">Gradients</a>
@@ -116,13 +119,14 @@
 <a href="../scene-editor/">3D scene editor</a>
 <a href="../twin-feeds/">Connect a network</a>
 </details>
-<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>10</i></summary>
+<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>11</i></summary>
 <a href="../ai-datasets/">AI/ML datasets</a>
 <a href="../differentiable-channel/">Differentiable channel</a>
 <a href="../generative-models/">Generative models</a>
 <a href="../neural-radio-maps/">Neural radio maps</a>
 <a href="../benchmarks/">Benchmarks</a>
 <a href="../learned-calibration/">Learned calibration</a>
+<a href="../error-bars/">Error bars</a>
 <a href="../model-hub/">Model hub</a>
 <a href="../cli/">Setup files and ns-3</a>
 <a href="../gpu/">GPU backends</a>
@@ -138,7 +142,7 @@
 <article class="doc">
 <p class="crumb"><a href="../">Docs</a><span>/</span>Channel model</p>
 <h1>Terrain, COST 2100 and other models</h1> <span class="added">Added in v2.21</span>
-<p>Version 2.21 adds the channel models that people outside 3GPP work with: the ITU-R methods of regulators and broadcasters, the classic planning formulas, COST 2100, and models for corridors, tunnels and trains.</p>
+<p>The channel models that people outside 3GPP work with: the ITU-R methods of regulators and broadcasters, the classic planning formulas, COST 2100, and models for corridors, tunnels and trains. A formula of your own gets a name with <a href="../own-models/">your own channel model</a>.</p>
 <h3 id="choose">Which model for what</h3>
 <div class="status plan" style="overflow-x:auto"><table>
   <thead><tr><th>You have</th><th>Use</th><th>Range</th></tr></thead>
@@ -149,6 +153,8 @@
     <tr><td>Only distance and antenna heights</td><td><code>itu.p1546</code>, <code>empirical.okumura_hata</code>, <code>empirical.cost231_hata</code>, <code>empirical.extended_hata</code></td><td>30 MHz to 4 GHz</td></tr>
     <tr><td>Rows of buildings</td><td><code>empirical.walfisch_ikegami</code></td><td>800 MHz to 2 GHz</td></tr>
     <tr><td>An aircraft or a drone up to 20 km high</td><td><code>itu.p528</code></td><td>100 MHz to 30 GHz</td></tr>
+    <tr><td>A short link inside a building</td><td><code>itu.p1238</code></td><td>300 MHz to 300 GHz</td></tr>
+    <tr><td>A link of up to about 1 km in a town</td><td><code>itu.p1411</code></td><td>450 MHz to 300 GHz</td></tr>
     <tr><td>One end among buildings, or inside one</td><td><code>itu.clutter_loss_terrestrial</code>, <code>itu.clutter_loss_slant</code>, <code>itu.building_entry_loss</code></td><td>up to 100 GHz</td></tr>
     <tr><td>A floor plan or a street plan</td><td><code>pg.DominantPathModel</code></td><td>any</td></tr>
     <tr><td>An IMT-2020 evaluation</td><td><code>pg.Simulation("M.2412-UMa_A")</code></td><td>0.5 to 100 GHz</td></tr>
@@ -176,6 +182,15 @@ pg.longley_rice(hill, 900e6, h_tx=30, h_rx=1.5).loss</code></pre>
 itu.clutter_loss_slant(20e9, elevation_deg=30, percent=50)           # towards a satellite
 itu.building_entry_loss(3.5e9, 50, "thermally-efficient")            # coated glass, foil insulation
 itu.building_entry_loss(3.5e9, percent=None, size=1000, rng=1)       # 1,000 random rooms</code></pre>
+<h3 id="short">Short links indoors and in towns</h3>
+<p>Two Recommendations of the ITU from September 2025: P.1238-13 for links inside a building, and P.1411-13 for links in the streets of a town.</p>
+<pre><code>itu.p1238([5, 10, 20], 28e9, los=False)                              # an office floor: 81.6, 88.8 and 96 dB
+itu.p1238_floor_loss(1.9e9, floors=2)                                # 19 dB for the two floors in between
+itu.p1411(100, 28e9, los=False)                                      # a town, hidden behind buildings: 123.3 dB
+itu.p1411(np.full(1000, 100.0), 28e9, los=False, rng=1)              # a thousand such places
+itu.p1411_corner(60, 80, 3.5e9, w1=20)                               # 60 m to a corner and 80 m behind it: 107.6 dB
+itu.p1411_over_roofs(400, 3.5e9, h1=18, h_roof=15)                   # a mast just above the roofs: 139 dB</code></pre>
+<p><code>itu.p1238</code> knows offices, corridors, factories and conference rooms. When the streets are known, there are functions for a <a href="../api/propagon.itu.short_range/">street, a corner, a grid of streets, a mast over the roofs and two devices among houses</a>. Without <code>rng</code> the result is the median. <a href="https://github.com/propagon/propagon/blob/main/examples/95_short_links.py">Example 95</a> compares the office with the model of 3GPP.</p>
 <h3 id="m2412">IMT-2020 models A and B</h3>
 <p>Report ITU-R M.2412 defines two channel models for every test environment. They are scenarios like any other: <code>M.2412-InH_A</code>, <code>M.2412-UMa_A</code>, <code>M.2412-UMi_A</code>, <code>M.2412-RMa_A</code> and the same names with <code>_B</code>.</p>
 <pre><code>sim = pg.Simulation("M.2412-UMa_A", fc=4e9, seed=1)
@@ -218,14 +233,15 @@ taps = trains.hst_sfn(t, "HST-SFN-870")                              # four mast
 <ul>
   <li>Close to the radio horizon, single P.528 values differ from the ITU-R tables by up to 37 dB (median 0.33 dB).</li>
   <li>The gain per path of COST 2100 separates users who stand around the same cluster, as published. In a whole room with randomly placed clusters it changed the condition number of the channel by less than 1 dB, while the paper reports about 10 dB with the cluster positions of its measurement.</li>
-  <li>Tunnels are straight and rectangular. Rough walls weaken the reflections, but the scattered power is not followed.</li>
+  <li><code>pg.Tunnel</code> is straight and rectangular. Rough walls weaken the reflections, but the scattered power is not followed. For other shapes, curves, junctions, trains and rough walls, see <a href="../underground/">under the ground</a>.</li>
+  <li>The tables of delay and angular spreads in P.1238 and P.1411 are left out.</li>
   <li>The METIS tables are missing. The project's web site no longer exists, and the EU archive does not hold the report that defines them. For a map-based model, use the <a href="../hybrid/">hybrid channels</a>.</li>
   <li>The two optional indoor models of M.2412 are not included.</li>
 </ul>
 <p>Try terrain, COST 2100 and a walk through measured statistics in the <a href="../../demos/#allmodels">demo</a>, or run <a href="https://github.com/propagon/propagon/blob/main/examples/47_every_channel_model.py">example 47</a>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/other-models.html">Edit this page on GitHub</a></p>
-<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../scenario-families/"><span>Previous</span>More scenarios</a><a class="next" href="../builders/"><span>Next</span>Builders</a></nav>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../scenario-families/"><span>Previous</span>More scenarios</a><a class="next" href="../own-models/"><span>Next</span>Your own model</a></nav>
 </article>
 <nav class="dtoc" aria-label="On this page"></nav>
 </div>
@@ -239,7 +255,7 @@ taps = trains.hst_sfn(t, "HST-SFN-870")                              # four mast
     <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
   </div>
 </footer>
-<script src="../../assets/chrome.js?v=f95296e7"></script>
+<script src="../../assets/chrome.js?v=e68d6294"></script>
 <script src="../../docs/docs.js?v=7e7dced1"></script>
 </body>
 </html>

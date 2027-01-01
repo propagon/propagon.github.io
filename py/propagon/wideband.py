@@ -354,8 +354,14 @@ class BandPaths(Paths):
 class _Memo:
     """Answers of the geometry queries of a trace: the next frequency asks the same questions."""
 
+    OF_THE_TRANSMITTER = ("launch", "edges")                 # answers that do not depend on the receivers
+
     def __init__(self):
         self.known = {}
+
+    def next_receivers(self):
+        """Forget what only the last group of receivers needed."""
+        self.known = {k: v for k, v in self.known.items() if k[0] in self.OF_THE_TRANSMITTER}
 
     def __call__(self, name, ask, *args):
         key = (name,) + tuple((a.shape, a.tobytes()) if isinstance(a, np.ndarray) else a for a in args)
