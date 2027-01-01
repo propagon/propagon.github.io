@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">optical</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.link/">propagon.link</a><span>/</span>Links and channels</p>
 <h1 class="mod">propagon.link.optical</h1>
-<p class="crumb-mod"><code>from propagon.link import optical</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/optical.py">propagon/link/optical.py</a></p>
+<p class="crumb-mod"><code>from propagon.link import optical</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/optical.py">propagon/link/optical.py</a></p>
 <p>Optical fibre channel (Link 3.4).</p>
 <p>The generalised nonlinear Schroedinger equation for the field <code>E(t, z)</code> in sqrt(W),</p>
 <blockquote><p>dE/dz = -alpha/2 E + j beta_2/2 d^2E/dt^2 - j gamma |E|^2 E (+ noise),</p></blockquote>
@@ -594,7 +596,7 @@ y = O.link(x, [span], [amp], n_spans=10, rng=0)  # 800 km</code></pre>
     nonlinearity: bool = True,
     phase_inc: float = 0.0001
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/optical.py#L68">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/optical.py#L68">source</a></p>
 <p>Split-step Fourier fibre model (see the module docstring for units).</p>
 <p><code>n_ssfm</code> steps of width <code>length / n_ssfm</code> (symmetric: half a linear step, then nonlinear-linear pairs, ending with half a linear step), or <code>n_ssfm="adaptive"</code> with steps that keep the peak nonlinear phase rotation below <code>phase_inc</code> rad. <code>amplification=True</code> adds ideal distributed Raman amplification (transparent fibre) with spontaneous emission factor <code>n_sp</code> and its noise. <code>half_window_length</code> &gt; 0 tapers the edges of the time window with a Hamming window in every step.</p>
 <div class="api-meth">
@@ -614,7 +616,7 @@ y = O.link(x, [span], [amp], n_spans=10, rng=0)  # 800 km</code></pre>
     dt: float = 1e-12,
     dual_polarization: bool = False
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/optical.py#L141">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/optical.py#L141">source</a></p>
 <p>Erbium-doped fibre amplifier: <code>y = sqrt(g) x + n</code> with ASE noise of power <code>2 n_sp (g - 1) h f_c / dt</code> (halved per polarisation with <code>dual_polarization</code>), where <code>n_sp = f / 2 * g / (g - 1)</code>; <code>g</code> and <code>f</code> linear, <code>dt</code> the sample time in s.</p>
 <div class="api-meth">
 <h3 class="api-m" id="EDFA.n_sp"><span class="k">property</span>n_sp</h3>
@@ -629,25 +631,25 @@ y = O.link(x, [span], [amp], n_spans=10, rng=0)  # 800 km</code></pre>
 <div class="api-obj">
 <h2 id="alpha_from_db" class="api-h"><span class="k">def</span>alpha_from_db</h2>
 <div class="api-sig"><b>alpha_from_db</b>(db_per_km: float) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/optical.py#L43">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/optical.py#L43">source</a></p>
 <p>Field-power attenuation coefficient (1/km) from a loss in dB/km (0.2 dB/km -&gt; 0.046).</p>
 </div>
 <div class="api-obj">
 <h2 id="beta2_from_dispersion" class="api-h"><span class="k">def</span>beta2_from_dispersion</h2>
 <div class="api-sig"><b>beta2_from_dispersion</b>(d_ps_nm_km: float, wavelength_m: float = 1.55e-06) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/optical.py#L48">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/optical.py#L48">source</a></p>
 <p>Group-velocity dispersion beta_2 (ps^2/km) from the dispersion parameter D (ps/(nm km)): beta_2 = -D lambda^2 / (2 pi c) (17 ps/(nm km) at 1550 nm -&gt; -21.7 ps^2/km).</p>
 </div>
 <div class="api-obj">
 <h2 id="time_frequency" class="api-h"><span class="k">def</span>time_frequency</h2>
 <div class="api-sig"><b>time_frequency</b>(n: int, dt: float)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/optical.py#L55">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/optical.py#L55">source</a></p>
 <p><code>(t, f)</code>: times <code>(k - n // 2) dt</code> and the DFT frequencies in FFT order (1/dt units).</p>
 </div>
 <div class="api-obj">
 <h2 id="link" class="api-h"><span class="k">def</span>link</h2>
 <div class="api-sig"><b>link</b>(x, fibres, amplifiers, n_spans: int = 1, rng=None) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/optical.py#L166">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/optical.py#L166">source</a></p>
 <p><code>n_spans</code> repetitions of every fibre followed by its amplifier (<code>None</code> for none).</p>
 </div>
 <div class="api-obj">
@@ -658,7 +660,7 @@ y = O.link(x, [span], [amp], n_spans=10, rng=0)  # 800 km</code></pre>
     length: float,
     sample_duration: float = 1.0
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/optical.py#L177">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/optical.py#L177">source</a></p>
 <p>Undo the chromatic dispersion of <code>length</code> of fibre with <code>beta_2</code> (frequency domain).</p>
 </div>
 <div class="api-obj">
@@ -670,10 +672,10 @@ y = O.link(x, [span], [amp], n_spans=10, rng=0)  # 800 km</code></pre>
     gain: float | None = None,
     steps_per_span: int | None = None
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/optical.py#L184">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/optical.py#L184">source</a></p>
 <p>Digital back-propagation through <code>n_spans</code> spans of <code>fibre</code> (each preceded, going backwards, by undoing an amplifier of power gain <code>gain</code>, default the span loss): the SSFM run with <code>-beta_2</code>, <code>-gamma</code> and gain instead of loss, noise-free.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/link/optical.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.link.discrete/"><span>Previous</span>discrete</a><a class="next" href="../../api/propagon.link.modulation/"><span>Next</span>modulation</a></nav>

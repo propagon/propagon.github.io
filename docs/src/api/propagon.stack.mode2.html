@@ -1,4 +1,4 @@
-<p class="crumb-mod"><code>from propagon.stack import mode2</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/mode2.py">propagon/stack/mode2.py</a></p>
+<p class="crumb-mod"><code>from propagon.stack import mode2</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/stack/mode2.py">propagon/stack/mode2.py</a></p>
 <p>How a device finds free resources for a direct link by itself: Mode 2 of the NR sidelink (TS 38.214 V19.5.0 Clause 8.1.4, TS 38.321 V19.5.0 Clause 5.22.1).</p>
 <p>No base station tells the devices when to send. Every device listens, reads the control information of the others (<a href="#Heard"><code>Heard</code></a>) and leaves out the resources that they have reserved, unless they are far away:</p>
 <ul><li><a href="#SensingLog"><code>SensingLog</code></a>: what every device has heard, for a whole simulation;</li><li><a href="#free_resources"><code>free_resources</code></a>: the resources that a device may take, and by how much the limit for the received power had to rise until enough of them were left (<a href="#Candidates"><code>Candidates</code></a>);</li><li><a href="#Candidates.draw"><code>Candidates.draw</code></a>: a random choice among them for all attempts of a block, so that every later attempt can be announced by an earlier one;</li><li><a href="#reselection_counter"><code>reselection_counter</code></a>: for how many blocks a device keeps its resources;</li><li><a href="#LoadMeter"><code>LoadMeter</code></a>: how busy the pool is and how much of it a device has used, the two numbers of the congestion control (TS 38.215 V19.4.0 Clauses 5.1.26 and 5.1.27).</li></ul>
@@ -27,7 +27,7 @@
     start2: np.ndarray,
     rsrp_dbm: np.ndarray
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/mode2.py#L43">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/stack/mode2.py#L43">source</a></p>
 <p>Control messages that a device has read, one entry each: <code>slot</code> where the message was, first <code>subchannel</code> and <code>length</code>, <code>priority</code>, <code>period_ms</code> (0: no repetition), up to two later resources (<code>gap1</code> slots later from sub-channel <code>start1</code> on, <code>gap2</code> / <code>start2</code>; a gap of 0: none) and the received power <code>rsrp_dbm</code>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Heard.of"><span class="k">classmethod</span>of</h3>
@@ -38,7 +38,7 @@
 <div class="api-obj">
 <h2 id="SensingLog" class="api-h"><span class="k">class</span>SensingLog</h2>
 <div class="api-sig"><b>SensingLog</b>(devices: int, room: int = 1024)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/mode2.py#L74">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/stack/mode2.py#L74">source</a></p>
 <p>The control messages of all devices, with the power at which every device received them and whether it could read them.</p>
 <div class="api-meth">
 <h3 class="api-m" id="SensingLog.add">add</h3>
@@ -55,7 +55,7 @@
 <div class="api-obj">
 <h2 id="Candidates" class="api-h"><span class="k">class</span>Candidates</h2>
 <div class="api-sig"><b>Candidates</b>(first: int, length: int, free: np.ndarray, raised_db: float, total: int)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/mode2.py#L111">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/stack/mode2.py#L111">source</a></p>
 <p>The outcome of <a href="#free_resources"><code>free_resources</code></a>. <code>free[y, s]</code>: the resource in slot <code>first</code> + y from sub-channel s on, <code>length</code> sub-channels wide, is in the set that the physical layer reports; <code>raised_db</code>: how far the power limits went up; <code>total</code>: number of resources looked at.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Candidates.share"><span class="k">property</span>share</h3>
@@ -71,7 +71,7 @@
 <div class="api-obj">
 <h2 id="LoadMeter" class="api-h"><span class="k">class</span>LoadMeter</h2>
 <div class="api-sig"><b>LoadMeter</b>(pool: ResourcePool, devices: int)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/mode2.py#L277">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/stack/mode2.py#L277">source</a></p>
 <p>Channel busy ratio and channel occupancy ratio of every device.</p>
 <p>The busy ratio is the share of the sub-channels in which a device received more than <code>pool.busy_dbm</code> during the last 100 ms (or 100 slots); slots in which it sent itself are left out. The occupancy ratio is the share of all sub-channels that it used itself during the last 1000 ms (or 1000 slots).</p>
 <div class="api-meth">
@@ -99,7 +99,7 @@
     t1: int = 1,
     t2: int | None = None
 ) -&gt; tuple[int, int]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/mode2.py#L164">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/stack/mode2.py#L164">source</a></p>
 <p>(first, last) slot of the selection window of a device that decides in slot <code>now</code> and must have sent within <code>budget</code> slots. <code>t1</code>: slots until the first resource, at most the processing time T_proc,1; <code>t2</code>: slots until the last one (None: the whole budget), at least the smallest window of the pool for this <code>priority</code>, at most the budget.</p>
 </div>
 <div class="api-obj">
@@ -115,14 +115,14 @@
     repeats: int = 1,
     own=()
 ) -&gt; Candidates</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/mode2.py#L177">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/stack/mode2.py#L177">source</a></p>
 <p>The resources that a device may take, steps 4 to 7 of TS 38.214 Clause 8.1.4.</p>
 <p><code>heard</code>: control messages of the sensing window (<code>pool.sensing_ms</code> before <code>now</code>, without the last slots that are still being processed); <code>window</code>: first and last slot of the selection; <code>length</code>: sub-channels of a transmission, <code>priority</code> of the message, <code>period_ms</code>: the device wants to repeat its transmissions after this time for <code>repeats</code> periods; <code>own</code>: slots in the sensing window in which the device sent and could not listen.</p>
 </div>
 <div class="api-obj">
 <h2 id="reselection_counter" class="api-h"><span class="k">def</span>reselection_counter</h2>
 <div class="api-sig"><b>reselection_counter</b>(period_ms: float, rng) -&gt; int</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/mode2.py#L269">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/stack/mode2.py#L269">source</a></p>
 <p>For how many periods a device keeps its resources: a random number from 5 to 15, and more for periods below 100 ms (TS 38.321 Clause 5.22.1.1).</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>

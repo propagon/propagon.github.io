@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">chamber</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.hil/">propagon.hil</a><span>/</span>Test signals and over-the-air tests</p>
 <h1 class="mod">propagon.hil.chamber</h1>
-<p class="crumb-mod"><code>from propagon.hil import chamber</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/chamber.py">propagon/hil/chamber.py</a></p>
+<p class="crumb-mod"><code>from propagon.hil import chamber</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/hil/chamber.py">propagon/hil/chamber.py</a></p>
 <p>Over-the-air tests: a phone in a ring of probe antennas.</p>
 <p>A phone has no sockets for its antennas, and a cable would leave out what the antennas do. So 3GPP tests it over the air (TS 38.151): the phone lies in an anechoic chamber in the middle of 16 probe antennas, and a channel emulator feeds every probe with its own faded copy of the base station's signal. In the middle, the waves of all probes add up to the channel of a street.</p>
 <p><a href="#Chamber"><code>Chamber</code></a> computes these copies for the two channel models of TS 38.151 (CDL-C UMi and UMa, FR1), checks them against the reference values and limits of the specification, and gives them to the <a href="../../api/propagon.hil.emulator/#ChannelEmulator"><code>ChannelEmulator</code></a> or, with <a href="../../api/propagon.hil.files/#save_taps"><code>save_taps</code></a>, to an emulator in a lab. It can also put a phone with any antennas into the ring, so the test runs without a chamber:</p>
@@ -571,7 +573,7 @@ phone = ChannelEmulator(c.source(AntennaArray(1, 2)))      # what two antennas i
 <div class="api-obj">
 <h2 id="RaySource" class="api-h"><span class="k">class</span>RaySource</h2>
 <div class="api-sig"><b>RaySource</b>(gains, doppler, delays)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/chamber.py#L47">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/hil/chamber.py#L47">source</a></p>
 <p>Rays of fixed strength whose phases turn with their Doppler shifts.</p>
 <p><code>gains</code> <code>(n_rx, n_tx, n_paths, n_rays)</code>, <code>delays</code> (s) <code>(n_paths,)</code> and <code>doppler</code> (Hz) <code>(n_paths, n_rays)</code>, or <code>(n_rx, 1, n_paths, n_rays)</code> when it differs between the outputs.</p>
 <div class="api-meth">
@@ -583,7 +585,7 @@ phone = ChannelEmulator(c.source(AntennaArray(1, 2)))      # what two antennas i
 <div class="api-obj">
 <h2 id="ChamberCheck" class="api-h"><span class="k">class</span>ChamberCheck</h2>
 <div class="api-sig"><b>ChamberCheck</b>(name: str, worst: float, rms: float, unit: str, points: int, passed: bool)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/chamber.py#L66">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/hil/chamber.py#L66">source</a></p>
 <p>One comparison with TS 38.151. <code>worst</code> and <code>rms</code>: deviation from the reference values, in <code>unit</code>; <code>passed</code>: every value is within the limits of clause C.4.</p>
 </div>
 <div class="api-obj">
@@ -597,7 +599,7 @@ phone = ChannelEmulator(c.source(AntennaArray(1, 2)))      # what two antennas i
     drift: float = 0.5,
     rng=None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/chamber.py#L82">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/hil/chamber.py#L82">source</a></p>
 <p>A ring of <code>probes</code> antennas that rebuild a street around a phone.</p>
 <p><code>model</code>: <code>"UMi"</code> or <code>"UMa"</code>, the CDL-C channels of TS 38.151 Annex C, seen through the beams of the base station: one beam in UMi, the two strongest in UMa, each with two polarizations, which makes 2 or 4 inputs. <code>frequency</code> (Hz) also chooses the base station: 4 x 8 elements up to 2.5 GHz, 8 x 8 above. <code>speed_kmh</code>: speed of the phone in the model. <code>radius</code> (m): distance of the probes from the phone; without it, their waves arrive as plane waves, as from far away.</p>
 <p>Each cluster of rays is sent by the probes around its direction. The share of a probe follows a bell curve with the angular spread of the cluster, and each probe has all the Doppler shifts of the cluster, so the phone fades as if it moved while it lies still. The probes of a cluster must fade independently of each other. For this their rays start with random phases, and the Doppler shifts belong to directions that differ by up to <code>drift</code> degrees between the probes. Measured over some 2000 wavelengths, as TS 38.151 does it, nothing is left of the start phases; with <code>drift=0</code> they stay in the result however long one measures.</p>
@@ -629,7 +631,7 @@ phone = ChannelEmulator(c.source(AntennaArray(1, 2)))      # what two antennas i
 <p>With <code>snapshots</code> (the specification takes 1000) the result of measuring the fading at so many places, 2.1 wavelengths apart, as a lab does it; without, of an endless measurement. The spatial correlation has reference values at 617, 722, 836.5, 1575.42, 1880, 2132.5, 2450, 3600 and 4700 MHz.</p>
 </div>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/hil/chamber.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.hil.ota/"><span>Previous</span>ota</a><span></span></nav>

@@ -1,179 +1,179 @@
 <p class="lead-s">What each version of Propagon corrected, and which known errors are still in it, so that you can decide which one to install.</p>
 <div class="callout">
 <b>Which version should I install?</b>
-<p><b>The newest one, 9.3.1.</b> A new version corrects errors of the older ones, and we know of no error that only the newest one has. It has 17 known errors and 8 known limits, listed below.</p>
+<p><b>The newest one, 9.4.0.</b> A new version corrects errors of the older ones, and we know of no error that only the newest one has. It has 1 known error and 8 known limits, listed below.</p>
 <pre><code>python -m pip install --upgrade propagon</code></pre>
 <p><b>In the middle of a study?</b> Choose your version below. If nothing in the list concerns what you use, you can stay on it until you are done, so that your numbers stay comparable. If something does, update and compute those results again.</p>
 <p>This prints the version you have: <code>python -c "import propagon; print(propagon.__version__)"</code></p>
 </div>
 
 <h2 id="your-version">Known errors in your version</h2>
-<div class="ki-f" hidden><label for="ki-v">Your version</label> <select id="ki-v"><option value="40">9.3.1 (newest)</option><option value="39">9.3.0</option><option value="38">9.2.0</option><option value="37">9.1.1</option><option value="36">9.1.0</option><option value="35">9.0.0</option><option value="34">8.0.0</option><option value="33">7.0.1</option><option value="32">7.0.0</option><option value="31">6.0.0</option><option value="30">5.0.0</option><option value="29">4.5.0</option><option value="28">4.4.0</option><option value="27">4.0.0</option><option value="26">3.3.0</option><option value="25">3.1.0</option><option value="24">2.24.0</option><option value="23">2.23.0</option><option value="22">2.22.0</option><option value="21">2.21.0</option><option value="20">2.19.0</option><option value="19">2.18.0</option><option value="18">2.17.0</option><option value="17">2.14.0</option><option value="16">2.13.1</option><option value="15">2.13.0</option><option value="14">2.9.0</option><option value="13">2.8.0</option><option value="12">2.7.0</option><option value="11">2.6.0</option><option value="10">2.5.0</option><option value="9">2.3.0</option><option value="8">2.2.0</option><option value="7">2.1.1</option><option value="6">2.1.0</option><option value="5">2.0.1</option><option value="4">1.13.0</option><option value="3">1.9.0</option><option value="2">1.3.0</option><option value="1">1.2.0</option><option value="0">1.0.0</option><option value="">All versions</option></select><p id="ki-n" role="status"></p></div>
+<div class="ki-f" hidden><label for="ki-v">Your version</label> <select id="ki-v"><option value="41">9.4.0 (newest)</option><option value="40">9.3.1</option><option value="39">9.3.0</option><option value="38">9.2.0</option><option value="37">9.1.1</option><option value="36">9.1.0</option><option value="35">9.0.0</option><option value="34">8.0.0</option><option value="33">7.0.1</option><option value="32">7.0.0</option><option value="31">6.0.0</option><option value="30">5.0.0</option><option value="29">4.5.0</option><option value="28">4.4.0</option><option value="27">4.0.0</option><option value="26">3.3.0</option><option value="25">3.1.0</option><option value="24">2.24.0</option><option value="23">2.23.0</option><option value="22">2.22.0</option><option value="21">2.21.0</option><option value="20">2.19.0</option><option value="19">2.18.0</option><option value="18">2.17.0</option><option value="17">2.14.0</option><option value="16">2.13.1</option><option value="15">2.13.0</option><option value="14">2.9.0</option><option value="13">2.8.0</option><option value="12">2.7.0</option><option value="11">2.6.0</option><option value="10">2.5.0</option><option value="9">2.3.0</option><option value="8">2.2.0</option><option value="7">2.1.1</option><option value="6">2.1.0</option><option value="5">2.0.1</option><option value="4">1.13.0</option><option value="3">1.9.0</option><option value="2">1.3.0</option><option value="1">1.2.0</option><option value="0">1.0.0</option><option value="">All versions</option></select><p id="ki-n" role="status"></p></div>
 <p><b>Wrong results</b> means that numbers are wrong without a warning. A <b>limit</b> is something that a version leaves out or only approximates. Each entry says for whom it matters.</p>
 <div id="ki-list">
+<div class="ki" id="set-height" data-a="4" data-b="42" data-kind="wrong">
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · Since 1.13.0, still in 9.4.0</p>
+<h3>Changing <code>Building.height</code> does not move the walls</h3>
+<p>Setting the height of a building that is already in a scene changes the number only. The ray tracer goes on with the old walls and roof.</p>
+<p><b>Matters if:</b> You change heights of buildings in a scene yourself.</p>
+<p><b>What to do:</b> Use <code>Scene.set_building_heights</code>, new in 9.3.0. In older versions, add the buildings with the right height.</p>
+</div>
+<div class="ki" id="assumed-heights" data-a="1" data-b="42" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 1.2.0, still in 9.4.0</p>
+<h3>Buildings without a height in the map become 10 m high</h3>
+<p>OpenStreetMap knows no height for many buildings. They get <code>default_height</code>, 10 m. Before 9.1.1 nothing told you so.</p>
+<p><b>Matters if:</b> You load real places with <code>from_osm</code>, <code>from_geojson</code> or the city pipeline.</p>
+<p><b>What to do:</b> From 9.1.1 on, <code>from_osm</code> and <code>from_geojson</code> say how many buildings it concerns, and <code>Building.height_source</code> marks each one. From 9.3.0 on, <code>atlas.heights.fill_heights</code> fills in heights from open data where there are any.</p>
+</div>
+<div class="ki" id="wall-ground" data-a="4" data-b="42" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 1.13.0, still in 9.4.0</p>
+<h3>A path off a wall and the ground can depend on the users traced with it</h3>
+<p>With two reflections on a flat ground, a path off a wall and then the ground, or the ground and then the wall, is looked for at the walls that the launched rays find and at the walls that reflect once towards one of the users traced together. A low wall can give such a path without reflecting once towards that user. Traced alone, up to 3 % of the users in three places could miss such a path; traced with others, they find it. From 8.0.0 on, scenes of up to about 60 houses try every pair of faces. The city libraries trace the users in groups of 500: 1,800 links of three places of library 3, traced again with every wall, gave the same paths.</p>
+<p><b>Matters if:</b> You trace a large scene on a flat ground with <code>max_depth=2</code> or more, one user or a few at a time, and compare the result with a trace of many users.</p>
+<p><b>What to do:</b> Trace the users together, as <code>atlas.trace_scenario</code> does in groups of 500 (<code>rx_chunk</code>).</p>
+</div>
+<div class="ki" id="few-tiles" data-a="4" data-b="42" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 1.13.0, still in 9.4.0</p>
+<h3>Scattering from only 400 wall tiles by default</h3>
+<p>With <code>scattering=True</code> the ray tracer keeps the 400 strongest tiles of a transmitter. In cities, users deep in shadow can lack scattered power or have no path at all.</p>
+<p><b>Matters if:</b> You trace cities with <code>scattering=True</code> and look at users out of sight.</p>
+<p><b>What to do:</b> From 9.3.0 on, <code>RayTracer(tiles_per_user=400)</code> draws the tiles for each receiver. Before, raise <code>max_tiles</code>, which costs time.</p>
+</div>
+<div class="ki" id="roofs-and-trees" data-a="4" data-b="42" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 1.13.0, still in 9.4.0</p>
+<h3>No waves over several roofs, and no trees in the city library</h3>
+<p>The ray tracer follows a wave around one edge only. Behind two or more roof edges it can find no path at all, or only weak ones off walls. The city library has buildings and terrain, but no trees, so a street behind trees comes out too strong. In central London the ray tracer found no path for 5 to 9 % of the measured values, and was 14 to 19 dB too strong where only the scene had a free view.</p>
+<p><b>Matters if:</b> You trace cities with streets behind several rows of houses, or with many trees.</p>
+<p><b>What to do:</b> Compare with <a href="../ray-tracing/#measured-city">the measurements in London</a> before you rely on single places. Trees can be added by hand, see <a href="../full-wave-volumes/">trees and forests</a>. Since 9.4.0 there are options for all of this: see <a href="../whole-towns/">whole towns</a>.</p>
+</div>
+<div class="ki" id="large-towns" data-a="34" data-b="42" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 8.0.0, still in 9.4.0</p>
+<h3>A few paths are missed in towns with many houses</h3>
+<p>Up to about 25 houses, every corner is tried with every wall. In larger scenes 1 to 2 % of the paths over a corner and a wall are missed, and in a town of 250 houses 3 % of the links into houses lack more than 1 dB.</p>
+<p><b>Matters if:</b> You use <code>mixed=True</code> or <code>refraction=True</code> in large scenes.</p>
+<p><b>What to do:</b> Raise <code>n_rays</code>. With <code>n_rays=200_000</code> no link into a house was off by more than 1 dB. Versions before 8.0.0 miss more, see <a href="#indoor-paths">below</a>.</p>
+</div>
+<div class="ki" id="grazing-corners" data-a="34" data-b="42" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 8.0.0, still in 9.4.0</p>
+<h3>Waves that run close along a wall to its corner come out too strong</h3>
+<p>Within 7 degrees of the wall, the loss around the corner is 1 to 3 dB too low on average. At other angles it is 0.8 to 1.2 dB (rms) from an exact solution.</p>
+<p><b>Matters if:</b> Transmitter or receiver stand almost in line with a wall and the link bends around its corner.</p>
+</div>
+<div class="ki" id="landwave-slice" data-a="38" data-b="42" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Radar and full-wave · Since 9.2.0, still in 9.4.0</p>
+<h3>Waves over farm land follow one vertical slice</h3>
+<p>Waves around the side of a wood or a house, or along a street between houses, are left out. With many houses on the line the loss comes out too high.</p>
+<p><b>Matters if:</b> You use <code>fullwave.LandWave</code> over villages or towns. Use the ray tracer there.</p>
+</div>
+<div class="ki" id="calibration-gaps" data-a="0" data-b="42" data-kind="limit">
+<p class="ki-m"><span class="ki-k limit">Limit</span>Channel models · Since 1.0.0, still in 9.4.0</p>
+<h3>Known differences from the 3GPP calibration curves</h3>
+<p>Some spreads lie beside the curves of the 3GPP companies: for example, the azimuth spreads indoors (InH) are 20 to 45 % smaller.</p>
+<p><b>Matters if:</b> You compare delay or angle spreads with 3GPP's calibration results. <a href="../calibration/#known-differences">Calibration</a> lists every difference and its reason where we know it.</p>
+</div>
 <div class="ki" id="indoor-walls-twice" data-a="15" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · Since 2.13.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 2.13.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>Walls inside generated offices and factory halls weaken a wave twice</h3>
 <p>Each wall was a thin box with two surfaces, and the ray tracer counted the whole thickness at both. At 3.5 GHz a concrete wall took 38 dB instead of 19, and a glass one 6.3 dB instead of 3.2. One wall also used up two of the wall crossings that a path may have.</p>
 <p><b>Matters if:</b> You use <code>atlas.office_scene</code>, <code>atlas.factory_scene</code>, <code>atlas.indoor_scenario</code> or the indoor entries of <code>atlas.catalog</code>. The city library has no indoor places.</p>
 <p><b>What to do:</b> Make such scenarios again with a corrected version.</p>
 </div>
 <div class="ki" id="far-transmitter" data-a="4" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · Since 1.13.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 1.13.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>Reflections between two walls are missing when the transmitter is far outside the scene</h3>
 <p>The tracer sent its search rays in all directions. From a satellite almost none of them met the buildings, and paths with two reflections were left out. From 8.0.0 on, scenes of up to about 60 houses try every pair of faces and are right.</p>
 <p><b>Matters if:</b> You trace satellites or aircraft in a larger scene, or use the <code>"satellite"</code> variant of <code>atlas.city_scenario</code>.</p>
 </div>
 <div class="ki" id="satellite-map-edge" data-a="34" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · Since 8.0.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 8.0.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>The loss to a low satellite behind a hill at the edge of a height map is wrong</h3>
 <p>When a hill still rises at the edge of the map, the calculation stopped at its open end. The loss behind it was up to 30 dB too low in the valley of Apollo 17, and up to 70 dB too high behind an even slope.</p>
 <p><b>Matters if:</b> You use <code>terrain_waves</code> with a satellite a few degrees above the horizon.</p>
 </div>
 <div class="ki" id="broken-outlines" data-a="1" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · Since 1.2.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 1.2.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>Some buildings of a map came in wrong or not at all</h3>
 <p>An OpenStreetMap outline that is cut into several ways became several wrong buildings, or none. A house in the bend of an L-shaped building part was left out. In GeoJSON, a raised part of unknown height was left out. How many buildings of the city library this concerns was not counted.</p>
 <p><b>Matters if:</b> You load real places with <code>from_osm</code>, <code>from_geojson</code> or the city pipeline.</p>
 <p><b>What to do:</b> Load the place again with a corrected version, and compare the number of buildings.</p>
 </div>
 <div class="ki" id="shed-heights" data-a="39" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · Since 9.3.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 9.3.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>A building could get the height of a shed</h3>
 <p>Where the open data of PLATEAU (Japan) or EUBUCCO (Europe) has a small building inside a large footprint, the large one could get the height of the small one. In the city library this makes 1.2 % of the 3,295 buildings with a height from PLATEAU and 2.5 % of the 5,332 from EUBUCCO wrong by more than 1 m. Osaka Umeda station is 24.3 m high there instead of 49.4 m, and in Florence 30 of 84 buildings are wrong.</p>
 <p><b>Matters if:</b> You use places of the city library in Japan or Europe, or <code>atlas.heights.fill_heights</code>.</p>
 <p><b>What to do:</b> Run <code>fill_heights</code> again for your own places. The files of the city library still have the old heights, in every version.</p>
 </div>
 <div class="ki" id="mast-inside" data-a="15" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · Since 2.13.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · In 2.13.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>A base station on a roof can stand inside a taller building</h3>
 <p>Where a map has a low and a tall building on the same ground, the mast went on the roof of the low one, inside the tall one. Its users then have no path. In the city library this is base station 1 of <code>sao-paulo-paulista</code>.</p>
 <p><b>Matters if:</b> You use <code>atlas.place_base_stations</code> or the city pipeline, or this place of the library.</p>
 <p><b>What to do:</b> Leave out this base station when you use the library. Its file stays as it is, in every version.</p>
 </div>
 <div class="ki" id="file-scene-settings" data-a="15" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Dataset tools · Since 2.13.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Dataset tools · In 2.13.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>Scenario files forgot some settings of a scene</h3>
 <p>A file did not say that a scene has no ground plane, what an own terrain material with the name of a built-in one is made of, how the world curves under a terrain, or that the ray tracer used <code>terrain_waves</code>, <code>volume_rays</code>, <code>volume_walks</code> or <code>body_rays</code>. The stored paths are right. New traces in the scene of such a file can have a reflection off a ground that is not there, or see over the horizon of the Moon.</p>
 <p><b>Matters if:</b> You open a <code>.pgs</code> file of your own and trace its scene again. The city library has none of these settings.</p>
 <p><b>What to do:</b> Save the scenario again with a corrected version.</p>
 </div>
 <div class="ki" id="retrace-other-settings" data-a="15" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Dataset tools · Since 2.13.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Dataset tools · In 2.13.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>After a new trace with other settings, the scenario still named the old ones</h3>
 <p><code>Scenario.retrace(max_depth=1)</code> stored the new paths next to the old settings. A check of the file could then call it wrong.</p>
 <p><b>Matters if:</b> You trace a scenario again with other settings and save it.</p>
 </div>
 <div class="ki" id="lunar-ground" data-a="34" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Moon and Mars · Since 8.0.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Moon and Mars · In 8.0.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>The ground of the Moon was too warm</h3>
 <p>The calculation stopped after six lunar days, when the ground below 10 cm still remembered its start value, and further down the warmth rose too fast with depth. At 450 MHz the ground came out 31 K too warm at the equator, 48 K at 60 degrees of latitude and 60 K at 85 degrees.</p>
 <p><b>Matters if:</b> You use <code>planets.lunar_temperature</code>, <code>ground_temperature</code> or <code>antenna_temperature</code> for the Moon.</p>
 </div>
 <div class="ki" id="moon-skylines" data-a="34" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Moon and Mars · Since 8.0.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Moon and Mars · In 8.0.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>Hills were missing around the south pole of the Moon and near 180 degrees of longitude</h3>
 <p>Skylines near the pole left out all ground beyond the map of the polar region, which ends at 87 degrees south. From a ridge near the pole the Earth came out in view for 59 % of the year instead of 51 %. Skylines, profiles and height maps that cross 180 degrees of longitude or touch a pole had holes, or stopped with "a place is outside the map".</p>
 <p><b>Matters if:</b> You use <code>planets.skyline</code>, <code>fetch_profile</code> or <code>fetch_heights</code> there.</p>
 </div>
 <div class="ki" id="mars-water-lines" data-a="34" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Moon and Mars · Since 8.0.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Moon and Mars · In 8.0.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>The lines of water vapour in the air of Mars were too narrow</h3>
 <p>In carbon dioxide they are 1.6 times wider than in the air of the Earth. In the middle of the lines at 22 and 183 GHz the loss came out 60 % too high, and just beside them about a third too low. At 22 GHz that makes 0.003 instead of 0.002 dB per kilometre.</p>
 <p><b>Matters if:</b> You use <code>planets.mars_air</code> close to a line of water. Below 100 GHz the whole air of Mars takes next to nothing either way.</p>
 </div>
 <div class="ki" id="twin-objects" data-a="31" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Live twin and traffic · Since 6.0.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Live twin and traffic · In 6.0.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>Objects of a scene were lost on the way into the live twin</h3>
 <p><code>SiteModel.from_scene</code> left out objects that are not boxes, and moved boxes whose position is not their middle.</p>
 <p><b>Matters if:</b> You build a twin from a scene with cars, statues or other objects of your own.</p>
 </div>
 <div class="ki" id="sumo-left" data-a="25" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Live twin and traffic · Since 3.1.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Live twin and traffic · In 3.1.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>Street networks for SUMO did not say that people drive on the left</h3>
 <p><code>StreetNetwork.to_sumo</code> wrote the files without the option <code>--lefthand</code> that SUMO's <code>netconvert</code> needs, and the lanes ended up on the wrong side.</p>
 <p><b>Matters if:</b> You export streets of a country with traffic on the left.</p>
 <p><b>What to do:</b> Add <code>--lefthand</code> yourself when you run <code>netconvert</code>.</p>
 </div>
 <div class="ki" id="flat-view" data-a="34" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Files and setups · Since 8.0.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Files and setups · In 8.0.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>The 3D view and the scene files showed flat ground instead of hills</h3>
 <p>They left out a terrain that was added with <code>mesh=False</code>. The paths were computed over the hills.</p>
 <p><b>Matters if:</b> You look at or export a scene with <code>terrain_waves</code>.</p>
 </div>
-<div class="ki" id="set-height" data-a="4" data-b="41" data-kind="wrong">
-<p class="ki-m"><span class="ki-k wrong">Wrong results</span>Ray tracing and maps · Since 1.13.0, still in 9.3.1</p>
-<h3>Changing <code>Building.height</code> does not move the walls</h3>
-<p>Setting the height of a building that is already in a scene changes the number only. The ray tracer goes on with the old walls and roof.</p>
-<p><b>Matters if:</b> You change heights of buildings in a scene yourself.</p>
-<p><b>What to do:</b> Use <code>Scene.set_building_heights</code>, new in 9.3.0. In older versions, add the buildings with the right height.</p>
-</div>
 <div class="ki" id="corner-on-hills" data-a="34" data-b="41" data-kind="stops">
-<p class="ki-m"><span class="ki-k stops">Stops with an error</span>Ray tracing and maps · Since 8.0.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k stops">Stops with an error</span>Ray tracing and maps · In 8.0.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>Waves over hills stop with an error at the corner of a building</h3>
 <p><code>RayTracer(scene, terrain_waves=True)</code> stopped with an <code>IndexError</code> when the terrain was added with <code>mesh=False</code> and a wave went around a building.</p>
 <p><b>Matters if:</b> You trace buildings on such a terrain.</p>
 <p><b>What to do:</b> Add the terrain with <code>mesh=True</code>, which takes longer.</p>
 </div>
 <div class="ki" id="view-no-paths" data-a="14" data-b="41" data-kind="stops">
-<p class="ki-m"><span class="ki-k stops">Stops with an error</span>Files and setups · Since 2.9.0, still in 9.3.1</p>
+<p class="ki-m"><span class="ki-k stops">Stops with an error</span>Files and setups · In 2.9.0 to 9.3.1, corrected in 9.4.0</p>
 <h3>The 3D view stops when it should show no paths</h3>
 <p><code>max_paths=0</code> ended in an <code>IndexError</code>.</p>
 <p><b>Matters if:</b> You draw a scene without its paths.</p>
 <p><b>What to do:</b> Leave out <code>paths</code> instead.</p>
-</div>
-<div class="ki" id="assumed-heights" data-a="1" data-b="41" data-kind="limit">
-<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 1.2.0, still in 9.3.1</p>
-<h3>Buildings without a height in the map become 10 m high</h3>
-<p>OpenStreetMap knows no height for many buildings. They get <code>default_height</code>, 10 m. Before 9.1.1 nothing told you so.</p>
-<p><b>Matters if:</b> You load real places with <code>from_osm</code>, <code>from_geojson</code> or the city pipeline.</p>
-<p><b>What to do:</b> From 9.1.1 on, <code>from_osm</code> and <code>from_geojson</code> say how many buildings it concerns, and <code>Building.height_source</code> marks each one. From 9.3.0 on, <code>atlas.heights.fill_heights</code> fills in heights from open data where there are any.</p>
-</div>
-<div class="ki" id="wall-ground" data-a="4" data-b="41" data-kind="limit">
-<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 1.13.0, still in 9.3.1</p>
-<h3>A path off a wall and the ground can depend on the users traced with it</h3>
-<p>With two reflections on a flat ground, a path off a wall and then the ground, or the ground and then the wall, is looked for at the walls that the launched rays find and at the walls that reflect once towards one of the users traced together. A low wall can give such a path without reflecting once towards that user. Traced alone, up to 3 % of the users in three places could miss such a path; traced with others, they find it. From 8.0.0 on, scenes of up to about 60 houses try every pair of faces. The city libraries trace the users in groups of 500: 1,800 links of three places of library 3, traced again with every wall, gave the same paths.</p>
-<p><b>Matters if:</b> You trace a large scene on a flat ground with <code>max_depth=2</code> or more, one user or a few at a time, and compare the result with a trace of many users.</p>
-<p><b>What to do:</b> Trace the users together, as <code>atlas.trace_scenario</code> does in groups of 500 (<code>rx_chunk</code>).</p>
-</div>
-<div class="ki" id="few-tiles" data-a="4" data-b="41" data-kind="limit">
-<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 1.13.0, still in 9.3.1</p>
-<h3>Scattering from only 400 wall tiles by default</h3>
-<p>With <code>scattering=True</code> the ray tracer keeps the 400 strongest tiles of a transmitter. In cities, users deep in shadow can lack scattered power or have no path at all.</p>
-<p><b>Matters if:</b> You trace cities with <code>scattering=True</code> and look at users out of sight.</p>
-<p><b>What to do:</b> From 9.3.0 on, <code>RayTracer(tiles_per_user=400)</code> draws the tiles for each receiver. Before, raise <code>max_tiles</code>, which costs time.</p>
-</div>
-<div class="ki" id="roofs-and-trees" data-a="4" data-b="41" data-kind="limit">
-<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 1.13.0, still in 9.3.1</p>
-<h3>No waves over several roofs, and no trees in the city library</h3>
-<p>The ray tracer follows a wave around one edge only. Behind two or more roof edges it can find no path at all, or only weak ones off walls. The city library has buildings and terrain, but no trees, so a street behind trees comes out too strong. In central London the ray tracer found no path for 5 to 9 % of the measured values, and was 14 to 19 dB too strong where only the scene had a free view.</p>
-<p><b>Matters if:</b> You trace cities with streets behind several rows of houses, or with many trees.</p>
-<p><b>What to do:</b> Compare with <a href="../ray-tracing/#measured-city">the measurements in London</a> before you rely on single places. Trees can be added by hand, see <a href="../full-wave-volumes/">trees and forests</a>. The next version has options for all of this: see <a href="../whole-towns/">whole towns</a>.</p>
-</div>
-<div class="ki" id="large-towns" data-a="34" data-b="41" data-kind="limit">
-<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 8.0.0, still in 9.3.1</p>
-<h3>A few paths are missed in towns with many houses</h3>
-<p>Up to about 25 houses, every corner is tried with every wall. In larger scenes 1 to 2 % of the paths over a corner and a wall are missed, and in a town of 250 houses 3 % of the links into houses lack more than 1 dB.</p>
-<p><b>Matters if:</b> You use <code>mixed=True</code> or <code>refraction=True</code> in large scenes.</p>
-<p><b>What to do:</b> Raise <code>n_rays</code>. With <code>n_rays=200_000</code> no link into a house was off by more than 1 dB. Versions before 8.0.0 miss more, see <a href="#indoor-paths">below</a>.</p>
-</div>
-<div class="ki" id="grazing-corners" data-a="34" data-b="41" data-kind="limit">
-<p class="ki-m"><span class="ki-k limit">Limit</span>Ray tracing and maps · Since 8.0.0, still in 9.3.1</p>
-<h3>Waves that run close along a wall to its corner come out too strong</h3>
-<p>Within 7 degrees of the wall, the loss around the corner is 1 to 3 dB too low on average. At other angles it is 0.8 to 1.2 dB (rms) from an exact solution.</p>
-<p><b>Matters if:</b> Transmitter or receiver stand almost in line with a wall and the link bends around its corner.</p>
-</div>
-<div class="ki" id="landwave-slice" data-a="38" data-b="41" data-kind="limit">
-<p class="ki-m"><span class="ki-k limit">Limit</span>Radar and full-wave · Since 9.2.0, still in 9.3.1</p>
-<h3>Waves over farm land follow one vertical slice</h3>
-<p>Waves around the side of a wood or a house, or along a street between houses, are left out. With many houses on the line the loss comes out too high.</p>
-<p><b>Matters if:</b> You use <code>fullwave.LandWave</code> over villages or towns. Use the ray tracer there.</p>
-</div>
-<div class="ki" id="calibration-gaps" data-a="0" data-b="41" data-kind="limit">
-<p class="ki-m"><span class="ki-k limit">Limit</span>Channel models · Since 1.0.0, still in 9.3.1</p>
-<h3>Known differences from the 3GPP calibration curves</h3>
-<p>Some spreads lie beside the curves of the 3GPP companies: for example, the azimuth spreads indoors (InH) are 20 to 45 % smaller.</p>
-<p><b>Matters if:</b> You compare delay or angle spreads with 3GPP's calibration results. <a href="../calibration/#known-differences">Calibration</a> lists every difference and its reason where we know it.</p>
 </div>
 <div class="ki" id="twin-vehicles" data-a="31" data-b="40" data-kind="wrong">
 <p class="ki-m"><span class="ki-k wrong">Wrong results</span>Live twin and traffic · In 6.0.0 to 9.3.0, corrected in 9.3.1</p>
@@ -456,8 +456,9 @@
 </div>
 
 <h2 id="versions">Every version</h2>
-<p>All versions on PyPI, newest first. Install one of them with its number, for example <code>pip install propagon==9.3.1</code>. Smaller corrections are in the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">changelog</a>.</p>
+<p>All versions on PyPI, newest first. Install one of them with its number, for example <code>pip install propagon==9.4.0</code>. Smaller corrections are in the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">changelog</a>.</p>
 <table class="ki-t"><thead><tr><th>Version</th><th>What is new, and which errors it corrected</th><th>Known errors in it</th></tr></thead><tbody>
+<tr><td><b>9.4.0</b><br><span class="ki-d">1 Jan 2027</span></td><td>Under the ground, under water, on other worlds, and whole towns<p class="ki-c">Corrected:</p><ul><li><a href="#indoor-walls-twice">Walls inside generated offices and factory halls weaken a wave twice</a></li><li><a href="#far-transmitter">Reflections between two walls are missing when the transmitter is far outside the scene</a></li><li><a href="#satellite-map-edge">The loss to a low satellite behind a hill at the edge of a height map is wrong</a></li><li><a href="#broken-outlines">Some buildings of a map came in wrong or not at all</a></li><li><a href="#shed-heights">A building could get the height of a shed</a></li><li><a href="#mast-inside">A base station on a roof can stand inside a taller building</a></li><li><a href="#file-scene-settings">Scenario files forgot some settings of a scene</a></li><li><a href="#retrace-other-settings">After a new trace with other settings, the scenario still named the old ones</a></li><li><a href="#lunar-ground">The ground of the Moon was too warm</a></li><li><a href="#moon-skylines">Hills were missing around the south pole of the Moon and near 180 degrees of longitude</a></li><li><a href="#mars-water-lines">The lines of water vapour in the air of Mars were too narrow</a></li><li><a href="#twin-objects">Objects of a scene were lost on the way into the live twin</a></li><li><a href="#sumo-left">Street networks for SUMO did not say that people drive on the left</a></li><li><a href="#flat-view">The 3D view and the scene files showed flat ground instead of hills</a></li><li><a href="#corner-on-hills">Waves over hills stop with an error at the corner of a building</a></li><li><a href="#view-no-paths">The 3D view stops when it should show no paths</a></li></ul></td><td><a href="?v=9.4.0#your-version" data-v="41">1 error</a></td></tr>
 <tr><td><b>9.3.1</b><br><span class="ki-d">28 Dec 2026</span></td><td>One city library of all 608 places, and live twin traffic on the streets<p class="ki-c">Corrected:</p><ul><li><a href="#twin-vehicles">Practice vehicles of the live twin drive through buildings and people</a></li><li><a href="#traffic-truck">Vehicles can block a street for ever</a></li><li><a href="#traffic-people">Turning vehicles touch pedestrians where streets meet at a slant</a></li><li><a href="#twin-leaves">The live twin stops when a vehicle leaves a small map</a></li><li><a href="#twin-jumps">Everybody in the live view stands still and then jumps</a></li><li><a href="#streets-clip">Cutting out a part of a street network can keep a street outside of it</a></li><li><a href="#check-groups">The file check can call a right scenario file wrong</a></li></ul></td><td><a href="?v=9.3.1#your-version" data-v="40">17 errors</a></td></tr>
 <tr><td><b>9.3.0</b><br><span class="ki-d">28 Dec 2026</span></td><td>Real building heights, and the tools to make the city libraries again<p class="ki-c">Corrected:</p><ul><li><a href="#equal-roofs">Base stations on roofs of equal height differ from computer to computer</a></li></ul></td><td><a href="?v=9.3.0#your-version" data-v="39">23 errors</a></td></tr>
 <tr><td><b>9.2.0</b><br><span class="ki-d">26 Dec 2026</span></td><td>Every module checked, and farm land<p class="ki-c">Corrected:</p><ul><li><a href="#missed-corners">A path around a corner was missed now and then</a></li><li><a href="#edge-uplink">Uplink rates to edge servers were too high</a></li><li><a href="#mixed-carriers-2">Networks with several carriers were computed as if they had one</a></li></ul></td><td><a href="?v=9.2.0#your-version" data-v="38">23 errors</a></td></tr>
@@ -467,10 +468,10 @@
 <tr><td><b>8.0.0</b><br><span class="ki-d">24 Dec 2026</span></td><td>Full-wave accuracy<p class="ki-c">Corrected:</p><ul><li><a href="#corner-angles">Wrong loss around the corners of buildings</a></li><li><a href="#indoor-paths">Reflections inside and behind houses were missed</a></li><li><a href="#radar-sign">The phase of radar echoes was turned by 180 degrees</a></li><li><a href="#radar-far-side">The far side of closed radar targets reflected too</a></li><li><a href="#hub-files">Saved neural radio maps and receivers could not be opened</a></li></ul></td><td><a href="?v=8.0.0#your-version" data-v="34">45 errors</a></td></tr>
 <tr><td><b>7.0.1</b><br><span class="ki-d">24 Dec 2026</span></td><td>Scenario library, part 2: 508 places in 136 countries</td><td><a href="?v=7.0.1#your-version" data-v="33">42 errors</a></td></tr>
 <tr><td><b>7.0.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>Hardware in the loop<p class="ki-c">Corrected:</p><ul><li><a href="#track-scenarios">A scenario named on a track got the tables of another report</a></li></ul></td><td><a href="?v=7.0.0#your-version" data-v="32">42 errors</a></td></tr>
-<tr><td><b>6.0.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>A live digital twin and a 3D scene editor</td><td><a href="?v=6.0.0#your-version" data-v="31">43 errors</a></td></tr>
 </tbody></table>
-<details class="ki-old"><summary>31 older versions</summary>
+<details class="ki-old"><summary>32 older versions</summary>
 <table class="ki-t"><thead><tr><th>Version</th><th>What is new, and which errors it corrected</th><th>Known errors in it</th></tr></thead><tbody>
+<tr><td><b>6.0.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>A live digital twin and a 3D scene editor</td><td><a href="?v=6.0.0#your-version" data-v="31">43 errors</a></td></tr>
 <tr><td><b>5.0.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>The network stack: together with ns-3, OMNeT++ and other simulators</td><td><a href="?v=5.0.0#your-version" data-v="30">41 errors</a></td></tr>
 <tr><td><b>4.5.0</b><br><span class="ki-d">23 Dec 2026</span></td><td>The network stack: two base stations, direct links and servers at the edge</td><td><a href="?v=4.5.0#your-version" data-v="29">41 errors</a></td></tr>
 <tr><td><b>4.4.0</b><br><span class="ki-d">22 Dec 2026</span></td><td>The network stack: protocols, connections, applications and O-RAN</td><td><a href="?v=4.4.0#your-version" data-v="28">41 errors</a></td></tr>
@@ -525,7 +526,7 @@
 <p>Please <a href="https://github.com/propagon/propagon/issues">open an issue</a> with your version and the shortest script that shows it. If it could be misused against others, leave the details out and ask for a private way to send them. We add confirmed errors to this page.</p>
 <script>
 (() => {
-  const versions = ["1.0.0", "1.2.0", "1.3.0", "1.9.0", "1.13.0", "2.0.1", "2.1.0", "2.1.1", "2.2.0", "2.3.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0", "2.9.0", "2.13.0", "2.13.1", "2.14.0", "2.17.0", "2.18.0", "2.19.0", "2.21.0", "2.22.0", "2.23.0", "2.24.0", "3.1.0", "3.3.0", "4.0.0", "4.4.0", "4.5.0", "5.0.0", "6.0.0", "7.0.0", "7.0.1", "8.0.0", "9.0.0", "9.1.0", "9.1.1", "9.2.0", "9.3.0", "9.3.1"], secure = 37, last = versions.length - 1;
+  const versions = ["1.0.0", "1.2.0", "1.3.0", "1.9.0", "1.13.0", "2.0.1", "2.1.0", "2.1.1", "2.2.0", "2.3.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0", "2.9.0", "2.13.0", "2.13.1", "2.14.0", "2.17.0", "2.18.0", "2.19.0", "2.21.0", "2.22.0", "2.23.0", "2.24.0", "3.1.0", "3.3.0", "4.0.0", "4.4.0", "4.5.0", "5.0.0", "6.0.0", "7.0.0", "7.0.1", "8.0.0", "9.0.0", "9.1.0", "9.1.1", "9.2.0", "9.3.0", "9.3.1", "9.4.0"], secure = 37, last = versions.length - 1;
   const sel = document.getElementById('ki-v'), note = document.getElementById('ki-n'), all = [...document.querySelectorAll('.ki')];
   const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   const show = v => {

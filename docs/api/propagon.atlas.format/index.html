@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">format</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.atlas/">propagon.atlas</a></p>
 <h1 class="mod">propagon.atlas.format</h1>
-<p class="crumb-mod"><code>from propagon.atlas import format</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py">propagon/atlas/format.py</a></p>
+<p class="crumb-mod"><code>from propagon.atlas import format</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py">propagon/atlas/format.py</a></p>
 <p>The Propagon scenario file (2.10): one open file per ray-traced scenario.</p>
 <p>A scenario file is a ZIP archive with</p>
 <ul><li><code>manifest.json</code>: name, place (map origin, bounding box, city, country), environment, licence and attribution, the materials, the transmitter and receiver sets, the carriers, the ray-tracer settings that made the paths, the Propagon version, and a SHA-256 checksum of every array;</li><li><code>*.npy</code> arrays (NumPy's open array format, readable from any language): the exact 3D scene (building footprints and heights, every other mesh, the terrain grid, moving objects), the full triangle mesh with a material and a category per face (for viewers and other tools), device positions, orientations and velocities, and every traced path with its interactions.</li></ul>
@@ -585,7 +587,7 @@
     times: np.ndarray | None = None,
     info: dict = dict()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L157">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L157">source</a></p>
 <p>Transmitters or receivers of one kind: <code>positions (n, 3)</code> in local metres, <code>orientations (n, 3)</code> (bearing, downtilt, slant in degrees, as <a href="../../api/propagon.raytrace/#Paths.to_channel"><code>propagon.Paths.to_channel</code></a>), <code>velocities (n, 3)</code> m/s.</p>
 <p><code>kind</code> is <code>"bs"</code>, <code>"ue"</code>, <code>"grid"</code>, <code>"route"</code>, <code>"drone"</code> or any label. <code>grid</code> describes a regular grid: <code>{"x": [...], "y": [...], "z": h, "shape": [ny, nx], "index": (n,) flat grid index of each point}</code> (points inside buildings are left out, so <code>index</code> maps them back). <code>times</code> gives the timestamp of each point of a route.</p>
 <div class="api-meth">
@@ -597,7 +599,7 @@
 <div class="api-obj">
 <h2 id="Scenario" class="api-h"><span class="k">class</span>Scenario</h2>
 <div class="api-sig"><b>Scenario</b>(name: str, meta: dict | None = None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L553">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L553">source</a></p>
 <p>A ray-traced scenario: scene, devices and paths at one or more carriers.</p>
 <p>Make one with <a href="#trace_scenario"><code>propagon.atlas.trace_scenario</code></a> (or <a href="../../api/propagon.atlas.city/#city_scenario"><code>propagon.atlas.city_scenario</code></a>, which also fetches the map), save it with <code>save</code>, open it with <a href="#load"><code>propagon.atlas.load</code></a>.</p>
 <pre><code class="language-python">&gt;&gt;&gt; sc = atlas.load("chicago-loop.pgs")
@@ -679,37 +681,37 @@
 <div class="api-obj">
 <h2 id="tracer_settings" class="api-h"><span class="k">def</span>tracer_settings</h2>
 <div class="api-sig"><b>tracer_settings</b>(tracer) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L66">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L66">source</a></p>
 <p>The keyword arguments that rebuild <code>tracer</code> (a <a href="../../api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a>).</p>
 </div>
 <div class="api-obj">
 <h2 id="material_record" class="api-h"><span class="k">def</span>material_record</h2>
 <div class="api-sig"><b>material_record</b>(m) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L95">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L95">source</a></p>
 <p>The JSON record of a <a href="../../api/propagon.materials/#Material"><code>Material</code></a> as stored in a scenario file.</p>
 </div>
 <div class="api-obj">
 <h2 id="material_from_record" class="api-h"><span class="k">def</span>material_from_record</h2>
 <div class="api-sig"><b>material_from_record</b>(r)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L110">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L110">source</a></p>
 <p>Return the registered material of that name when its values match, otherwise register (and return) the stored definition.</p>
 </div>
 <div class="api-obj">
 <h2 id="fc_key" class="api-h"><span class="k">def</span>fc_key</h2>
 <div class="api-sig"><b>fc_key</b>(fc: float) -&gt; str</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L146">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L146">source</a></p>
 <p>Name of a carrier in file paths, e.g. <code>3.5GHz</code>, <code>140GHz</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="scene_arrays" class="api-h"><span class="k">def</span>scene_arrays</h2>
 <div class="api-sig"><b>scene_arrays</b>(scene) -&gt; tuple[dict, dict]</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L201">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L201">source</a></p>
 <p>Arrays and manifest entries that store <code>scene</code> exactly.</p>
 </div>
 <div class="api-obj">
 <h2 id="scene_from_arrays" class="api-h"><span class="k">def</span>scene_from_arrays</h2>
 <div class="api-sig"><b>scene_from_arrays</b>(get, man)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L316">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L316">source</a></p>
 <p>Rebuild a <a href="../../api/propagon.scene/#Scene"><code>Scene</code></a> from stored arrays (<code>get(name)</code>).</p>
 </div>
 <div class="api-obj">
@@ -720,20 +722,20 @@
     threshold_db: float | None = None,
     keep_scattered_power: bool = False
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L377">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L377">source</a></p>
 <p>Keep, per receiver, the <code>max_paths</code> strongest paths and those within <code>threshold_db</code> of the strongest (power of both polarizations), in delay order. Returns <code>p</code> changed in place.</p>
 <p><code>keep_scattered_power</code> (for paths drawn per receiver, <code>RayTracer(tiles_per_user=...)</code> or <code>scattering_depth</code>): the kept scattering paths of a receiver are scaled up to the power of all its scattering paths, as each drawn path stands for a share of it. When none would be kept, the scattering paths together take the place of the weakest kept path if they are stronger than it (their strongest one stays, scaled up).</p>
 </div>
 <div class="api-obj">
 <h2 id="flatten_paths" class="api-h"><span class="k">def</span>flatten_paths</h2>
 <div class="api-sig"><b>flatten_paths</b>(paths_list) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L451">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L451">source</a></p>
 <p>Flat arrays for a list of <a href="../../api/propagon.raytrace/#Paths"><code>Paths</code></a>, one per transmitter (all with the same receivers).</p>
 </div>
 <div class="api-obj">
 <h2 id="merge_flat" class="api-h"><span class="k">def</span>merge_flat</h2>
 <div class="api-sig"><b>merge_flat</b>(flats) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L491">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L491">source</a></p>
 <p>Join flat path arrays of consecutive (transmitter, receiver block) parts in transmitter-major order into one link.</p>
 </div>
 <div class="api-obj">
@@ -748,13 +750,13 @@
     tx_velocity=None,
     rx_velocity=None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L514">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L514">source</a></p>
 <p>A <a href="../../api/propagon.raytrace/#Paths"><code>Paths</code></a> for transmitter <code>t</code> of a stored link.</p>
 </div>
 <div class="api-obj">
 <h2 id="load" class="api-h"><span class="k">def</span>load</h2>
 <div class="api-sig"><b>load</b>(path, verify: bool = True) -&gt; Scenario</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L985">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L985">source</a></p>
 <p>Open a scenario file (arrays are read when first used), a library scenario by name (2.14: downloaded once into the cache, see <a href="../../api/propagon.atlas.library/#search"><code>propagon.atlas.search</code></a>; a place that several libraries hold opens from the newest, <code>"atlas-2/havana"</code> from the one named), or a community place, <code>community/&lt;name&gt;</code> (from its uploader's Zenodo record, see <a href="../../api/propagon.atlas.community/"><code>propagon.atlas.community</code></a>).</p>
 </div>
 <div class="api-obj">
@@ -774,7 +776,7 @@
     rx_chunk: int = 500,
     **tracer_kw
 ) -&gt; Scenario</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/atlas/format.py#L1000">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/atlas/format.py#L1000">source</a></p>
 <p>Trace a scene and package it as a <a href="#Scenario"><code>Scenario</code></a>.</p>
 <p><code>transmitters</code> / <code>receivers</code>: <code>{set name: positions (n, 3) or DeviceSet}</code>. <code>carriers</code>: one or more frequencies (Hz). <code>tracer</code>: a <a href="../../api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> on <code>scene</code> or <code>None</code> to build one from <code>tracer_kw</code>. <code>pairs</code>: list of <code>(tx set, rx set)</code> to trace (default every transmitter set to every receiver set; add <code>("bs", "bs")</code> with the BS set also among the receivers for base-station to base-station paths). <code>max_paths</code> / <code>threshold_db</code> keep only the strongest paths per link (see <a href="#prune_paths"><code>prune_paths</code></a>; recorded in the manifest). With tiles drawn for each receiver (<code>tiles_per_user</code>, <code>scattering_depth</code>), pruning keeps the scattered power. Receivers are traced <code>rx_chunk</code> at a time to bound memory, each group for all <code>carriers</code> at once: the geometry is the same at every carrier, so its answers are kept between them. A wall that reflects towards one receiver of a group is also tried together with the ground for the others, so the paths of a receiver can depend on its group: <code>rx_chunk</code> is recorded in the manifest (<code>meta["rx_chunk"]</code>, 9.3.1), and the file check traces receivers again in theirs. <code>progress(i, n, text)</code> is called after each trace.</p>
 </div>
@@ -787,7 +789,7 @@
 <tr id="TRACER_KEYS"><td><code>TRACER_KEYS</code></td><td><code>('max_depth', 'los', 'reflection', 'diffraction', 'penetration', 'ground', 'n_rays', 'r...</code></td></tr>
 <tr id="PATH_FIELDS"><td><code>PATH_FIELDS</code></td><td><code>('a', 'delay', 'dod', 'doa', 'doppler', 'kind', 'order', 'interactions', 'points', 'fac...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/atlas/format.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.atlas.dataset/"><span>Previous</span>dataset</a><a class="next" href="../../api/propagon.atlas.generator/"><span>Next</span>generator</a></nav>

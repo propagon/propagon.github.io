@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">impairments</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.link/">propagon.link</a><span>/</span>Hardware, satellites and RIS</p>
 <h1 class="mod">propagon.link.impairments</h1>
-<p class="crumb-mod"><code>from propagon.link import impairments</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py">propagon/link/impairments.py</a></p>
+<p class="crumb-mod"><code>from propagon.link import impairments</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py">propagon/link/impairments.py</a></p>
 <p>Hardware impairments of the radio front end (Propagon Link 1.4, Link 2.0 module 4).</p>
 <p>Transmitter and receiver impairments on the complex baseband time signal, their 3GPP models and limits, and the receiver functions that cope with them.</p>
 <ul><li>Phase noise (<a href="#PhaseNoise"><code>PhaseNoise</code></a>): the single-sideband PSD L(f) of the 3GPP models - TR 38.803 V14.5.0 Example 1 (multi-pole/zero model at 29.55, 45 and 70 GHz, Tables 6.1.10-1 and 6.1.10.1-2/-3), Example 2 (PLL model with reference, PLL and VCO parts, Table 6.1.11.2-1, UE = model 1, BS = model 2) and TR 38.808 V17.0.0 sets 1 and 2 and its BS fit (Tables 4.2.3.1-1, 4.2.3.2-1, 4.2.3.3-1) - or a free-running (Wiener) oscillator. A phase sequence with that PSD is drawn by shaping white Gaussian noise in frequency (the phase's two-sided PSD equals L(|f|)). <a href="#phase_noise_evm"><code>phase_noise_evm</code></a> splits its effect on an OFDM symbol into the common phase error (CPE) and inter-carrier interference (ICI).</li><li>Power amplifier (<a href="#PowerAmplifier"><code>PowerAmplifier</code></a>): the memoryless polynomial and generalized memory polynomial (GMP) models of TR 38.803 Annex A.1 (2.1 GHz GaAs and GaN, 28 GHz CMOS and GaN; the inputs are normalised so that <code>|x| &lt;= 1</code> is the valid range and the small-signal gain is 1), or the Rapp, Saleh and Ghorbani models of Annex A with your parameters. The operating point is the input back-off below <code>|x| = 1</code>; <code>dpd=True</code> adds a memory-polynomial digital predistorter (indirect learning). <a href="#aclr"><code>aclr</code></a> measures the adjacent channel leakage ratio as TS 38.104 V20.1.0 6.6.3 (BS) or TS 38.101-1 V20.1.0 6.5.2.4.1 (UE) define it.</li><li>IQ imbalance and LO leakage (<a href="#iq_imbalance"><code>iq_imbalance</code></a>, <a href="#lo_leakage"><code>lo_leakage</code></a>), blind receiver IQ compensation (<a href="#iq_compensate"><code>iq_compensate</code></a>).</li><li>Converters (<a href="#quantize"><code>quantize</code></a>): uniform ADC/DAC with an automatic gain control and a clipping level; <a href="#quantizer_sndr"><code>quantizer_sndr</code></a> gives the Gaussian-input theory (Bussgang).</li><li>Frequency, sampling-clock and timing offsets (<a href="#frequency_offset"><code>frequency_offset</code></a>, <a href="#resample"><code>resample</code></a>).</li><li><a href="#Impairments"><code>Impairments</code></a> chains them (transmitter: DAC, IQ modulator, LO leakage, phase noise, PA; receiver: phase noise, frequency and clock error, timing, IQ demodulator, ADC) and plugs into <a href="../../api/propagon.link.sim/#run_coded"><code>run_coded</code></a> (<code>impairments=</code>), whose receiver can remove the frequency offset from the cyclic prefix (<a href="#correct_cfo"><code>correct_cfo</code></a>) and track the phase with the PT-RS (<a href="#ptrs_phase"><code>ptrs_phase</code></a>), <code>phase_tracking="cfo"</code>, <code>"ptrs"</code> or <code>"cfo+ptrs"</code>.</li><li><a href="#measure_evm"><code>measure_evm</code></a> measures EVM the way TS 38.104 Annexes B (FR1) and C (FR2) define it: frequency offset removed per slot, the FFT window at both ends of the EVM window W (Tables B.5.2-x / C.5.2-x), a zero-forcing equalizer from the DM-RS averaged over the measurement and smoothed over 19 DM-RS subcarriers, the larger of the two EVMs.</li></ul>
@@ -603,7 +605,7 @@
     valid_from: float = 0.0,
     note: str = ''
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L122">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L122">source</a></p>
 <p>Oscillator phase noise: single-sideband PSD <code>L(f)</code> (dBc/Hz) and phase sequences.</p>
 <p>Build it with <code>from_3gpp</code> or <code>wiener</code>. <code>psd0</code>, <code>zeros</code> and <code>poles</code> give the multi-pole/zero model <code>L(f) = psd0 prod(1 + (f/fz)^az) / prod(1 + (f/fp)^ap)</code>; <code>parts</code> the PLL model of TR 38.803 Example 2 (<code>(psd0, fz, k, region)</code> with region "in" below the loop bandwidth and "out" above); <code>linewidth</code> a Wiener oscillator with that 3 dB linewidth (<code>L(f) = linewidth / (2 pi f^2)</code>). <code>scale_db</code> is added everywhere (frequency scaling).</p>
 <div class="api-meth">
@@ -656,7 +658,7 @@
     dpd_memory: int = 3,
     dpd_iterations: int = 3
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L399">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L399">source</a></p>
 <p>A power amplifier at an input back-off.</p>
 <p><code>model</code>: a TR 38.803 Annex A.1 model (<code>"2.1GHz-GaAs"</code>, <code>"2.1GHz-GaN"</code>, <code>"28GHz-CMOS"</code>, <code>"28GHz-GaN"</code>; <code>memory=True</code> uses its GMP form, else the memoryless polynomial <code>y = sum_k a_k x |x|^(2k)</code>), <code>"rapp"</code> (params <code>G</code>, <code>vsat</code>, <code>p</code> and the AM/PM <code>A</code>, <code>B</code>, <code>q</code> in degrees; defaults 1, 1, 2, 0, 1, 1), <code>"saleh"</code> (<code>aa</code>, <code>ba</code>, <code>ap</code>, <code>bp</code>), <code>"ghorbani"</code> (<code>x1</code>..<code>x4</code>, <code>y1</code>..<code>y4</code>), <code>"poly"</code> (<code>a</code>: memoryless coefficients) or <code>"linear"</code>.</p>
 <p><code>backoff_db</code>: the input's mean power below <code>|x| = 1</code> (the models' saturation-normalised input; Rapp: below <code>vsat</code>). TR 38.803 models are valid for <code>|x| &lt;= 1</code>; Propagon limits larger inputs, and inputs above the point where a model's output peaks (some fitted polynomials turn down before 1, e.g. 2.1GHz-GaN at 0.95), to that point, phase kept, so the output saturates. GMP models run at their sample rate (<code>sample_rate</code> is required): the signal is resampled to it and back. With <code>normalize</code> the output is scaled to the input's mean power and its mean phase rotation (the Bussgang gain's angle) removed, so an SNR set after the PA stays the SNR; else it keeps the model's gain.</p>
@@ -700,7 +702,7 @@
     uplink: bool = False,
     phase_noise_f_lo: float = 1.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L882">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L882">source</a></p>
 <p>Transmitter and receiver impairments for <a href="../../api/propagon.link.sim/#run_coded"><code>run_coded</code></a> (time domain).</p>
 <p>Transmitter, in this order: DAC (<code>dac_bits</code>), IQ modulator (<code>tx_iq</code> = (amplitude dB, phase deg)), LO leakage (<code>lo_leakage_dbc</code>), LO phase noise (<code>tx_phase_noise</code>), PA (<code>pa</code>). Receiver: LO phase noise (<code>rx_phase_noise</code>), carrier frequency error (<code>frequency_error_ppm</code> of <code>fc</code>, plus <code>cfo_hz</code>), sampling clock error (<code>clock_error_ppm</code>; None = the same reference as the LO, so <code>frequency_error_ppm</code>: TS 38.104 6.5.1.1 asks for one source), timing offset (<code>timing_offset</code> samples), IQ demodulator (<code>rx_iq</code>), ADC (<code>adc_bits</code>, <code>adc_clip</code>) and digital IQ compensation (<code>iq_compensation</code>).</p>
 <p>Phase noise models are <a href="#PhaseNoise"><code>PhaseNoise</code></a> objects or names for <a href="#PhaseNoise.from_3gpp"><code>PhaseNoise.from_3gpp</code></a> (TX = BS side, RX = UE side by default, i.e. a downlink; <code>uplink=True</code> swaps them). <code>lo="common"</code>: one oscillator per side for all antennas; <code>"independent"</code>: one each. <code>phase_noise_f_lo</code> is the lowest phase-noise frequency drawn (Hz, see <a href="#PhaseNoise.generate"><code>PhaseNoise.generate</code></a>); short blocks can raise it to save time, since slower drift is nearly a constant phase over the block.</p>
@@ -728,7 +730,7 @@
     symbols: np.ndarray,
     reference: np.ndarray
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L1041">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L1041">source</a></p>
 <p class="api-nodoc">No description yet.</p>
 <div class="api-meth">
 <h3 class="api-m" id="EVMResult.as_dict">as_dict</h3>
@@ -739,13 +741,13 @@
 <div class="api-obj">
 <h2 id="requirements" class="api-h"><span class="k">def</span>requirements</h2>
 <div class="api-sig"><b>requirements</b>() -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L89">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L89">source</a></p>
 <p>RF requirements: <code>{"ts38104": ..., "ts38101_1": ...}</code> (EVM in %, frequency error in ppm, ACLR in dB, carrier leakage and IQ image in dBc / dB, EVM window tables).</p>
 </div>
 <div class="api-obj">
 <h2 id="evm_limit" class="api-h"><span class="k">def</span>evm_limit</h2>
 <div class="api-sig"><b>evm_limit</b>(scheme: str, side: str = 'bs', fc: float | None = None) -&gt; float | None</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L95">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L95">source</a></p>
 <p>EVM requirement in % for a modulation (TS 38.104 Table 6.5.2.2-1 / 9.6.2.3-1 for the BS, TS 38.101-1 Table 6.4.2.1-1 for the UE); None where none is specified.</p>
 </div>
 <div class="api-obj">
@@ -760,7 +762,7 @@
     f_lo: float = 1.0,
     n: int = 6000
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L286">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L286">source</a></p>
 <p>The phase noise error of OFDM symbols in a slot (small-angle approximation).</p>
 <p>With useful symbol length <code>T = 1 / scs</code> and the phase's two-sided PSD <code>L(|f|)</code>:</p>
 <ul><li><code>ici</code> = <code>2 integral L(f) (1 - sinc^2(f T)) df</code> - power leaking to other subcarriers (what is left with perfect common-phase tracking);</li><li><code>cpe</code> = <code>2 integral L(f) sinc^2(f T) 2 (1 - cos(2 pi f D)) df</code> - variance of a symbol's common phase error against the DM-RS symbol <code>D</code> seconds away that gave the channel estimate (the nearest of <code>dmrs_symbols</code>), averaged over <code>data_symbols</code> (default: the other symbols of a 14-symbol slot), symbols <code>(1 + cp_fraction) T</code> apart;</li></ul>
@@ -769,19 +771,19 @@
 <div class="api-obj">
 <h2 id="pa_models" class="api-h"><span class="k">def</span>pa_models</h2>
 <div class="api-sig"><b>pa_models</b>() -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L323">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L323">source</a></p>
 <p>The TR 38.803 Annex A.1 PA models: <code>{name: {...}}</code> (coefficients as complex lists).</p>
 </div>
 <div class="api-obj">
 <h2 id="channel_bandwidth" class="api-h"><span class="k">def</span>channel_bandwidth</h2>
 <div class="api-sig"><b>channel_bandwidth</b>(carrier: Carrier) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L587">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L587">source</a></p>
 <p>Channel bandwidth (MHz) of a carrier: its <code>bandwidth_mhz</code> or the TS 38.104 bandwidth whose transmission bandwidth configuration N_RB equals the carrier's.</p>
 </div>
 <div class="api-obj">
 <h2 id="spectrum" class="api-h"><span class="k">def</span>spectrum</h2>
 <div class="api-sig"><b>spectrum</b>(x, sample_rate: float, nfft: int = 4096, overlap: float = 0.5)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L608">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L608">source</a></p>
 <p>Welch PSD (Hann window) of a signal <code>(..., n)</code> summed over the leading axes: <code>(f_hz, psd)</code> with <code>psd</code> in power per Hz (sum(psd) df = mean power).</p>
 </div>
 <div class="api-obj">
@@ -794,51 +796,51 @@
     nfft: int | None = None,
     fc: float | None = None
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L629">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L629">source</a></p>
 <p>Adjacent channel leakage ratio (dB) of a time signal of <code>carrier</code>.</p>
 <p><code>side="bs"</code>: TS 38.104 6.6.3 - square filters of BW_Config = N_RB 12 SCS on the carrier and on NR carriers of the same bandwidth at +-BW_Channel and +-2 BW_Channel. <code>side="ue"</code>: TS 38.101-1 6.5.2.4.1 - measurement bandwidth REF_SCS (12 N_RB + 1) (REF_SCS 15 kHz up to 50 MHz channels, 30 kHz above) at +-BW_Channel. The signal must be sampled fast enough to hold the adjacent channels (an oversampled <code>Carrier(nfft=...)</code>); the +-2 BW_Channel channels are skipped when it cannot hold them (they see only fifth and higher order products, so the first adjacent channel is the worst). Returns the ratio for each offset (MHz), the worst one and the limit: BS FR1 45 dB, BS FR2 (<code>fc</code> above 24.25 GHz) the OTA limit of its range (TS 38.104 9.7.3), UE FR1 power class 3 30 dB (UE FR2: None).</p>
 </div>
 <div class="api-obj">
 <h2 id="iq_coefficients" class="api-h"><span class="k">def</span>iq_coefficients</h2>
 <div class="api-sig"><b>iq_coefficients</b>(amplitude_db: float = 0.0, phase_deg: float = 0.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L694">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L694">source</a></p>
 <p><code>(mu, nu)</code> of <code>y = mu x + nu x*</code> for an IQ (de)modulator whose Q branch has gain <code>amplitude_db</code> and phase error <code>phase_deg</code> against the I branch: <code>mu = (1 + g e^{-j phi}) / 2</code>, <code>nu = (1 - g e^{j phi}) / 2</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="image_rejection_db" class="api-h"><span class="k">def</span>image_rejection_db</h2>
 <div class="api-sig"><b>image_rejection_db</b>(amplitude_db: float = 0.0, phase_deg: float = 0.0) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L703">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L703">source</a></p>
 <p>Image rejection ratio <code>|mu|^2 / |nu|^2</code> in dB (inf without imbalance).</p>
 </div>
 <div class="api-obj">
 <h2 id="iq_imbalance" class="api-h"><span class="k">def</span>iq_imbalance</h2>
 <div class="api-sig"><b>iq_imbalance</b>(x, amplitude_db: float = 0.0, phase_deg: float = 0.0) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L709">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L709">source</a></p>
 <p><code>mu x + nu x*</code> (see <a href="#iq_coefficients"><code>iq_coefficients</code></a>): each subcarrier gets a copy of its mirror image <code>|nu / mu|^2</code> below it (TS 38.101-1 Table 6.4.2.3-1 limits it to -28 / -25 dB).</p>
 </div>
 <div class="api-obj">
 <h2 id="lo_leakage" class="api-h"><span class="k">def</span>lo_leakage</h2>
 <div class="api-sig"><b>lo_leakage</b>(x, level_dbc: float) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L717">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L717">source</a></p>
 <p>Add a carrier (DC) of <code>level_dbc</code> relative to the signal's mean power (TS 38.101-1 Table 6.4.2.2-1 limits it to -28 to -10 dBc depending on the output power).</p>
 </div>
 <div class="api-obj">
 <h2 id="iq_compensate" class="api-h"><span class="k">def</span>iq_compensate</h2>
 <div class="api-sig"><b>iq_compensate</b>(y, remove_dc: bool = False)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L725">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L725">source</a></p>
 <p>Blind receiver IQ imbalance compensation from the signal's circularity.</p>
 <p>For <code>y = mu x + nu x*</code> with a proper <code>x</code> (<code>E[x^2] = 0</code>, as an OFDM signal), <code>r = E[y^2] / E[|y|^2] = 2 a / (1 + |a|^2)</code> with <code>a = nu / mu*</code>, so <code>a = r / (1 + sqrt(1 - |r|^2))</code> and <code>z = y - a y*</code> has no image. Per row (receive antenna). <code>remove_dc</code> subtracts the mean first (a DC offset); NR puts data on the DC subcarrier, whose REs that also hits. Returns <code>(z, a)</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="optimal_clip" class="api-h"><span class="k">def</span>optimal_clip</h2>
 <div class="api-sig"><b>optimal_clip</b>(bits: int) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L781">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L781">source</a></p>
 <p>Clipping level (in standard deviations of each real dimension) that minimises the MSE of a uniform <code>bits</code>-bit quantizer on Gaussian input (golden-section search).</p>
 </div>
 <div class="api-obj">
 <h2 id="quantizer_sndr" class="api-h"><span class="k">def</span>quantizer_sndr</h2>
 <div class="api-sig"><b>quantizer_sndr</b>(bits: int, clip: float | None = None) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L806">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L806">source</a></p>
 <p>Gaussian-input theory of a uniform <code>bits</code>-bit quantizer per real dimension: MSE, the Bussgang gain <code>B = E[x q]</code> (<code>q = B x + d</code> with <code>d</code> uncorrelated with <code>x</code>) and the signal-to-noise-and-distortion ratio <code>B^2 / (E[q^2] - B^2)</code> in dB.</p>
 </div>
 <div class="api-obj">
@@ -849,51 +851,51 @@
     clip: float | None = None,
     rms: float | None = None
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L816">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L816">source</a></p>
 <p>Uniform mid-rise ADC/DAC with <code>2^bits</code> levels per real dimension.</p>
 <p>The automatic gain control sets the full scale to <code>clip</code> standard deviations of each real dimension (default: <a href="#optimal_clip"><code>optimal_clip</code></a>), from the block's RMS (or <code>rms</code>). Clipped beyond full scale.</p>
 </div>
 <div class="api-obj">
 <h2 id="frequency_offset" class="api-h"><span class="k">def</span>frequency_offset</h2>
 <div class="api-sig"><b>frequency_offset</b>(x, offset_hz: float, sample_rate: float, start: int = 0) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L839">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L839">source</a></p>
 <p>Rotate a signal <code>(..., n)</code> by <code>exp(j 2 pi offset t)</code> (carrier frequency offset).</p>
 </div>
 <div class="api-obj">
 <h2 id="resample" class="api-h"><span class="k">def</span>resample</h2>
 <div class="api-sig"><b>resample</b>(x, ppm: float = 0.0, delay: float = 0.0, taps: int = 16) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L846">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L846">source</a></p>
 <p>Sample the band-limited <code>x(t)</code> at <code>t_n = n (1 + ppm 1e-6) - delay</code> (in input samples): a receiver whose sample clock runs <code>ppm</code> slow (each sample a little later than nominal) and whose timing is <code>delay</code> samples early. Hann-windowed sinc interpolation over <code>2 taps</code> input samples; zero beyond the input.</p>
 </div>
 <div class="api-obj">
 <h2 id="ptrs_phase" class="api-h"><span class="k">def</span>ptrs_phase</h2>
 <div class="api-sig"><b>ptrs_phase</b>(y, H, sg) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L980">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L980">source</a></p>
 <p>Common phase error of every OFDM symbol of a slot (radians, <code>(n_symbols,)</code>).</p>
 <p><code>y</code> is the received grid <code>(n_rx, n_sc, n_symbols)</code>, <code>H</code> the channel estimate <code>(n_symbols, n_sc, n_rx, layers)</code> the detector would use, <code>sg</code> the <a href="../../api/propagon.link.dmrs/#SlotGrid"><code>SlotGrid</code></a>. Each PT-RS symbol gives <code>angle(sum y conj(H_ptrs p))</code> over its PT-RS REs and antennas, each DM-RS symbol the same over its DM-RS REs (<code>H p</code> summed over the layers), and the other symbols are interpolated linearly between their neighbours (held at the ends). With an estimate taken from the DM-RS the DM-RS symbols measure about 0; with a perfect estimate they see the phase noise too.</p>
 </div>
 <div class="api-obj">
 <h2 id="correct_phase" class="api-h"><span class="k">def</span>correct_phase</h2>
 <div class="api-sig"><b>correct_phase</b>(y, phase) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L1017">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L1017">source</a></p>
 <p>Remove a per-symbol common phase from a grid <code>(n_rx, n_sc, n_symbols)</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="evm_window" class="api-h"><span class="k">def</span>evm_window</h2>
 <div class="api-sig"><b>evm_window</b>(carrier: Carrier) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L1023">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L1023">source</a></p>
 <p>EVM window length W (TS 38.104 Tables B.5.2-1..-4, C.5.2-1..-2b) for the carrier, converted to its FFT size: <code>{"w": samples, "w_table", "nfft_table", "cp_table", "table", "bracketed"}</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="cfo_estimate" class="api-h"><span class="k">def</span>cfo_estimate</h2>
 <div class="api-sig"><b>cfo_estimate</b>(x, carrier: Carrier, n_slots: int = 1) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L1075">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L1075">source</a></p>
 <p>Carrier frequency offset (Hz) of every slot of a received signal <code>(n_rx, n)</code> (or 1-D) from the correlation of each cyclic prefix with the end of its symbol, summed over the antennas. Unambiguous up to half a subcarrier spacing; delay spread inside the CP lowers its accuracy.</p>
 </div>
 <div class="api-obj">
 <h2 id="correct_cfo" class="api-h"><span class="k">def</span>correct_cfo</h2>
 <div class="api-sig"><b>correct_cfo</b>(x, carrier: Carrier, n_slots: int = 1)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L1082">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L1082">source</a></p>
 <p>Remove the per-slot CP-correlation frequency offset: <code>(corrected signal, offsets in Hz)</code>.</p>
 </div>
 <div class="api-obj">
@@ -906,7 +908,7 @@
     n_slots: int | None = None,
     remove_offset: bool = True
 ) -&gt; EVMResult</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/impairments.py#L1152">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/impairments.py#L1152">source</a></p>
 <p>EVM of a transmitted signal as TS 38.104 Annexes B (FR1) and C (FR2) define it.</p>
 <p><code>x</code>: time signal <code>(n,)</code> of <code>n_slots</code> slots (one antenna connector, rank 1), starting at the first slot's first sample; <code>ideal</code>: the ideal grid <code>(n_sc, n_slots * symbols)</code> (DM-RS and data, as transmitted before impairments); <code>sg</code>: the <a href="../../api/propagon.link.dmrs/#SlotGrid"><code>SlotGrid</code></a> of the allocation (its <code>data</code> REs are measured; the same in every slot).</p>
 <p>Per slot the RF frequency offset is estimated and removed (B.4: one slot of observation; CP correlation, then a line through the symbols' common phases against the ideal signal, which also removes the slot's common phase, Propagon's choice for a phase reference). The FFT window starts at the two ends of the EVM window W centred on the CP (B.5; W from Tables B.5.2-x / C.5.2-x scaled to the FFT size). For each position, the complex ratios of received and ideal DM-RS are averaged over all slots per subcarrier (amplitude, and unwrapped phase), smoothed over 19 DM-RS subcarriers and interpolated linearly (B.6), the data REs equalized and the EVM averaged as RMS over the slots (B.7); the larger of the two is the EVM.</p>
@@ -915,7 +917,7 @@
 <table class="api-list"><tbody>
 <tr id="PHASE_NOISE_MODELS"><td><code>PHASE_NOISE_MODELS</code></td><td><code>('38.803-ex1', '38.803-ex2', '38.808-set1', '38.808-set2', '38.808-bs', 'wiener')</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/link/impairments.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.link.ratesplitting/"><span>Previous</span>ratesplitting</a><a class="next" href="../../api/propagon.link.ntn/"><span>Next</span>ntn</a></nav>

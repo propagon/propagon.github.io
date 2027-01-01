@@ -1,4 +1,4 @@
-<p class="crumb-mod"><code>from propagon import planets</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py">propagon/planets.py</a></p>
+<p class="crumb-mod"><code>from propagon import planets</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py">propagon/planets.py</a></p>
 <p>The Moon and Mars: worlds, height maps, soils, air and dust (8.0).</p>
 <pre><code class="language-python">from propagon import planets as pp
 
@@ -23,6 +23,9 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
 <tr><td><a href="#rock"><code>rock</code></a></td><td>Solid rock of a world without loose ground on it, such as the walls of a lava tube, a cliff or a tunnel.</td></tr>
 <tr><td><a href="#rock_roughness"><code>rock_roughness</code></a></td><td>Standard deviation in m of the height of loose rocks, for roughness of TerrainWave.</td></tr>
 <tr><td><a href="#regolith"><code>regolith</code></a></td><td>The usual ground of a world as a material: "lunar-regolith" or "martian-regolith".</td></tr>
+<tr><td><a href="#beyond_edge"><code>beyond_edge</code></a></td><td>Degrees by which a place on the Moon lies behind its mean edge as seen from the Earth, negative on the near side. The edge itself moves by up to 8 degrees within a month.</td></tr>
+<tr><td><a href="#shielding_db"><code>shielding_db</code></a></td><td>How many dB a world takes from a wave from far away, such as radio noise of the Earth, at a place beyond degrees behind its edge (beyond_edge) and height m over the ground::</td></tr>
+<tr><td><a href="#quiet_from"><code>quiet_from</code></a></td><td>Degrees behind the edge of a world from which on it takes at least loss_db from a wave from far away (shielding_db).</td></tr>
 <tr><td><a href="#mars_field"><code>mars_field</code></a></td><td>Magnetic field of the rocks of Mars in tesla, shape (..., 3): towards north, east and down.</td></tr>
 <tr><td><a href="#mars_pressure"><code>mars_pressure</code></a></td><td>Pressure in hPa on Mars at height m of its maps (Gale crater -4500, Jezero crater -2570). season: L_s in degrees (mars_season); without it, the mean over a year.</td></tr>
 <tr><td><a href="#mars_air"><code>mars_air</code></a></td><td>The air of Mars as a Medium. .loss_db(fc) gives dB per metre; .parts[0].parts(fc) the share of each gas in dB/km. Oxygen 0.161 % and carbon monoxide 0.058 % (Trainer et al., JGR Planets 124, 2019).</td></tr>
@@ -49,7 +52,7 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     refractivity: float = 0.0,
     scale_height: float = 1.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L42">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L42">source</a></p>
 <p>A planet or moon. Lengths in m, <code>gm</code> in m^3/s^2, <code>rotation</code> in rad/s against the stars. <code>refractivity</code>: of the air at the ground in N-units, and <code>scale_height</code> in m over which it falls to 1/e.</p>
 <div class="api-meth">
 <h3 class="api-m" id="World.effective_radius"><span class="k">property</span>effective_radius</h3>
@@ -71,13 +74,13 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     credit: str,
     copies: bool = False
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L101">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L101">source</a></p>
 <p>A public height map: <code>spacing</code> in m, address of the GeoTIFF, credit line. <code>copies</code>: the file also holds coarser copies, so that large areas are read quickly.</p>
 </div>
 <div class="api-obj">
 <h2 id="travel" class="api-h"><span class="k">def</span>travel</h2>
 <div class="api-sig"><b>travel</b>(world, start, azimuth, distance)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L90">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L90">source</a></p>
 <p>Latitude and longitude after <code>distance</code> m from <code>start (lat, lon)</code> along the great circle that leaves at <code>azimuth</code> degrees clockwise from north.</p>
 </div>
 <div class="api-obj">
@@ -92,7 +95,7 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     source: str | None = None,
     cache_dir=None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L191">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L191">source</a></p>
 <p>Heights along a great circle, from <code>start (lat, lon)</code> to <code>end</code>, or over <code>length</code> m at <code>azimuth</code> degrees from north.</p>
 <p>Returns <code>x</code> (distance in m) and <code>z</code> (height in m above the sphere of the map), ready for <code>TerrainWave</code> with <code>radius=world.radius</code>. <code>spacing</code>: distance of the points (default: that of the finest map there). <code>source</code>: a name of <code>HEIGHT_MAPS</code> or the path of a GeoTIFF.</p>
 </div>
@@ -109,7 +112,7 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     material=None,
     flat: bool = True
 ) -&gt; Terrain</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L214">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L214">source</a></p>
 <p>Terrain of <code>size</code> m (one number, or width and height) around a place.</p>
 <p><code>x</code> points east and <code>y</code> north at the place, in m; <code>z</code> is relative to the ground there. <code>flat=True</code> gives <code>z</code> in the flat frame of a scene, where the ground falls away with the curve of the planet, so that straight rays are right. <code>flat=False</code> gives heights above the level surface and sets <code>terrain.radius</code>. <code>material</code>: name of the ground (default: <a href="#regolith"><code>regolith</code></a> of that world).</p>
 </div>
@@ -125,7 +128,7 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     source: str | None = None,
     cache_dir=None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L245">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L245">source</a></p>
 <p>Elevation angle of the highest ground in every direction, in degrees above the level plane, seen from <code>height</code> m above the ground. Satellites, the Earth and the sun are hidden below it.</p>
 <p><code>azimuths</code>: a number of directions all around, or a list in degrees from north. <code>reach</code>: how far to look in m, by default as far as a mountain of 6 km sticks out over a smooth horizon. Close ground is read from the finest map and far ground, or what lies outside of that map, from coarser ones. Returns the azimuths and the angles.</p>
 </div>
@@ -138,7 +141,7 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     model: str = 'samples',
     titanium: float | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L302">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L302">source</a></p>
 <p>The ground of the Moon: dust on top, packed harder with every centimetre.</p>
 <p>The density rises from 1.1 to 1.8 g/cm3 with a scale of 7 cm (Hayne et al., JGR Planets 122, 2017), and permittivity and loss follow density and the share <code>iron_titanium</code> of FeO + TiO2 in weight percent: about 5 to 8 in the bright highlands and at the poles, 15 to 26 in the dark plains. <code>rock</code>: depth in m of solid basalt below. Returns a <code>LayeredGround</code>.</p>
 <p><code>model</code>: where the loss comes from.</p>
@@ -152,7 +155,7 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     rock: float | None = None,
     name: str | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L336">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L336">source</a></p>
 <p>The ground of Mars: sand and dust with <code>permittivity</code> 3.6 and a loss tangent of 0.0060 to 0.0114, as the radar of the rover Zhurong measured in the upper 5 m of Utopia Planitia (Geophys. Res. Lett. 50, July 2023). The radar of Perseverance found 0.014 (Q = 70) in the floor of Jezero crater. <code>rock</code>: depth in m of solid basalt below. Returns a <code>LayeredGround</code>.</p>
 </div>
 <div class="api-obj">
@@ -164,7 +167,7 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     temperature: float = 250.0,
     name: str | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L356">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L356">source</a></p>
 <p>Solid rock of a world without loose ground on it, such as the walls of a lava tube, a cliff or a tunnel.</p>
 <p>The permittivity is 1.919 to the power of <code>density</code> in g/cm3, as for all dry lunar rocks and basalts: 7.1 at 3.0. The loss tangent:</p>
 <ul><li>Moon: ITU-R P.2170-0, eq. (C-10), with 11 % of iron and titanium oxides, 0.005 at 450 MHz and 0.006 at 2.4 GHz. <code>temperature</code> in K counts only below about 1 kHz. The older formula for the samples of Apollo gives 0.01 for 8 % and 0.05 for 26 % of these oxides.</li><li>Mars: 0.0142, from the damping that the radar of Perseverance measured in the volcanic floor of Jezero crater between 150 and 1200 MHz (Q = 70.4 +- 7.7, or 2.6 dB/m at 675 MHz; Eide et al., Geophys. Res. Lett. 50, 2023). Salty or wet rock would lose far more.</li></ul>
@@ -173,20 +176,56 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
 <div class="api-obj">
 <h2 id="rock_roughness" class="api-h"><span class="k">def</span>rock_roughness</h2>
 <div class="api-sig"><b>rock_roughness</b>(share: float) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L378">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L378">source</a></p>
 <p>Standard deviation in m of the height of loose rocks, for <code>roughness</code> of <code>TerrainWave</code>.</p>
 <p><code>share</code>: part of the ground that rocks cover: 0.19 where Pathfinder landed on Mars, less than 0.01 in most places of the Moon. Their sizes follow the curves of Golombek and Rapp (J. Geophys. Res. 102, 1997), made for the landing sites on Mars: rocks wider than <code>D</code> metres cover <code>share * exp(-(1.79 + 0.152 / share) * D)</code>. Each is taken as half a ball on the ground. For the Moon the sizes are only a guess.</p>
 </div>
 <div class="api-obj">
 <h2 id="regolith" class="api-h"><span class="k">def</span>regolith</h2>
 <div class="api-sig"><b>regolith</b>(world)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L390">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L390">source</a></p>
 <p>The usual ground of a world as a material: <code>"lunar-regolith"</code> or <code>"martian-regolith"</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="beyond_edge" class="api-h"><span class="k">def</span>beyond_edge</h2>
+<div class="api-sig"><b>beyond_edge</b>(lat, lon)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L406">source</a></p>
+<p>Degrees by which a place on the Moon lies behind its mean edge as seen from the Earth, negative on the near side. The edge itself moves by up to 8 degrees within a month. Places more than <code>SHIELDED_ZONE</code> behind it belong to the shielded zone.</p>
+</div>
+<div class="api-obj">
+<h2 id="shielding_db" class="api-h"><span class="k">def</span>shielding_db</h2>
+<div class="api-sig"><b>shielding_db</b>(
+    fc: float,
+    beyond,
+    height=0.0,
+    world='moon',
+    permittivity: complex = 7.0,
+    pol: str = 'vertical'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L423">source</a></p>
+<p>How many dB a world takes from a wave from far away, such as radio noise of the Earth, at a place <code>beyond</code> degrees behind its edge (<a href="#beyond_edge"><code>beyond_edge</code></a>) and <code>height</code> m over the ground:</p>
+<pre><code class="language-python">planets.shielding_db(30e6, 3)                 # the far side of the Moon is quiet: 101 dB
+planets.quiet_from(30e6, loss_db=80)          # 80 dB are reached 2.1 degrees behind the edge</code></pre>
+<p>The wave creeps around the smooth ball. The formula is that of Recommendation ITU-R P.526-16, section 3.2, taken to a transmitter at infinity. From 30 kHz to 1 MHz it stays within 5 dB of the exact solution for a ball (<a href="{{docs}}api/propagon.fullwave.mie/#sphere_dipole"><code>propagon.fullwave.mie.sphere_dipole</code></a>), on the ground and up to 100 km over it. Computer simulations of the Moon by others (Bassett et al. 2020, arXiv:2003.03468) found the same zone of 80 dB, within 2 degrees of its whole width from 100 kHz on, and hills changed their field by a few dB. For places just behind hills use <code>TerrainWave</code>. The sheath of electrons over the ground, which acts below about 200 kHz, is not included.</p>
+<p><code>permittivity</code>: 7 for solid rock, which long waves reach; soil of 3 shields 2 to 3 dB more. <code>pol</code>: <code>"vertical"</code> waves creep furthest. Waves of a satellite or a rover behind the edge are not shielded at all.</p>
+</div>
+<div class="api-obj">
+<h2 id="quiet_from" class="api-h"><span class="k">def</span>quiet_from</h2>
+<div class="api-sig"><b>quiet_from</b>(
+    fc: float,
+    loss_db: float = 80.0,
+    height=0.0,
+    world='moon',
+    permittivity: complex = 7.0,
+    pol: str = 'vertical'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L441">source</a></p>
+<p>Degrees behind the edge of a world from which on it takes at least <code>loss_db</code> from a wave from far away (<a href="#shielding_db"><code>shielding_db</code></a>).</p>
 </div>
 <div class="api-obj">
 <h2 id="mars_field" class="api-h"><span class="k">def</span>mars_field</h2>
 <div class="api-sig"><b>mars_field</b>(lat, lon, height=150000.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L409">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L457">source</a></p>
 <p>Magnetic field of the rocks of Mars in tesla, shape <code>(..., 3)</code>: towards north, east and down.</p>
 <p>Mars has no global field today, but old rock is still magnetic, most of all in the south near 180 degrees east: up to about 1.2e-6 T at 150 km and 1e-5 T at the ground, where the Earth has 3 to 6e-5 T. A compass points another way at every place. <code>lat</code> and <code>lon</code> in degrees (planetocentric, east positive), <code>height</code> in m over the level of height 0; they may be arrays that fit together.</p>
 <p>Model of Langlais et al. (J. Geophys. Res. Planets 124, 2019), made from the measurements of Mars Global Surveyor and MAVEN from 90 km upwards. It shows nothing smaller than about 160 km, so trust it at the height of the ionosphere and not at the ground: the lander InSight measured about 2e-6 T where the model gives 3e-7 T, and the rover Zhurong 1e-8 to 3e-8 T where it gives 8e-8 T (Du et al., Nature Astronomy 7, 2023).</p>
@@ -194,7 +233,7 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
 <div class="api-obj">
 <h2 id="mars_pressure" class="api-h"><span class="k">def</span>mars_pressure</h2>
 <div class="api-sig"><b>mars_pressure</b>(height: float = 0.0, season: float | None = None) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L501">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L549">source</a></p>
 <p>Pressure in hPa on Mars at <code>height</code> m of its maps (Gale crater -4500, Jezero crater -2570). <code>season</code>: L_s in degrees (<a href="{{docs}}api/propagon.deepspace/#mars_season"><code>propagon.deepspace.mars_season</code></a>); without it, the mean over a year. In winter a part of the air freezes onto the poles: the pressure swings by 25 % and is lowest near 150, highest near 255 degrees.</p>
 <p>From the yearly curves of the two Viking landers (Tillman et al. 1993), as put together in arXiv:0903.3687, eq. 1 and Table II.</p>
 </div>
@@ -207,7 +246,7 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     oxygen_ppm: float = 1610.0,
     monoxide_ppm: float = 580.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L520">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L568">source</a></p>
 <p>The air of Mars as a <a href="{{docs}}api/propagon.volumes/#Medium"><code>Medium</code></a>. <code>.loss_db(fc)</code> gives dB per metre; <code>.parts[0].parts(fc)</code> the share of each gas in dB/km. Oxygen 0.161 % and carbon monoxide 0.058 % (Trainer et al., JGR Planets 124, 2019). For a place and a season take <a href="#mars_pressure"><code>mars_pressure</code></a>.</p>
 </div>
 <div class="api-obj">
@@ -218,7 +257,7 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     permittivity: complex | None = None,
     scale_height: float = 11100.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L528">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L576">source</a></p>
 <p>Dust in the air of Mars as a <a href="{{docs}}api/propagon.volumes/#Medium"><code>Medium</code></a>, from the <code>optical_depth</code> of the whole air in visible light that rovers measure: 0.3 to 1 on normal days, up to 8.5 in the storm of 2018 with grains of <code>radius_um</code> = 4.1 instead of 1.5 (Chen-Chen et al., arXiv:2008.01968). The grains are solid basalt unless <code>permittivity</code> is given; some papers use 1.55 - 6.3j, which absorbs 50 times more.</p>
 </div>
 <div class="api-obj">
@@ -229,7 +268,7 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     density: float = 3.0,
     radius_um: float = 1.5
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L541">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L589">source</a></p>
 <p>Dust of a given mass in the air as a <a href="{{docs}}api/propagon.volumes/#Medium"><code>Medium</code></a>: <code>mass_g_m3</code> grams per cubic metre of grains of <code>density</code> g/cm3. For margins from older handbooks, which start from a mass: JPL Publication 02-5 takes 0.4 g/m3 over 10 km. It does not name the material; its 3 dB at 32 GHz need grains that absorb about 40 times more than basalt, and later papers use 1.55 - 6.3j. The whole storm of 2018 held about 50 g over every square metre, some 0.005 g/m3 near the ground.</p>
 </div>
 <div class="api-obj">
@@ -245,8 +284,9 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     season: float | None = None,
     water_ppm: float = 150.0
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L552">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L600">source</a></p>
 <p>What the whole air of Mars takes from a wave between a place at <code>height</code> m and space, at <code>elevation_deg</code> above 10 degrees: <code>gas</code> and <code>dust</code> in dB. The dust thins out over <code>scale_height</code> m. The gas is summed over layers of 1 km up to 90 km, 214 K at the bottom and 2 K colder with each km down to 140 K. <code>height</code> and <code>season</code> as in <a href="#mars_pressure"><code>mars_pressure</code></a>; the default is a place with 6.1 hPa.</p>
+<p>Below 50 GHz only water counts, in a line at 22.235 GHz that is some 10 MHz wide: about 0.1 dB straight up in its middle, and less than 0.0003 dB farther than 0.25 GHz from it. A curve over the frequency needs 22.23508 GHz among its points, or it misses the line.</p>
 </div>
 <div class="api-obj">
 <h2 id="mars_clouds" class="api-h"><span class="k">def</span>mars_clouds</h2>
@@ -257,14 +297,14 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     frost: float = 0.0,
     elevation_deg: float = 90.0
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L567">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L618">source</a></p>
 <p>What the weather of Mars takes from a wave besides dust: a dict with <code>water_ice</code>, <code>snow</code> and <code>frost</code> in dB.</p>
 <p><code>water_ice</code>: grams in a cloud over each square metre, up to 5 above the lander Phoenix (Dickinson et al. 2010, doi 10.1029/2010GL044317), as crystals of 40 um. <code>snow</code>: optical depth of the dry ice (carbon dioxide) that falls near the poles in winter, up to about 1 (Hayne et al. 2012, doi 10.1029/2011JE004040), as grains of 50 um. Neither reaches a thousandth of a dB below 40 GHz, and no rain falls on Mars. <code>frost</code>: metres of solid dry ice on top of the antenna. This is the only weather besides dust that can matter: above 80 degrees of latitude 1.5 to 2 m pile up in winter (measured by the laser of Mars Global Surveyor). Solid dry ice has a permittivity of 2.26 and a loss tangent below 0.005, the limit of the measurement (2.2 to 12 GHz, Simpson et al. 1980, doi 10.1029/JB085iB10p05481): snow and frost are upper limits. The Moon has no weather.</p>
 </div>
 <div class="api-obj">
 <h2 id="lunar_temperature" class="api-h"><span class="k">def</span>lunar_temperature</h2>
 <div class="api-sig"><b>lunar_temperature</b>(latitude: float = 0.0, months: int = 8, scale: float = 0.06)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L588">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L639">source</a></p>
 <p>Temperature of flat lunar ground over a day of 29.5 Earth days.</p>
 <p>Returns <code>hour (24,)</code> of the lunar day (12: noon), <code>depth (N,)</code> in m and <code>T (24, N)</code> in K. The heat equation with the parameters of Hayne et al. (JGR Planets 122, 2017, Table A1); <code>scale</code>: over which depth in m the soil gets dense. Over a year the Sun moves by 1.54 degrees north and south, which changes the mean of the year by less than 1 K up to 88 degrees of latitude. Closer to a pole the ground is taken as at 88.5 degrees: 4 K above the mean of a real year at the pole itself.</p>
 <p>The ground below half a metre needs hundreds of lunar days to settle. After each of the first <code>months / 2</code> days the temperatures are therefore set to the profile in which the mean flow at every depth is the heat from inside the Moon: 8 days then agree with 700 within 0.05 K.</p>
@@ -280,27 +320,27 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     surface: float = 215.0,
     elevation: float = 90.0
 ) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L632">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L683">source</a></p>
 <p>Brightness temperature in K of the ground at <code>fc</code>, seen at <code>elevation</code> degrees above it (90: from straight above), mean of both polarizations.</p>
 <p>Microwaves come from centimetres to metres below the surface, where the ground of the Moon keeps nearly the same temperature day and night. <code>hour</code>: of the local day (12: noon). For Mars <code>surface</code> is the temperature of the ground. <code>soil</code>: default <a href="#martian_soil"><code>martian_soil</code></a>, or <a href="#lunar_soil"><code>lunar_soil</code></a> with the loss that Chang'E-2 saw (<code>model="radiometer"</code>). <a href="#moon_brightness"><code>moon_brightness</code></a> gives the same for the Moon from a table, at once and for whole arrays.</p>
 </div>
 <div class="api-obj">
 <h2 id="moon_brightness" class="api-h"><span class="k">def</span>moon_brightness</h2>
 <div class="api-sig"><b>moon_brightness</b>(fc: float, latitude=0.0, hour=12.0, elevation=90.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L667">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L718">source</a></p>
 <p>Brightness temperature in K of the Moon's ground at <code>fc</code> between 0.3 and 100 GHz, as <a href="#ground_temperature"><code>ground_temperature</code></a>, but for whole arrays and at once, from the table <code>data/moon_brightness.json</code> (<code>tools/make_moon_brightness.py</code>).</p>
 <p><code>hour</code>: local time there, 12 is noon; <code>elevation</code>: degrees over the ground under which it is seen (90: from above, 0: at the limb). Its mean over the disc and the month is 2 to 6 K below what radio telescopes found from 1 to 100 GHz, 210 to 226 K (Krotikov and Pelyushenko 1987, Table 2 of arXiv:1312.5956); a later study has 233 K at 1.4 GHz, 13 K more. Flat ground: craters and slopes near the poles are warmer or colder.</p>
 </div>
 <div class="api-obj">
 <h2 id="disc_temperature" class="api-h"><span class="k">def</span>disc_temperature</h2>
 <div class="api-sig"><b>disc_temperature</b>(world, fc: float, sun_distance=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L698">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L749">source</a></p>
 <p>Brightness temperature in K of the whole disc of <code>"mars"</code>, <code>"earth"</code>, <code>"venus"</code>, <code>"jupiter"</code> or <code>"saturn"</code> at <code>fc</code>, as measured (<code>DISCS</code>). Mars gets warmer near the Sun, by the square root of <code>sun_distance</code> (m): 170 K at its farthest and 187 K at its nearest. For the Moon see <a href="#moon_brightness"><code>moon_brightness</code></a>.</p>
 </div>
 <div class="api-obj">
 <h2 id="sky_temperature" class="api-h"><span class="k">def</span>sky_temperature</h2>
 <div class="api-sig"><b>sky_temperature</b>(fc: float, percentile: float = 50.0) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L712">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L763">source</a></p>
 <p>Brightness temperature in K of the sky without air: the galaxy (25.2 K at 408 MHz for half of the sky, 17.1 K for its darkest tenth, 54.8 K for all but the brightest tenth; Braun et al., arXiv:1912.12699) and the 2.7 K from the beginning of the universe.</p>
 </div>
 <div class="api-obj">
@@ -312,7 +352,7 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
     latitude: float = 0.0,
     hour: float = 12.0
 ) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/planets.py#L720">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/planets.py#L771">source</a></p>
 <p>Noise temperature in K that an antenna picks up when <code>ground_share</code> of its sensitivity falls on the ground and the rest on the sky (0.5: a whip or an antenna that looks to the horizon).</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -321,6 +361,7 @@ pp.MOON.horizon(10) + pp.MOON.horizon(1.5)                            # how far 
 <tr id="MOON"><td><code>MOON</code></td><td><code>World('Moon', 1737400.0, 1737400.0, 4902800118000.0, 0.0002033, 2 * math.pi / (27.32166...</code></td></tr>
 <tr id="MARS"><td><code>MARS</code></td><td><code>World('Mars', 3389500.0, 3396190.0, 42828370000000.0, 0.0019566, 7.088218e-05, 3.9, 111...</code></td></tr>
 <tr id="HEIGHT_MAPS"><td><code>HEIGHT_MAPS</code></td><td><code>{'moon-118m': HeightMap('moon', 118.45, _S3 + 'Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014....</code></td></tr>
+<tr id="SHIELDED_ZONE"><td><code>SHIELDED_ZONE</code></td><td><code>23.2</code></td></tr>
 <tr id="DISCS"><td><code>DISCS</code></td><td><code>{'earth': dict(radius=6371000.0, ghz=(1, 6, 16, 26, 36, 46, 51), kelvin=(145, 164, 182,...</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>

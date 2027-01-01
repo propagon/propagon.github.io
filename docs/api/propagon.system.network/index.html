@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">network</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.system/">propagon.system</a><span>/</span>Networks and users</p>
 <h1 class="mod">propagon.system.network</h1>
-<p class="crumb-mod"><code>from propagon.system import network</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/network.py">propagon/system/network.py</a></p>
+<p class="crumb-mod"><code>from propagon.system import network</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/network.py">propagon/system/network.py</a></p>
 <p>Network layouts for system-level simulation (Propagon System 1.0, module 1).</p>
 <p>A <a href="#Network"><code>Network</code></a> is a list of <a href="#Cell"><code>Cell</code></a> objects (one per sector or TRxP) plus the area where users are dropped and, for hexagonal layouts, the geographical wrap-around of the 19-site cluster. Layouts come from presets that follow published evaluation assumptions, from generators, or from real maps:</p>
 <blockquote><p>net = Network.preset("M.2412-DenseUrban-C")   # macro + 3 micro sites per macro TRxP net = Network.hexagonal(isd=500, scenario="UMa", fc=3.5e9) net = Network.from_sites(coverage_sites, area=((-300, 300), (-300, 300))) ues = net.drop_ues(10, seed=1)                # 10 UEs per cell</p></blockquote>
@@ -582,7 +584,7 @@
     noise_figure_db: float = 5.0,
     name: str = ''
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/network.py#L74">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/network.py#L74">source</a></p>
 <p>One cell (a sector or TRxP).</p>
 <p><code>antenna</code> is a <a href="../../api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a>; its boresight points to <code>azimuth</code> and is tilted down mechanically by <code>downtilt</code> (an electrical tilt is part of the array). <code>scenario</code> is the TR 38.901 scenario of every link to this cell (<code>"UMa"</code>, <code>"UMi"</code>, <code>"RMa"</code>, <code>"InH-Office-Open"</code> ...). <code>power_dbm</code> is the total transmit power over <code>bandwidth</code>. <code>layer</code> names the tier (<code>"macro"</code>, <code>"micro"</code>, <code>"indoor"</code>).</p>
 <div class="api-meth">
@@ -605,7 +607,7 @@
     o2i_model: str | None = None,
     cluster: np.ndarray | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/network.py#L134">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/network.py#L134">source</a></p>
 <p>Dropped users. <code>position (U, 3)</code>; <code>indoor</code> / <code>in_car</code> flags; <code>high_loss</code> picks the O2I model; <code>d_in</code> is the indoor 2-D distance; <code>floor</code> (1 = ground); <code>layer_hint</code> is the index of the cell a clustered UE was dropped around (-1 otherwise).</p>
 <div class="api-meth">
 <h3 class="api-m" id="UEs.n"><span class="k">property</span>n</h3>
@@ -632,7 +634,7 @@
     o2i_model: str | None = None,
     speed_kmh: tuple = (3.0, 3.0, 30.0)
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/network.py#L173">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/network.py#L173">source</a></p>
 <p>How users are placed (defaults follow TR 38.901 Table 7.8-1 / TR 36.873).</p>
 <p><code>indoor</code>: share of indoor UEs; <code>in_car</code>: share of outdoor UEs that are in cars; <code>high_loss</code>: share of indoor UEs behind high-loss walls; <code>floors</code>: (min, max) of the building height N_fl ~ U(min, max), the UE floor is n_fl ~ U(1, N_fl) and its height 3 (n_fl - 1) + h_ut; <code>h_ut</code>: outdoor / ground-floor height; <code>d_in_max</code>: maximum indoor distance; <code>min_distance</code>: minimum 2-D distance to any site; <code>cluster_fraction</code> / <code>cluster_radius</code>: share of UEs dropped within a circle around a random small cell (hotspots); <code>speed_kmh</code>: (indoor, outdoor, in-car) speeds.</p>
 </div>
@@ -649,7 +651,7 @@
     name: str = '',
     info: dict = dict()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/network.py#L212">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/network.py#L212">source</a></p>
 <p>Cells, the user area and the wrap-around of a system-level layout.</p>
 <p><code>area</code> is <code>("hex", site_xy (S, 2), isd)</code> for hexagonal layouts (users uniformly over the hexagons of all sites) or <code>("rect", (x0, x1), (y0, y1))</code>. <code>wrap</code> holds the translation vectors of the mirror clusters (<code>None</code>: no wrap-around). <code>ue_rule</code> is the default <a href="#DropRule"><code>DropRule</code></a>; <code>ues_per_cell</code> the default load; <code>ue_noise_figure_db</code> and <code>ue_antenna_gain_db</code> apply to every UE.</p>
 <div class="api-meth">
@@ -777,14 +779,14 @@
 <div class="api-obj">
 <h2 id="require_one_carrier" class="api-h"><span class="k">def</span>require_one_carrier</h2>
 <div class="api-sig"><b>require_one_carrier</b>(net: Network, who: str) -&gt; None</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/network.py#L203">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/network.py#L203">source</a></p>
 <p>Error when the cells differ in carrier or bandwidth: the slot-level simulators and their channels put every cell on the same PRBs.</p>
 </div>
 <h2 id="constants">Constants</h2>
 <table class="api-list"><tbody>
 <tr id="SQ3"><td><code>SQ3</code></td><td><code>math.sqrt(3.0)</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/system/network.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.system/"><span>Previous</span>propagon.system</a><a class="next" href="../../api/propagon.system.stochastic/"><span>Next</span>stochastic</a></nav>

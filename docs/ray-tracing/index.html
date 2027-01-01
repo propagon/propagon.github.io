@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Ray tracer</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -162,7 +162,7 @@ pg.set_backend("torch", device="cuda")          # ray queries on the GPU (2.4 en
         <li><strong>Diffraction.</strong> Uniform theory of diffraction (Kouyoumjian and Pathak) with Luebbers' coefficients for lossy wedges, on convex building corners and roof edges, single diffraction.</li>
         <li><strong>Scattering.</strong> Wall tiles re-radiate S² of the incident power with a Lambertian pattern (Degli-Esposti et al. 2007, S = 0.4 by default), and specular reflections lose the same share.</li>
         <li><strong>Checks.</strong> Free space is exact. The two-ray ground model matches within 0.5 dB, a wall reflection equals the Fresnel coefficient, and the UTD half-plane matches the Fresnel-Kirchhoff knife edge within 0.001 dB (exactly half the field on the shadow boundary). Scattering is reciprocal, and GPU and CPU blockage agree. Since 2.4 every ray query runs on a BVH engine, checked against NVIDIA Sionna RT: see <a href="../gpu-ray-tracing/">Ray-tracing engine and GPU</a>.</li>
-        <li><strong>Limits.</strong> One diffraction per path. Since v2.5, <code>mixed=True</code> adds reflections before and after the diffraction or scattering, and <code>refraction=True</code> lets paths pass through walls (see <a href="../interaction-physics/">interaction physics</a>). Deep shadows can still lack paths; the hybrid module adds the 3GPP stochastic part there, and the next release has more paths for <a href="../whole-towns/">whole towns</a>.</li>
+        <li><strong>Limits.</strong> One diffraction per path. Since v2.5, <code>mixed=True</code> adds reflections before and after the diffraction or scattering, and <code>refraction=True</code> lets paths pass through walls (see <a href="../interaction-physics/">interaction physics</a>). Deep shadows can still lack paths; the hybrid module adds the 3GPP stochastic part there, and since v9.4 there are more paths for <a href="../whole-towns/">whole towns</a>.</li>
       </ul>
       <h2 id="measured-city">Against a measured city</h2>
       <p>Ofcom measured the signal of one transmitter, 25 m high, on the streets of central London in spring 2017, at six frequencies from 449 MHz to 5.85 GHz. Propagon traced the 5,000 places within 1 km with the settings of the city library, and nothing in the ray tracer was adjusted to the measurements. The errors (rms):</p>
@@ -183,7 +183,7 @@ pg.set_backend("torch", device="cuda")          # ray queries on the GPU (2.4 en
       <ul>
         <li><strong>With the right town and spot, the ray tracer is as good as the formula.</strong> Its mean is right, while the formula is 6 dB too weak, but its single places scatter more. Behind buildings it is better up to 300 m (7.6 against 13.1 dB) and worse beyond 700 m (10.8 against 7.8 dB).</li>
         <li><strong>The map and the position matter most.</strong> Together they take the error from 15.4 to 10.2 dB. The scene has no trees: for 7 % of the values it shows the transmitter in open view, while the survey has something in the way, in half of the cases a tree. There the signal comes out 14 dB too strong.</li>
-        <li><strong>Waves over several roofs are missing.</strong> For 9 % of the values the tracer finds no path, nearly always behind two or more roof edges. They are not in the table. The next release adds such waves as an option, with several bounces and the trees of a town, and the error falls to 8.5 dB: see <a href="../whole-towns/">whole towns</a>.</li>
+        <li><strong>Waves over several roofs are missing.</strong> For 9 % of the values the tracer finds no path, nearly always behind two or more roof edges. They are not in the table. Version 9.4 has such waves as an option, with several bounces and the trees of a town, and the error falls to 8.5 dB: see <a href="../whole-towns/">whole towns</a>.</li>
         <li><strong>It is one transmitter in one town.</strong> The numbers per frequency and distance, and the tool that repeats the comparison, are in the <a href="https://github.com/propagon/propagon#ray-tracing-against-a-measured-city">simulator's repository</a>.</li>
       </ul>
       <p>See the <a href="../../demos/#raytrace">ray tracing demo</a>.</p>

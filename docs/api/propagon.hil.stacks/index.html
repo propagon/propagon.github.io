@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">stacks</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.hil/">propagon.hil</a><span>/</span>Open 5G stacks</p>
 <h1 class="mod">propagon.hil.stacks</h1>
-<p class="crumb-mod"><code>from propagon.hil import stacks</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/stacks.py">propagon/hil/stacks.py</a></p>
+<p class="crumb-mod"><code>from propagon.hil import stacks</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/hil/stacks.py">propagon/hil/stacks.py</a></p>
 <p>Real 5G software over Propagon channels.</p>
 <p>OpenAirInterface and srsRAN run a complete base station and phone in software, and both can exchange their IQ samples over the network instead of a radio. The bridges in this module stand in the middle and put a <a href="../../api/propagon.hil.emulator/#ChannelEmulator"><code>ChannelEmulator</code></a> on the way down and one on the way up:</p>
 <ul><li><a href="#RfsimBridge"><code>RfsimBridge</code></a>: the RF simulator of OpenAirInterface;</li><li><a href="#ZmqBridge"><code>ZmqBridge</code></a>: the ZeroMQ radio of srsRAN and OpenAirInterface. The two ends may come from different projects.</li></ul>
@@ -565,7 +567,7 @@
 <div class="api-obj">
 <h2 id="BridgeStats" class="api-h"><span class="k">class</span>BridgeStats</h2>
 <div class="api-sig"><b>BridgeStats</b>(blocks: int = 0, samples: int = 0, seconds: float = 0.0, clipped: int = 0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/stacks.py#L35">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/hil/stacks.py#L35">source</a></p>
 <p>What went through one direction: blocks, samples per antenna, seconds of signal, mean power of the samples before and after the channel (dB of full scale), samples cut off at full scale.</p>
 <div class="api-meth">
 <h3 class="api-m" id="BridgeStats.add">add</h3>
@@ -587,7 +589,7 @@
     tap=None,
     sample_rate: float | None = None
 )</div>
-<p class="api-bases">Bases: <code>_Bridge</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/stacks.py#L121">source</a></p>
+<p class="api-bases">Bases: <code>_Bridge</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/hil/stacks.py#L121">source</a></p>
 <p>A channel between the gNB and the UE of OpenAirInterface.</p>
 <p>Start the gNB as usual, as the server (<code>--rfsim --rfsimulator.[0].serveraddr server</code>), then this bridge, then the UE with the port of the bridge (<code>--rfsimulator.[0].serverport 4044</code>):</p>
 <pre><code class="language-python">down = ChannelEmulator("A", 61.44e6)
@@ -617,7 +619,7 @@ with RfsimBridge(down, ChannelEmulator("A", 61.44e6)) as bridge:
     sample_rate: float | None = None,
     timeout: float = 60.0
 )</div>
-<p class="api-bases">Bases: <code>_Bridge</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/hil/stacks.py#L216">source</a></p>
+<p class="api-bases">Bases: <code>_Bridge</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/hil/stacks.py#L216">source</a></p>
 <p>A channel between two programs that speak over the ZeroMQ radio.</p>
 <p>Each program answers at its transmit ports and asks at its receive ports. <code>gnb_tx</code> and <code>ue_tx</code>: the addresses at which the gNB and the UE give their samples, one per antenna, for example <code>"tcp://localhost:2000"</code>. <code>ue_rx</code> and <code>gnb_rx</code>: the addresses at which the bridge answers, and to which the receive ports of the two programs must point:</p>
 <pre><code class="language-python">gNB  tx_port=tcp://*:2000    rx_port=tcp://localhost:2101
@@ -635,7 +637,7 @@ ZmqBridge(down, up, gnb_tx="tcp://localhost:2000", ue_rx="tcp://*:2100",
 <p>Close the sockets.</p>
 </div>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/hil/stacks.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.hil.native/"><span>Previous</span>native</a><a class="next" href="../../api/propagon.hil.listener/"><span>Next</span>listener</a></nav>

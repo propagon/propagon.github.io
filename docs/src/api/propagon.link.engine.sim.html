@@ -1,4 +1,4 @@
-<p class="crumb-mod"><code>from propagon.link.engine import sim</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/sim.py">propagon/link/engine/sim.py</a></p>
+<p class="crumb-mod"><code>from propagon.link.engine import sim</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/engine/sim.py">propagon/link/engine/sim.py</a></p>
 <p>End-to-end coded links on tensors: the batched simulator and a trainable link model.</p>
 <p><a href="#run_coded"><code>run_coded</code></a> is <a href="{{docs}}api/propagon.link.sim/#run_coded"><code>propagon.link.run_coded</code></a> for the data-only slot (one layer on <code>n_prb</code> RBs, perfect channel knowledge, ZF/MMSE and the soft demapper, the DL-SCH chain) with every slot and every SNR of a batch processed at once on the device. Given a <code>channel</code> or <code>channel_factory</code> it draws the transport blocks, channels and noise from the same NumPy streams as the NumPy simulator and returns the same result; given <code>fading</code> (a <a href="{{docs}}api/propagon.link.engine.channel/#TDLChannel"><code>TDLChannel</code></a>) everything is drawn on the device.</p>
 <p><a href="#CodedLink"><code>CodedLink</code></a> is the same chain as a <code>torch.nn.Module</code> whose forward pass returns the decoder's LLRs and a training loss, so any trainable block (the demapper's LLR scale, the min-sum factor, a neural detector passed as <code>detector</code>) learns end to end.</p>
@@ -25,7 +25,7 @@
     equalizer: str = 'mmse',
     trainable: bool = True
 )</div>
-<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/sim.py#L153">source</a></p>
+<p class="api-bases">Bases: <code>torch.nn.Module</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/engine/sim.py#L153">source</a></p>
 <p>A trainable coded link: DL-SCH encoder, mapper, channel, detector, demapper, LDPC decoder.</p>
 <p><code>forward(batch, snr_db)</code> draws <code>batch</code> transport blocks and channels on the module's device and returns a dict with <code>loss</code> (binary cross-entropy of the decoder's a-posteriori LLRs against the code block bits, natural log), <code>llr</code> (S, B, C, K), <code>bits</code> and <code>tb_ok</code>. Trainable parts: <code>llr_scale</code> (the demapper output scale), <code>alpha</code> / <code>beta</code> of the min-sum decoder, and any <code>torch.nn.Module</code> passed as <code>detector</code> (called as <code>detector(y, H, n0)</code> with <code>y (..., n_re, n_rx)</code>, <code>H (..., n_re, n_rx, 1)</code>, returning LLRs <code>(..., n_re, q)</code>).</p>
 <div class="api-meth">
@@ -61,8 +61,8 @@
     schedule: str = 'layered',
     dtype=torch.float64
 ) -&gt; CodedLinkResult</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/engine/sim.py#L46">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/engine/sim.py#L46">source</a></p>
 <p>BLER, BER and throughput per SNR of an LDPC-coded link, batched on <code>device</code>.</p>
 <p>Arguments as in <a href="{{docs}}api/propagon.link.sim/#run_coded"><code>propagon.link.run_coded</code></a> (data-only slot, perfect channel knowledge). Without <code>fading</code> the slots use the NumPy simulator's random streams, so with the same <code>rng</code> the result equals NumPy's. <code>fading</code> (a <a href="{{docs}}api/propagon.link.engine.channel/#TDLChannel"><code>TDLChannel</code></a>, or any callable <code>fading(carrier, batch, generator=g)</code> returning <code>(batch, n_symbols, n_sc, n_rx, n_tx)</code>) draws channels, bits and noise on the device instead. <code>schedule</code> picks the LDPC decoder's schedule; <code>dtype</code> the real precision.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>

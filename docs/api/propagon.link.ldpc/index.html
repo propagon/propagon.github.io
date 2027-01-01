@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">ldpc</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.link/">propagon.link</a><span>/</span>Channel coding</p>
 <h1 class="mod">propagon.link.ldpc</h1>
-<p class="crumb-mod"><code>from propagon.link import ldpc</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/ldpc.py">propagon/link/ldpc.py</a></p>
+<p class="crumb-mod"><code>from propagon.link import ldpc</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/ldpc.py">propagon/link/ldpc.py</a></p>
 <p>LDPC codes of NR, 3GPP TS 38.212 Clauses 5.2.2, 5.3.2 and 5.4.2.</p>
 <ul><li><a href="#ldpc_segmentation"><code>ldpc_segmentation</code></a> - code block segmentation, lifting size and filler bits (Clause 5.2.2);</li><li><a href="#ldpc_encode"><code>ldpc_encode</code></a> - systematic encoding with base graph 1 or 2 and any lifting size (Clause 5.3.2, base graphs and lifting sets from Tables 5.3.2-1 to 5.3.2-3);</li><li><a href="#ldpc_decode"><code>ldpc_decode</code></a> - layered belief propagation (exact sum-product, normalised or offset min-sum) with early stopping, vectorised over code blocks and the lifting size;</li><li><a href="#ldpc_rate_match"><code>ldpc_rate_match</code></a> / <a href="#ldpc_rate_recover"><code>ldpc_rate_recover</code></a> - circular buffer with redundancy versions, limited buffer (<code>ncb</code>), filler-bit skipping and bit interleaving (Clause 5.4.2), and the soft inverse with LLR combining of repeated bits (and of earlier HARQ transmissions).</li></ul>
 <p>Bits are int8 0/1, LLRs are <code>ln P(0)/P(1)</code> (positive means 0), as in the demapper.  The circulant <code>I(P)</code> is the identity shifted right <code>P</code> times: check <code>r</code> of a block row sees variable <code>(r + P) mod Z</code> of the block column.</p>
@@ -575,32 +577,32 @@
     iterations: np.ndarray,
     converged: np.ndarray
 )</div>
-<p class="api-bases">Bases: <code>NamedTuple</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/ldpc.py#L192">source</a></p>
+<p class="api-bases">Bases: <code>NamedTuple</code><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/ldpc.py#L192">source</a></p>
 <p class="api-nodoc">No description yet.</p>
 </div>
 <div class="api-obj">
 <h2 id="lifting_sizes" class="api-h"><span class="k">def</span>lifting_sizes</h2>
 <div class="api-sig"><b>lifting_sizes</b>() -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/ldpc.py#L32">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/ldpc.py#L32">source</a></p>
 <p>All lifting sizes Z of Table 5.3.2-1 mapped to their set index i_LS.</p>
 </div>
 <div class="api-obj">
 <h2 id="ldpc_segmentation" class="api-h"><span class="k">def</span>ldpc_segmentation</h2>
 <div class="api-sig"><b>ldpc_segmentation</b>(B: int, bg: int) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/ldpc.py#L37">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/ldpc.py#L37">source</a></p>
 <p>Code block segmentation for LDPC (TS 38.212 Clause 5.2.2).</p>
 <p><code>B</code> is the transport block length with its CRC.  Returns <code>C</code> code blocks of <code>K</code> bits (<code>K' = K - n_filler</code> information and CRC bits, then filler), CRC length <code>L</code> per block, lifting size <code>Z</code>, set index <code>ils</code> and <code>Kb</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="parity_check_matrix" class="api-h"><span class="k">def</span>parity_check_matrix</h2>
 <div class="api-sig"><b>parity_check_matrix</b>(bg: int, Z: int) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/ldpc.py#L168">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/ldpc.py#L168">source</a></p>
 <p>Dense lifted parity-check matrix H (rows*Z x cols*Z), for small Z and tests.</p>
 </div>
 <div class="api-obj">
 <h2 id="ldpc_encode" class="api-h"><span class="k">def</span>ldpc_encode</h2>
 <div class="api-sig"><b>ldpc_encode</b>(bits, bg: int, Z: int) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/ldpc.py#L177">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/ldpc.py#L177">source</a></p>
 <p>Encode systematic bits <code>c</code> (..., K = 22Z or 10Z) into <code>d</code> (..., N = 66Z or 50Z).</p>
 <p>Filler bits must be passed as 0 (TS 38.212 Clause 5.3.2 encodes them as 0); the first 2Z systematic bits are punctured, as in the specification.</p>
 </div>
@@ -618,7 +620,7 @@
     early_stop: bool = True,
     schedule: str = 'layered'
 ) -&gt; LDPCResult</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/ldpc.py#L235">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/ldpc.py#L235">source</a></p>
 <p>LDPC decoding of rate-recovered LLRs <code>llr</code> (..., N) of <code>d</code>.</p>
 <p><code>algorithm</code>: <code>"bp"</code> exact sum-product (tanh rule, default), <code>"nms"</code> normalised min-sum (factor <code>alpha</code>), <code>"oms"</code> offset min-sum (<code>beta</code>) or <code>"ms"</code> plain min-sum. <code>schedule="layered"</code> takes the parity checks row by row, each with the results of the rows before it; <code>"flooding"</code> updates all checks at once, as Sionna and MATLAB do by default, which takes more iterations to converge. Rows whose parity bits were never transmitted are skipped (they cannot change the result).  A block stops when all its parity checks hold (<code>early_stop</code>).  Blocks are decoded together, in batches of at most <code>MAX_BATCH_MESSAGES</code> messages.</p>
 </div>
@@ -631,14 +633,14 @@
     n_filler: int = 0,
     max_iter: int = 20
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/ldpc.py#L270">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/ldpc.py#L270">source</a></p>
 <p>Which bits of <code>c</code> (..., K) any channel information reaches, as erasure decoding finds it.</p>
 <p><code>llr</code> are rate-recovered LLRs (..., N) as for <a href="#ldpc_decode"><code>ldpc_decode</code></a>.  A bit is observed when its LLR is not zero (filler bits are known), or when a parity check has it as its only unobserved bit, repeated over the rows in the decoder's order for up to <code>max_iter</code> iterations.  These are the bits that belief propagation leaves at exactly zero; testing the decoder's output for zeros instead would also catch saturated messages that cancel at high SNR, where every bit is observed.</p>
 </div>
 <div class="api-obj">
 <h2 id="ldpc_k0" class="api-h"><span class="k">def</span>ldpc_k0</h2>
 <div class="api-sig"><b>ldpc_k0</b>(rv: int, bg: int, ncb: int, Z: int) -&gt; int</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/ldpc.py#L364">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/ldpc.py#L364">source</a></p>
 <p>Starting position k0 of redundancy version <code>rv</code> (Table 5.4.2.1-2).</p>
 </div>
 <div class="api-obj">
@@ -653,7 +655,7 @@
     n_filler: int = 0,
     ncb=None
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/ldpc.py#L388">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/ldpc.py#L388">source</a></p>
 <p>Bit selection and bit interleaving (TS 38.212 Clause 5.4.2): <code>d</code> (..., N) -&gt; <code>f</code> (..., E).</p>
 </div>
 <div class="api-obj">
@@ -668,7 +670,7 @@
     ncb=None,
     buffer=None
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/ldpc.py#L399">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/ldpc.py#L399">source</a></p>
 <p>Soft inverse of <a href="#ldpc_rate_match"><code>ldpc_rate_match</code></a>: LLRs (..., E) -&gt; LLRs of <code>d</code> (..., N).</p>
 <p>Repeated bits add up; bits never sent are 0; filler bits get <code>LLR_KNOWN</code>.  Pass the LLRs of earlier transmissions of the same block as <code>buffer</code> to combine them (HARQ).</p>
 </div>
@@ -678,7 +680,7 @@
 <tr id="LLR_KNOWN"><td><code>LLR_KNOWN</code></td><td><code>1000.0</code></td></tr>
 <tr id="MAX_BATCH_MESSAGES"><td><code>MAX_BATCH_MESSAGES</code></td><td><code>1 &lt;&lt; 22</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/link/ldpc.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.link.sch/"><span>Previous</span>sch</a><a class="next" href="../../api/propagon.link.polar/"><span>Next</span>polar</a></nav>

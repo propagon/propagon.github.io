@@ -1,4 +1,4 @@
-<p class="crumb-mod"><code>from propagon.system import energy</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py">propagon/system/energy.py</a></p>
+<p class="crumb-mod"><code>from propagon.system import energy</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py">propagon/system/energy.py</a></p>
 <p>Network energy: the base station power model of 3GPP TR 38.864 and the energy saving techniques of the Rel-18 study (System 3.0, module 1, shipped as System 2.1).</p>
 <ul><li><a href="#PowerModel"><code>PowerModel</code></a>: the BS energy consumption model of TR 38.864 V18.1.0 clause 5.1, with the values of Tables 5.1-1 (reference configurations Set 1: FR1 TDD 100 MHz 64 TxRU 55 dBm, Set 2: FR1 FDD 20 MHz 32 TxRU 49 dBm, Set 3: FR2 TDD 100 MHz 2 TxRU 33 dBm), 5.1-3 (relative power of deep sleep, light sleep, micro sleep, active DL and active UL for BS Categories 1 and 2), 5.1-4 (total transition time) and 5.1-5 (additional transition energy), read from <code>propagon/data/nes_38864.json</code>. Active DL power scales with the fraction of active TxRUs <code>sa</code>, the occupied bandwidth <code>sf</code> and the PSD per TxRU <code>sp</code> (baseline formula with A = 0.4 and one or two PA efficiency values, or the optional formula), active UL power with <code>sa</code>. Reference configuration Set 4 (around 7 GHz, 400 MHz, 256 TxRU, 56 dBm) and BS Category 2.1 (Category 2 with faster transitions) come from Tables A.6-1 to A.6-4 of TR 38.760-1 V1.0.0, the draft study on the 6G radio (<code>data/study_38760.json</code>): their values may still change. <a href="#PowerModel.partial_sleep"><code>PowerModel.partial_sleep</code></a> is Option 2 of its clause A.6.1.4 (a part of the TxRUs sleeps deeper than the rest).</li><li><a href="#CommonSignals"><code>CommonSignals</code></a>: what a cell sends and listens to without traffic: SS/PBCH blocks at the candidate positions of TS 38.213 clause 4.1 (Case C for 30 kHz, Case D for 120 kHz; TR 38.864 Annex B: 20 ms period, up to 8 (FR1) or 64 (FR2) blocks of 4 symbols on 20 RBs), optionally SIB1, periodic CSI-RS / TRS and random-access occasions.</li><li><a href="#energy"><code>energy</code></a> turns the PRBs a <a href="{{docs}}api/propagon.system.duplex_sim/#DuplexSimulation"><code>DuplexSimulation</code></a> used in every slot (its <code>activity</code>) into symbol-level power: downlink symbols at their occupied bandwidth (data plus common signals), uplink symbols with PUSCH or PUCCH (HARQ-ACK of the downlink data), and every idle stretch in the cheapest sleep state it is long enough for (micro sleep at once, light or deep sleep when the stretch covers the total transition time, paying the additional transition energy), as TR 38.864 clause 5.2 asks (power per symbol, summed per slot; a non-sleep state between two sleeps). <a href="#EnergyReport"><code>EnergyReport</code></a> holds energy, mean power, time and energy per state per cell; <a href="#saving"><code>saving</code></a> is the BS energy saving gain of clause 5.2 (reduction against a baseline over the same time).</li><li>Techniques: adaptation of SSB number and periodicity (A-1), cell DTX / DRX (A-4, <a href="#cell_dtx"><code>cell_dtx</code></a> gives the <code>cell_active</code> pattern of <a href="{{docs}}api/propagon.system.duplex_sim/#DuplexSimulation"><code>DuplexSimulation</code></a>), adaptation of spatial elements (C-1, <a href="#txru_subset"><code>txru_subset</code></a> gives <code>tx_ports</code>) and of the transmit power (D-1, <code>dl_power_offset_db</code>).</li><li><a href="#nes_scenario"><code>nes_scenario</code></a>: the TR 38.864 Annex B system-level setup (Table B-1, Set 1: urban macro, 7 sites x 3 sectors with wrap-around, ISD 500 m, 4 GHz, 100 MHz at 30 kHz, DDDSU with S = 10D:2G:2U, 64 TxRU (8, 8, 2, 1, 1, 4, 8), 55 dBm, 80 % indoor users with low-loss walls, 4 Rx UEs); <code>NES_LOADS</code> the FTP model 3 rates for its load scenarios (Table A-1); <a href="#compare_38864"><code>compare_38864</code></a> puts Propagon's gains next to the company results the report tabulates (<a href="#reference_38864"><code>reference_38864</code></a>).</li></ul>
 <p>The sleep states are chosen with knowledge of the whole timeline (the evaluation practice of post-processing the activity of a system-level run): traffic that arrives in a sleep is still served at once. UE C-DRX and UE power are not modelled.</p>
@@ -32,7 +32,7 @@
     formula: str = 'baseline',
     deepest: str = 'deep_sleep'
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L91">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L91">source</a></p>
 <p>BS power consumption model of TR 38.864 clause 5.1 for one cell (one carrier, one TRP).</p>
 <p><code>category</code>: BS Category 1 or 2 (Table 5.1-3), or 2.1; <code>ref_set</code>: reference configuration 1, 2 or 3 (Table 5.1-1), or 4 (around 7 GHz). Category 2.1 and Set 4 are from the draft TR 38.760-1 V1.0.0 and may still change; <code>static</code>: <code>"baseline"</code> (P_static = P3, the micro sleep power) or <code>"optional"</code> (1.5 P3); <code>A</code>: share of the antenna part in the dynamic DL power (baseline 0.4, optional 0.1 or 0.7); <code>eta</code>: <code>"one"</code> (PA efficiency factor 1) or <code>"two"</code> (0.76 when sf * sp &lt; 0.5); <code>formula</code>: <code>"baseline"</code> (P_DL = P_static + sa [A (P4 - P_static) + sf sp / eta (1 - A)(P4 - P_static)], P_UL = P_static + sa (P5 - P_static)) or <code>"optional"</code> (P_DL = P4 (0.4 + 0.6 sf sp eta)(0.4 + 0.6 sa), P_UL = P5 (0.8 + 0.2 sf)(0.4 + 0.6 sa)). <code>deepest</code>: the deepest sleep state the BS may enter (<code>"deep_sleep"</code>, <code>"light_sleep"</code> or <code>"micro_sleep"</code>, as some companies assume). Powers are relative (deep sleep = 1), energies in relative power times milliseconds.</p>
 <div class="api-meth">
@@ -65,7 +65,7 @@
     rach: tuple | None = None,
     offset_ms: float = 0.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L226">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L226">source</a></p>
 <p>Cell-specific signals that need the cell awake with or without traffic.</p>
 <p><code>ssb_period_ms</code> (20 ms in TR 38.864 Annex B), <code>n_ssb</code> blocks of <code>ssb_symbols</code> symbols on <code>ssb_rb</code> RBs at the TS 38.213 positions (<a href="#ssb_symbols"><code>ssb_symbols</code></a>) in the first half frame of each period; <code>sib1</code>: None or <code>(period_ms, n_rb, n_symbols)</code>, sent in the slot after the last SSB slot of every SIB1 period (PDCCH and PDSCH from symbol 0); <code>csi_rs</code>: None or <code>(period_ms, n_symbols)</code>, full-band CSI-RS / TRS in the last symbols of the first slot of each period; <code>rach</code>: None or <code>(period_ms, n_symbols)</code>: random-access occasions the gNB listens to in the last symbols of the first uplink slot of each period; <code>offset_ms</code>: shift of all of them (all cells aligned by default).</p>
 <div class="api-meth">
@@ -93,7 +93,7 @@
     signals: dict = dict(),
     trace: dict | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L291">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L291">source</a></p>
 <p>Energy of every cell over a run: <code>energy</code> (C,) in relative power x ms, <code>mean_power</code> (C,), <code>time_ms</code> and <code>energy_by_state</code> (C, 5) in the order of <code>STATES</code>, <code>duration_ms</code>, <code>model</code> (<a href="#PowerModel.summary"><code>PowerModel.summary</code></a>) and <code>signals</code>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="EnergyReport.total"><span class="k">property</span>total</h3>
@@ -109,7 +109,7 @@
 <div class="api-obj">
 <h2 id="NESEvaluation" class="api-h"><span class="k">class</span>NESEvaluation</h2>
 <div class="api-sig"><b>NESEvaluation</b>(runs: dict, n_slots: int, seed: int)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L633">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L633">source</a></p>
 <p>Runs of <a href="#evaluate_38864"><code>evaluate_38864</code></a>, keyed <code>(load, txru, offset_db)</code>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="NESEvaluation.run">run</h3>
@@ -125,7 +125,7 @@
     n_ssb: int = 8,
     unpaired: bool = True
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L204">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L204">source</a></p>
 <p>First symbols (from the start of the half frame) of the <code>n_ssb</code> first candidate SS/PBCH blocks, TS 38.213 V19.5.0 clause 4.1: Case C (30 kHz) {2, 8} + 14 n, n = 0..3 (unpaired spectrum from 1.88 GHz or paired above 3 GHz, else n = 0, 1); Case A (15 kHz) {2, 8} + 14 n; Case D (120 kHz) {4, 8, 16, 20} + 28 n, n = 0-3, 5-8, 10-13, 15-18.</p>
 </div>
 <div class="api-obj">
@@ -144,20 +144,20 @@
     cells=None,
     trace: int | None = None
 ) -&gt; EnergyReport</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L333">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L333">source</a></p>
 <p>Symbol-level energy of every cell from a <a href="{{docs}}api/propagon.system.duplex_sim/#DuplexResult"><code>DuplexResult</code></a>'s <code>activity</code> and <code>kinds</code> (or pass the result itself as <code>activity</code>).</p>
 <p>Downlink: in a D slot all 14 symbols, in an S slot its downlink symbols, carry the PRBs the cell used (sf = used share of the carrier); common signals add their RBs; a symbol with sf = 0 is idle. Uplink: a U slot with PUSCH is received in all 14 symbols; otherwise its last <code>pucch_symbols</code> are received when downlink data went out since the previous U slot (HARQ-ACK), plus random-access occasions; <code>ul_listen="always"</code> receives every U slot and the uplink symbols of every S slot. <code>sa</code>: share of active TxRUs (default: ports kept / ports of the run's array); <code>sp</code>: PSD ratio per TxRU (default: from the run's power offset and port power rule). Idle stretches (also across slots) go to the cheapest sleep state (<a href="#PowerModel.idle"><code>PowerModel.idle</code></a>). <code>trace</code>: a cell index whose per-symbol power and state go to <code>EnergyReport.trace</code> (<code>power</code>, <code>state</code> index of <code>STATES</code>, <code>symbol_ms</code>; transition energies are not spread over the symbols).</p>
 </div>
 <div class="api-obj">
 <h2 id="saving" class="api-h"><span class="k">def</span>saving</h2>
 <div class="api-sig"><b>saving</b>(scheme: EnergyReport, base: EnergyReport) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L440">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L440">source</a></p>
 <p>BS energy saving gain (fraction) of <code>scheme</code> over <code>base</code> (same duration; TR 38.864 clause 5.2).</p>
 </div>
 <div class="api-obj">
 <h2 id="load_ru" class="api-h"><span class="k">def</span>load_ru</h2>
 <div class="api-sig"><b>load_ru</b>(result) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L446">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L446">source</a></p>
 <p>Mean downlink resource utilization (Type 1: used PRBs over all PRBs of all slots) of a <a href="{{docs}}api/propagon.system.duplex_sim/#DuplexResult"><code>DuplexResult</code></a>, the load L of TR 38.864 Table A-1 (UE-specific PDSCH share).</p>
 </div>
 <div class="api-obj">
@@ -169,31 +169,31 @@
     slot_ms: float = 0.5,
     offset_ms=0.0
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L457">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L457">source</a></p>
 <p><code>cell_active</code> pattern for <a href="{{docs}}api/propagon.system.duplex_sim/#DuplexSimulation"><code>DuplexSimulation</code></a>: every cell schedules only in the first <code>on_ms</code> of each <code>cycle_ms</code> (cell DTX / DRX, technique A-4); <code>offset_ms</code>: one value or one per cell.</p>
 </div>
 <div class="api-obj">
 <h2 id="txru_subset" class="api-h"><span class="k">def</span>txru_subset</h2>
 <div class="api-sig"><b>txru_subset</b>(txru=(4, 8), keep=(4, 4), pol: int = 2) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L471">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L471">source</a></p>
 <p>Port indices of the TxRUs kept when a (Mp, Np) grid of TxRUs per polarization (port index (k Np + n) Mp + m, as <a href="{{docs}}api/propagon.system.imt2020/#bs_array_imt2020"><code>bs_array_imt2020</code></a>) is cut to the <code>keep</code> = (rows, columns) in its upper left corner, both polarizations (technique C-1: 64 to 32 TxRUs is (4, 8) -&gt; (4, 4)).</p>
 </div>
 <div class="api-obj">
 <h2 id="nes_scenario" class="api-h"><span class="k">def</span>nes_scenario</h2>
 <div class="api-sig"><b>nes_scenario</b>(per_cell: int = 10, seed: int | None = 1, n_sites: int = 3) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L506">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L506">source</a></p>
 <p>Users, link budget and fast-fading channels of the TR 38.864 Annex B Set 1 deployment (<code>NES_CASE</code>): a dict of keyword arguments for <a href="{{docs}}api/propagon.system.duplex_sim/#DuplexSimulation"><code>DuplexSimulation</code></a> (<code>lb</code>, <code>channel</code>, <code>ue_antenna</code>, <code>p0_dbm</code>, <code>alpha</code>, <code>frame</code> DDDSU with S = 10D:2G:2U).</p>
 </div>
 <div class="api-obj">
 <h2 id="reference_38864" class="api-h"><span class="k">def</span>reference_38864</h2>
 <div class="api-sig"><b>reference_38864</b>(table: str | None = None) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L531">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L531">source</a></p>
 <p>The company results of TR 38.864 that Propagon compares with: the tables of <code>nes_38864.json</code> (raw rows) and the <code>cases</code> (one row per comparable result, with the configuration read from the row).</p>
 </div>
 <div class="api-obj">
 <h2 id="compare_38864" class="api-h"><span class="k">def</span>compare_38864</h2>
 <div class="api-sig"><b>compare_38864</b>(values: dict, technique: str | None = None) -&gt; list</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L549">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L549">source</a></p>
 <p>Propagon's energy saving gains next to the company results. <code>values</code>: {case id: gain (fraction) or dict(gain, upt_loss)} for ids of <code>reference_38864()["cases"]</code> (<a href="#case_values"><code>case_values</code></a>); returns one row per case with the company value, the spread of all companies' results for the same technique, parameter, load scenario and category (<code>min</code> / <code>max</code>, <code>n</code>), the difference and the UPT losses. Many results have no other company to compare with (<code>n</code> = 1), so <code>close</code> also marks a value within 2 points or 25 % of the company's own result.</p>
 </div>
 <div class="api-obj">
@@ -208,7 +208,7 @@
     cell_active=None,
     rate: float | None = None
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L583">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L583">source</a></p>
 <p>One downlink FTP model 3 run of <a href="#nes_scenario"><code>nes_scenario</code></a> at <code>load</code> (a key of <code>NES_LOADS</code>, or <code>"zero"</code>) with <code>txru</code> of the 64 TxRUs switched on (<a href="#txru_subset"><code>txru_subset</code></a> of the (4, 8) grid: 48 = (4, 6), 32 = (4, 4), 16 = (2, 4), 8 = (2, 2) per polarization, power per TxRU unchanged), a downlink power change <code>offset_db</code> and an optional cell DTX pattern; the same users, channels and packets for every variant of a seed. Returns a dict with the <code>activity</code> and <code>kinds</code> for <a href="#energy"><code>energy</code></a>, the resource utilization <code>ru</code>, the mean / 5 % / 50 % Average-UPT (bit/s) and the mean packet latency (s).</p>
 </div>
 <div class="api-obj">
@@ -221,13 +221,13 @@
     offsets=(-1.25, -3.0, -6.0, -9.0, -12.0, -18.0),
     processes: int = 1
 ) -&gt; NESEvaluation</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L671">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L671">source</a></p>
 <p>All system-level runs the TR 38.864 comparison needs: the baseline (64 TxRUs, full power) at every load, and the spatial (<code>txru</code>) and power (<code>offsets</code>) adaptations at the loads of the low, light and medium scenarios; <code>processes</code> &gt; 1 runs them in parallel.</p>
 </div>
 <div class="api-obj">
 <h2 id="case_values" class="api-h"><span class="k">def</span>case_values</h2>
 <div class="api-sig"><b>case_values</b>(ev: NESEvaluation, technique: str | None = None) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/energy.py#L694">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/energy.py#L694">source</a></p>
 <p>Propagon's ES gain and UPT loss for every comparable company result (<a href="#reference_38864"><code>reference_38864</code></a> cases): {case id: dict(gain, upt_loss, load, ru)}; cases whose load Propagon did not run are left out.</p>
 </div>
 <h2 id="constants">Constants</h2>
@@ -237,4 +237,4 @@
 <tr id="NES_LOADS"><td><code>NES_LOADS</code></td><td><code>{'very_low': 0.46, 'low': 1.55, 'light': 4.3, 'medium': 7.2}</code></td></tr>
 <tr id="NES_RU"><td><code>NES_RU</code></td><td><code>{'very_low': 0.02, 'low': 0.075, 'light': 0.24, 'medium': 0.42}</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>

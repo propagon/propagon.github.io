@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">server</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.cosim/">propagon.cosim</a><span>/</span>Propagon's end</p>
 <h1 class="mod">propagon.cosim.server</h1>
-<p class="crumb-mod"><code>from propagon.cosim import server</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/cosim/server.py">propagon/cosim/server.py</a></p>
+<p class="crumb-mod"><code>from propagon.cosim import server</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/cosim/server.py">propagon/cosim/server.py</a></p>
 <p>Propagon as a partner of another simulator.</p>
 <p>ns-3, OMNeT++ or any other program simulates its part, and asks Propagon whenever it needs a channel or has a packet for the radio network. The other simulator leads: its clock counts, and Propagon follows to the times it names.</p>
 <h2 id="contents">Contents</h2>
@@ -571,7 +573,7 @@
     packets: np.ndarray = lambda: np.zeros(0, RECORD)(),
     flow_names: list = list()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/cosim/server.py#L137">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/cosim/server.py#L137">source</a></p>
 <p>What came out of a <a href="#CoSimulation"><code>CoSimulation</code></a>. <code>program</code>: name of the other simulator; <code>time</code>: up to when the network was simulated (s); <code>asked</code>: how often it asked for what; <code>seconds</code>: how long the whole run took, and how much of it Propagon needed for its answers; <code>packets</code>: the packets of the other simulator that have left the network, an array with <code>time</code> and <code>delay</code> (s), <code>phone</code>, <code>size</code> (bytes), <code>flow</code> (its number), <code>uplink</code> and <code>dropped</code>; <code>network</code>: the result of the network, such as <a href="../../api/propagon.stack.driver/#StackResult"><code>propagon.stack.StackResult</code></a>; <code>output</code>: what the other simulator printed; <code>returncode</code>: of its process.</p>
 <div class="api-meth">
 <h3 class="api-m" id="CoSimulationResult.flows">flows</h3>
@@ -587,7 +589,7 @@
     flows: dict | None = None,
     patience: float = 10.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/cosim/server.py#L179">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/cosim/server.py#L179">source</a></p>
 <p>Propagon together with another simulator.</p>
 <p><code>channel</code>: what the other simulator gets when it asks for the channel between two of its nodes: a <a href="../../api/propagon.cosim.channel/#RayTracedChannel"><code>propagon.cosim.RayTracedChannel</code></a>, <a href="../../api/propagon.cosim.channel/#StatisticalChannel"><code>propagon.cosim.StatisticalChannel</code></a> or <a href="../../api/propagon.cosim.channel/#FunctionChannel"><code>propagon.cosim.FunctionChannel</code></a>. <code>network</code>: what carries its IP packets between a gateway and phones, a 5G network with all its protocols: <a href="../../api/propagon.stack.bench/#ProtocolBench"><code>propagon.stack.ProtocolBench</code></a>, <a href="../../api/propagon.stack.drive/#DriveTest"><code>propagon.stack.DriveTest</code></a> or <a href="../../api/propagon.cosim.cells/#LiveCells"><code>propagon.cosim.LiveCells</code></a>, whose phones are where the other simulator moves them; its <code>duration</code> is the longest time it can simulate. <code>flows</code>: name -&gt; 5QI or <a href="../../api/propagon.stack.bearers/#BearerConfig"><code>propagon.stack.BearerConfig</code></a> of the packets, by default one flow with 5QI 9. <code>patience</code>: a packet that has not come out after this time (s) counts as lost.</p>
 <p><code>run</code> starts the other simulator and works for it until it ends, <code>serve</code> waits for one that is started by hand. A simulator in the same process can call <code>answer</code>, which takes and gives messages (<a href="../../api/propagon.cosim.wire/"><code>propagon.cosim.wire</code></a>), for example through <code>Client(exchange=cosim.answer)</code>.</p>
@@ -612,7 +614,7 @@
 <p>Start the other simulator with <code>command</code> (a list of strings) in the folder <code>cwd</code> and work for it until it ends. <code>env</code>: more variables for its environment; <code>echo</code>: print its output while it comes; <code>timeout</code>: stop it after this time (s). One co-simulation is one run: make a new one for the next.</p>
 </div>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/cosim/server.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.cosim/"><span>Previous</span>propagon.cosim</a><a class="next" href="../../api/propagon.cosim.channel/"><span>Next</span>channel</a></nav>

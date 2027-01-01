@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">iterative</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.link/">propagon.link</a><span>/</span>Receivers</p>
 <h1 class="mod">propagon.link.iterative</h1>
-<p class="crumb-mod"><code>from propagon.link import iterative</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/iterative.py">propagon/link/iterative.py</a></p>
+<p class="crumb-mod"><code>from propagon.link import iterative</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/iterative.py">propagon/link/iterative.py</a></p>
 <p>Iterative MIMO receivers (Link 3.3): EP and MMSE-PIC detection, priors, IDD.</p>
 <p>For <code>y = H x + n</code> on each resource element (<code>n_rx</code> antennas, <code>n_streams</code> unit-energy symbols, complex noise of variance <code>n0</code> per antenna) the detectors here return LLRs <code>ln P(b=0)/P(b=1)</code> of shape <code>(n_re, n_streams, bits per symbol)</code>, as <a href="../../api/propagon.link.detection/#detect"><code>propagon.link.detect</code></a> does:</p>
 <ul><li><a href="#ep_detect"><code>ep_detect</code></a> - expectation propagation (Cespedes, Olmos, Sanchez-Fernandez and Santamaria, IEEE Trans. Commun. 2014) on the real-valued model: each real symbol gets a Gaussian approximation whose mean and variance are matched, with damping <code>beta</code>, to its posterior on the PAM levels.  LLRs come from the final cavity (extrinsic) Gaussians.  QAM only.</li><li><a href="#mmse_pic_detect"><code>mmse_pic_detect</code></a> - soft-input soft-output MMSE with parallel interference cancellation (Studer, Fateh and Seethaler, IEEE JSSC 2011).  Prior LLRs give soft symbols and their variances; each stream sees the others cancelled and an MMSE filter on the rest. One inverse per resource element (Sherman-Morrison gives every stream's filter from it). <code>n_iter &gt; 1</code> repeats the detector with its own a-posteriori LLRs as the new prior.  The demapper works on the a-posteriori symbol logits (prior included, also inside max-log); the output is extrinsic: that minus the prior.  With no prior it is soft-output LMMSE.</li><li><a href="#ml_detect"><code>ml_detect</code></a> - maximum likelihood with bit priors, max-log or exact.</li></ul>
@@ -574,7 +576,7 @@
 <div class="api-obj">
 <h2 id="LDPCBlock" class="api-h"><span class="k">class</span>LDPCBlock</h2>
 <div class="api-sig"><b>LDPCBlock</b>(k: int, e: int, qm: int, bg: int, Z: int, n_filler: int, K: int, N: int)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/iterative.py#L258">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/iterative.py#L258">source</a></p>
 <p>One 5G LDPC code block of <code>k</code> information bits rate-matched to <code>e</code> bits (<code>qm</code> per symbol): base graph from <a href="../../api/propagon.link.sch/#base_graph"><code>propagon.link.base_graph</code></a>, no CRC, redundancy version 0.</p>
 <div class="api-meth">
 <h3 class="api-m" id="LDPCBlock.rate"><span class="k">property</span>rate</h3>
@@ -598,25 +600,25 @@
 <div class="api-obj">
 <h2 id="points" class="api-h"><span class="k">def</span>points</h2>
 <div class="api-sig"><b>points</b>(scheme: str)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/iterative.py#L48">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/iterative.py#L48">source</a></p>
 <p>Constellation points <code>(M,)</code> and labels <code>(M, q)</code> (int8, MSB first).</p>
 </div>
 <div class="api-obj">
 <h2 id="symbol_logits" class="api-h"><span class="k">def</span>symbol_logits</h2>
 <div class="api-sig"><b>symbol_logits</b>(prior, scheme: str) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/iterative.py#L58">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/iterative.py#L58">source</a></p>
 <p>Bit priors <code>(..., q)</code> (LLR <code>ln P0/P1</code>) to symbol logits <code>(..., M)</code> (up to a constant).</p>
 </div>
 <div class="api-obj">
 <h2 id="soft_symbols" class="api-h"><span class="k">def</span>soft_symbols</h2>
 <div class="api-sig"><b>soft_symbols</b>(logits, scheme: str)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/iterative.py#L68">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/iterative.py#L68">source</a></p>
 <p>Mean <code>E[x]</code> and variance <code>E|x - E[x]|^2</code> of the symbol under <code>logits (..., M)</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="logits_to_llr" class="api-h"><span class="k">def</span>logits_to_llr</h2>
 <div class="api-sig"><b>logits_to_llr</b>(logits, scheme: str, method: str = 'maxlog') -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/iterative.py#L79">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/iterative.py#L79">source</a></p>
 <p>Symbol logits <code>(..., M)</code> to bit LLRs <code>(..., q)</code> (<code>"maxlog"</code> or <code>"exact"</code>).</p>
 </div>
 <div class="api-obj">
@@ -630,7 +632,7 @@
     method: str = 'maxlog',
     max_hypotheses: int = 1 &lt;&lt; 16
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/iterative.py#L117">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/iterative.py#L117">source</a></p>
 <p>ML LLRs <code>(n, U, q)</code> with optional bit priors <code>(n, U, q)</code>; <code>method</code> maxlog or exact.</p>
 <p>The output is a-posteriori minus prior (extrinsic), so with <code>prior=None</code> it equals <a href="../../api/propagon.link.detection/#detect"><code>propagon.link.detect</code></a> with <code>method="ml"</code>.</p>
 </div>
@@ -648,7 +650,7 @@
     prior_var: float | None = None,
     eps: float = 1e-12
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/iterative.py#L167">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/iterative.py#L167">source</a></p>
 <p>Expectation propagation LLRs <code>(n, U, q)</code> (or symbol logits <code>(n, U, M)</code>).</p>
 <p><code>n_iter</code> cavity computations (<code>n_iter - 1</code> updates); each update keeps the fraction <code>beta</code> of the old precision and mean (0 = no damping); updates that would give a negative precision are skipped.  <code>prior_var</code> is the starting variance of each real symbol (default its energy, <code>1/2</code> per dimension for unit-energy QAM).  <code>method</code> turns symbol logits into bit LLRs (maxlog or exact).</p>
 </div>
@@ -664,14 +666,14 @@
     method: str = 'maxlog',
     return_symbols: bool = False
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/iterative.py#L222">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/iterative.py#L222">source</a></p>
 <p>SISO MMSE-PIC LLRs <code>(n, U, q)</code> (extrinsic) from bit priors <code>(n, U, q)</code> or none.</p>
 <p><code>return_symbols</code> gives the equalised symbols and their noise variances <code>(n, U)</code> of the last iteration instead.</p>
 </div>
 <div class="api-obj">
 <h2 id="ldpc_block" class="api-h"><span class="k">def</span>ldpc_block</h2>
 <div class="api-sig"><b>ldpc_block</b>(k: int, e: int, qm: int, bg: int | None = None) -&gt; LDPCBlock</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/iterative.py#L321">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/iterative.py#L321">source</a></p>
 <p>An <a href="#LDPCBlock"><code>LDPCBlock</code></a> for <code>k</code> information bits on <code>e</code> coded bits.</p>
 </div>
 <div class="api-obj">
@@ -690,7 +692,7 @@
     first: str = 'lmmse',
     method: str = 'maxlog'
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/iterative.py#L334">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/iterative.py#L334">source</a></p>
 <p>Iterative detection and decoding of one code block per stream.</p>
 <p><code>y</code> <code>(B, n_re, R)</code>, <code>H</code> <code>(B, n_re, R, U)</code>, noise <code>n0</code> (scalar or <code>(B,)</code>); stream <code>u</code> of block <code>b</code> carries one codeword of <code>code</code> (<code>code.e = n_re * q</code> bits, symbol by symbol, most significant bit first).  Returns <code>(bits (B, U, k), llr (B, U, k))</code>.</p>
 <p><code>n_idd</code> detector passes; the first is <code>first</code> (<code>"lmmse"</code> or <code>"ep"</code>), the rest MMSE-PIC with the decoder's <code>feedback</code> (<code>"aposteriori"</code> or <code>"extrinsic"</code>) LLRs as prior.  The decoder keeps its check messages between passes unless <code>reset</code>.</p>
@@ -698,20 +700,20 @@
 <div class="api-obj">
 <h2 id="rayleigh_mimo" class="api-h"><span class="k">def</span>rayleigh_mimo</h2>
 <div class="api-sig"><b>rayleigh_mimo</b>(B: int, n_re: int, n_rx: int, n_tx: int, rng=None) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/iterative.py#L381">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/iterative.py#L381">source</a></p>
 <p>IID Rayleigh block fading <code>(B, n_re, n_rx, n_tx)</code>: one matrix per block, unit power.</p>
 </div>
 <div class="api-obj">
 <h2 id="transmit_blocks" class="api-h"><span class="k">def</span>transmit_blocks</h2>
 <div class="api-sig"><b>transmit_blocks</b>(code: LDPCBlock, scheme: str, B: int, U: int, rng=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/iterative.py#L388">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/iterative.py#L388">source</a></p>
 <p>Random information bits <code>(B, U, k)</code> and their symbols <code>(B, n_re, U)</code>.</p>
 </div>
 <h2 id="constants">Constants</h2>
 <table class="api-list"><tbody>
 <tr id="LLR_CLIP"><td><code>LLR_CLIP</code></td><td><code>40.0</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/link/iterative.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.link.detection/"><span>Previous</span>detection</a><a class="next" href="../../api/propagon.link.neural/"><span>Next</span>neural</a></nav>

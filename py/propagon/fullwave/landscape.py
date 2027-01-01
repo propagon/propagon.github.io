@@ -354,6 +354,9 @@ def _towards(ter, ground, fc, tx, rx, height, i, out, detail, rough):
     last = max(last, float(s[1:][np.diff(way) <= 0].max(initial=0.0)))          # and slopes that send it to the receiver
     reach = min(max(1.25 * last + 50, 5 * height / max(slope, 0.02), 40 * lam, 200.0), edge)
     s, z = terrain_slice(ter, rx[:2], az, reach, max(4 * lam + height, 2 * step))
+    if sc > edge - max(0.05 * edge, 10 * step):                                # the map ends on the way up: level ground beyond it, or the loss would
+        more = np.arange(step, max(0.3 * edge, 20 * step), step)               # follow from the open end of the hill
+        s, z, reach = np.r_[s, s[-1] + more], np.r_[z, np.full(len(more), z[-1])], reach + more[-1]
     w = TerrainWave(s, z, fc, height, ground=ground, radius=ter.radius, detail=detail, length=reach, roughness=rough)
     base = rx[2] - height - float(w.surface(0.0))
     xt, zt = (np.atleast_1d(np.asarray(v, float)) for v in w._plane(dist, tx[2] - base))

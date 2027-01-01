@@ -1,4 +1,4 @@
-<p class="crumb-mod"><code>from propagon import uncertainty</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/uncertainty.py">propagon/uncertainty.py</a></p>
+<p class="crumb-mod"><code>from propagon import uncertainty</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/uncertainty.py">propagon/uncertainty.py</a></p>
 <p>How uncertain a result is (error bars).</p>
 <p>Two different things make a simulated number uncertain, and Propagon never adds them up silently:</p>
 <ul><li><b>Random runs</b> (<code>kind="runs"</code>). Another seed gives another number: fewer users, drops or transport blocks, a wider interval. More runs make it as narrow as you like. It says how well the *simulation* is known, not how close it is to the real world. <a href="#proportion_interval"><code>proportion_interval</code></a> for error rates, <a href="#mean_interval"><code>mean_interval</code></a> for one value per independent repeat, <a href="#paired_difference"><code>paired_difference</code></a> for two variants run with the same seeds, <a href="#pooled_interval"><code>pooled_interval</code></a> for anything else, such as a percentile over pooled users.</li><li><b>Model error</b> (<code>kind="model"</code>). The real level at a place differs from the prediction. More runs do not make it smaller. A <a href="#ModelError"><code>ModelError</code></a> states it: a mean and a spread in dB, and where they come from. The 3GPP models carry theirs, the shadow fading of the scenario (<a href="#ModelError.from_scenario"><code>ModelError.from_scenario</code></a>). A ray tracer has none of its own. It has to come from a comparison with measurements (<a href="#ModelError.from_comparison"><code>ModelError.from_comparison</code></a>), so Propagon asks for it and does not assume one.</li></ul>
@@ -34,7 +34,7 @@ bars.probability(rx_dbm=-100)                                  # per point: chan
     kind: str = 'runs',
     note: str = ''
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/uncertainty.py#L47">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/uncertainty.py#L47">source</a></p>
 <p>A number with its interval <code>low</code> to <code>high</code> at confidence <code>level</code>.</p>
 <p><code>kind</code> says what the interval covers: <code>"runs"</code> (the spread between random runs) or <code>"model"</code> (the error of the model against the real world). <code>n</code> is the number of independent repeats or draws behind it. Without an interval <code>low</code> and <code>high</code> are NaN, and <code>note</code> says why.</p>
 <div class="api-meth">
@@ -58,7 +58,7 @@ bars.probability(rx_dbm=-100)                                  # per point: chan
     source: str = '',
     note: str = ''
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/uncertainty.py#L232">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/uncertainty.py#L232">source</a></p>
 <p>How far a predicted level is from the real one, in dB.</p>
 <p><code>mean_db</code> is the average of prediction minus measurement (positive: the prediction is too strong) and <code>sd_db</code> the spread around it from point to point. Both take one number, or a pair <code>(with line of sight, without)</code>. Neighbouring points err alike: <code>corr_distance_m</code> is the distance at which the correlation has fallen to 1/e (also a pair). <code>site_correlation</code> is the share that all base stations have in common at a point, because it comes from the surroundings of the phone.</p>
 <p><code>place_db</code> is the spread of the average error from place to place, found over <code>places</code> places. An error measured in one place says nothing about it. <code>source</code> names the comparison, and <code>n</code> its number of points.</p>
@@ -108,7 +108,7 @@ bars.probability(rx_dbm=-100)                                  # per point: chan
     no_signal: float = 0.0,
     info: dict = dict()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/uncertainty.py#L458">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/uncertainty.py#L458">source</a></p>
 <p>Error bars of a map: <code>draws</code> possible real levels at every point, made from the map and a <a href="#ModelError"><code>ModelError</code></a>.</p>
 <p><code>low_dbm</code> and <code>high_dbm</code> bound the received power of the best server at every point with probability <code>level</code>, <code>low_sinr_db</code> and <code>high_sinr_db</code> its SINR (arrays of the shape of the map, NaN where it has no points). They are bands for one point at a time. For an area use <a href="{{docs}}api/propagon.coverage/"><code>coverage</code></a>: its interval takes into account that neighbouring points err alike.</p>
 <p>A point without any path stays without signal: no error in dB can bring it back. <code>no_signal</code> is their share.</p>
@@ -137,27 +137,27 @@ bars.probability(rx_dbm=-100)                                  # per point: chan
 <div class="api-obj">
 <h2 id="student_t" class="api-h"><span class="k">def</span>student_t</h2>
 <div class="api-sig"><b>student_t</b>(level: float, dof: float) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/uncertainty.py#L110">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/uncertainty.py#L110">source</a></p>
 <p>Half width of the central interval that holds <code>level</code> of Student's t distribution with <code>dof</code> degrees of freedom (<code>dof=math.inf</code>: the normal distribution).</p>
 </div>
 <div class="api-obj">
 <h2 id="proportion_interval" class="api-h"><span class="k">def</span>proportion_interval</h2>
 <div class="api-sig"><b>proportion_interval</b>(k, n, level: float = 0.95) -&gt; tuple</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/uncertainty.py#L126">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/uncertainty.py#L126">source</a></p>
 <p><code>(low, high)</code> of a rate of <code>k</code> out of <code>n</code> independent trials (Wilson score interval; arrays allowed).</p>
 <p>Unlike <code>k / n</code> plus or minus a standard error it stays right for rates close to 0 and 1: with no error in 100 blocks the block error rate is between 0 and 3.7 %, and not "0". <code>n = 0</code> gives 0 to 1.</p>
 </div>
 <div class="api-obj">
 <h2 id="mean_interval" class="api-h"><span class="k">def</span>mean_interval</h2>
 <div class="api-sig"><b>mean_interval</b>(values, level: float = 0.95) -&gt; Estimate</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/uncertainty.py#L144">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/uncertainty.py#L144">source</a></p>
 <p>Mean of one value per *independent* repeat, with its Student t interval.</p>
 <p>A repeat is a whole simulation with its own seed. The users of one simulation are not repeats: they share the cells and the interference, thus they are not independent of each other. Repeats that all give the same value, such as an error rate of 0, show no spread and get no interval: rare errors need more of them, not the claim that there are none.</p>
 </div>
 <div class="api-obj">
 <h2 id="paired_difference" class="api-h"><span class="k">def</span>paired_difference</h2>
 <div class="api-sig"><b>paired_difference</b>(a, b, level: float = 0.95) -&gt; Estimate</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/uncertainty.py#L166">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/uncertainty.py#L166">source</a></p>
 <p>Mean of <code>a - b</code> over repeats in which both variants ran with the same seeds (<code>a[j]</code> and <code>b[j]</code> belong together). Users, shadowing and fading are then the same for both, and most of the spread between the repeats cancels: a much narrower interval than that of two separate means. If it does not contain 0, the difference is more than chance at this <code>level</code>.</p>
 </div>
 <div class="api-obj">
@@ -168,22 +168,22 @@ bars.probability(rx_dbm=-100)                                  # per point: chan
     level: float = 0.95,
     bounds: tuple = (-math.inf, math.inf)
 ) -&gt; Estimate</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/uncertainty.py#L177">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/uncertainty.py#L177">source</a></p>
 <p><code>statistic(repeats)</code> with an interval over the independent <code>repeats</code> (a list, for example one entry per drop).</p>
 <p>For numbers that are not a mean over the repeats, such as a percentile of the pooled users. The value comes from all repeats together, and the half width from the spread of <code>statistic([one repeat])</code> (Student t). For a mean over equal repeats it is exactly <a href="#mean_interval"><code>mean_interval</code></a>. <code>bounds</code> cuts the interval to possible values, such as <code>(0, 1)</code>.</p>
 </div>
 <div class="api-obj">
 <h2 id="rare_rate_interval" class="api-h"><span class="k">def</span>rare_rate_interval</h2>
 <div class="api-sig"><b>rare_rate_interval</b>(rates, largest: float = 1.0, level: float = 0.95) -&gt; tuple</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/uncertainty.py#L197">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/uncertainty.py#L197">source</a></p>
 <p><code>(low, high)</code> of the mean of one error rate per independent repeat, when a few bad repeats make most of the errors, as deep fades do for bit errors. <code>rates</code> has the repeats along its first axis.</p>
 <p>The usual interval is then far too narrow, because the worst repeats have most often not been seen yet. Here the mean follows a gamma distribution, and the upper end adds one more repeat with the rate <code>largest</code> (0.5 for bit errors): the idea of Fay and Feuer (Statistics in Medicine 16, 1997), with the variance of the sample. It errs on the wide side. NaN with a single repeat.</p>
 </div>
 <div class="api-obj">
 <h2 id="measured_errors" class="api-h"><span class="k">def</span>measured_errors</h2>
 <div class="api-sig"><b>measured_errors</b>() -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/uncertainty.py#L405">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/uncertainty.py#L405">source</a></p>
 <p>Errors against real measurements that Propagon's own comparisons found, as <a href="#ModelError"><code>ModelError</code></a> by name.</p>
 <p><code>source</code> and <code>note</code> say what was measured, where and in which band. None of them is ever chosen for you: an error holds for the kind of place, the frequencies and the model it was measured with.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>

@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">aqm</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.stack/">propagon.stack</a><span>/</span>Internet and applications</p>
 <h1 class="mod">propagon.stack.aqm</h1>
-<p class="crumb-mod"><code>from propagon.stack import aqm</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/aqm.py">propagon/stack/aqm.py</a></p>
+<p class="crumb-mod"><code>from propagon.stack import aqm</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/stack/aqm.py">propagon/stack/aqm.py</a></p>
 <p>Queues of the radio bearers.</p>
 <p>The base station's queue is where the packets of a download wait for the radio. Without a limit it takes everything a sender offers, and every other packet of the bearer waits behind it. <a href="#QueueConfig"><code>QueueConfig</code></a> gives a bearer a limit and an active queue management:</p>
 <ul><li><code>"codel"</code>: CoDel (RFC 8289) drops packets from the head of the queue when they have waited too long for too long;</li><li><code>"l4s"</code>: packets of senders that understand it are marked instead, the more the longer the queue is (RFC 9332 Section 4, native L4S marking; TS 38.300 Clause 16.16 for the base station).</li></ul>
@@ -568,14 +570,14 @@
     interval: float = 0.1,
     ramp: tuple = (0.005, 0.015)
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/aqm.py#L27">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/stack/aqm.py#L27">source</a></p>
 <p>The queue of a bearer at its transmitting end. <code>limit</code>: bytes that may wait, more are dropped; <code>aqm</code>: None, <code>"codel"</code> or <code>"l4s"</code>.</p>
 <p>CoDel: a packet may wait <code>target</code> seconds; when all packets of an <code>interval</code> (s) have waited longer it drops one, then more and more often. Packets that allow marks (ECN) are marked instead. L4S: packets of senders that ask for it are marked with a probability that rises from 0 to 1 between the two waiting times <code>ramp</code> (s); the others are treated as in CoDel.</p>
 </div>
 <div class="api-obj">
 <h2 id="BearerQueue" class="api-h"><span class="k">class</span>BearerQueue</h2>
 <div class="api-sig"><b>BearerQueue</b>(config: QueueConfig, header: int = 0, seed: int = 0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/stack/aqm.py#L48">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/stack/aqm.py#L48">source</a></p>
 <p>The state of a <a href="#QueueConfig"><code>QueueConfig</code></a>; the PDCP entity asks it about every packet. <code>header</code>: bytes in front of the IP header (SDAP).</p>
 <div class="api-meth">
 <h3 class="api-m" id="BearerQueue.admit">admit</h3>
@@ -586,7 +588,7 @@
 <p>A packet reaches the head of the queue: the packet, perhaps with a mark, or None to drop it.</p>
 </div>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/stack/aqm.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.stack.congestion/"><span>Previous</span>congestion</a><a class="next" href="../../api/propagon.stack.quality/"><span>Next</span>quality</a></nav>

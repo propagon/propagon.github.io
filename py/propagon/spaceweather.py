@@ -259,14 +259,25 @@ def rician_factor(m):
         return q / (1 - q)
 
 
-def fade_margin(m: float, outage: float = 0.01, span: float = 0.0) -> float:
-    """dB by which the power falls below its mean during the share ``outage`` of the time, for a scintillation index ``m``.
+def fade_margin(m: float, outage: float = 0.01, span: float = 0.0, mixed: bool = False, ideal: bool = False) -> float:
+    """Reserve in dB with which no more than the share ``outage`` is lost to fading, for a scintillation index ``m``.
 
-    ``span``: how long a block of the code lasts, times the width of the spectrum (:func:`spectral_broadening`). A block that lasts as long as several
-    fades needs less reserve: at the low rates of deep space its mean power decides, and the result is the margin that this mean keeps in all but the share
-    ``outage`` (0.001 to 0.1) of the blocks. 0: the fades are longer than a block."""
+    ``span`` 0: every fade lasts longer than a block of the code. The result is how far the power falls below its mean during that share of the time.
+
+    ``span`` above 0: how long a block lasts, times the width of the spectrum (:func:`spectral_broadening`). The reserve is then what the turbo code of Mars
+    orbiters needs (CCSDS 131.0-B, rate 1/6, 8920 bits), for an ``outage`` of 0.001 to 0.5. One deep fade inside a block is enough to lose it. A block about as long as a
+    fade therefore needs even more than the slow fades above, and the reserve only shrinks when a block lasts much longer than a fade.
+
+    ``mixed``: an interleaver spreads the bits of every block over the whole ``span``. This needs much less. For the interleaver of the standard of April 2026 (CCSDS 131.0-B-6) the
+    span is that of one block; mixing over a longer time is not in any radio standard.
+
+    The receiver never loses the phase. It knows the mean strength of each block; an ``ideal`` one also follows the strength from bit to bit, which saves up to about 1.5 dB.
+
+    The values come from a table that ``tools/make_fade_table.py`` computes with a decoder for this code. Chance moves them by 0.2 dB (rms) for an ``outage`` of 0.01 and by 0.3 dB for
+    0.001. In the channel and with the receiver of JPL's own simulation (research poster R21271p, 2021) the decoder loses the same share of blocks within 2 percentage points on average and 6 at
+    most. The spectrum used here has another shape than JPL's, and the same share needs about half a dB less."""
     if span > 0:
-        return fade_margin(m, outage) * float(_margin_left(m, span, outage))
+        return fade_margin(m) * float(_in_block(m, span, outage, mixed, ideal))
     m = min(float(m), 1.0)
     if m < 1e-3:
         return 0.0
@@ -284,29 +295,34 @@ def fade_margin(m: float, outage: float = 0.01, span: float = 0.0) -> float:
 @functools.lru_cache(maxsize=1)
 def _fade_table():
     q = json.loads((Path(__file__).parent / "data" / "fade_margin.json").read_text(encoding="utf-8"))
-    return tuple(np.array(q[k], float) for k in ("index", "span", "outage", "left"))
+    return {k: np.array(v, float) for k, v in q.items() if k != "about"}
 
 
-def _margin_left(m, span, outage=0.01):
-    """Part of the margin in dB that is left for the mean over a block (tools/make_fade_table.py). Arrays of ``m`` and ``span``."""
-    index, spans, outages, left = _fade_table()
+def _in_block(m, span, outage=0.01, mixed=False, ideal=False):
+    """Reserve for fades that a block of the code sees, over ``fade_margin(m)``, which is that for slow ones and 1 % lost (tools/make_fade_table.py). Arrays of ``m`` and ``span``."""
+    q = _fade_table()
+    index, spans, shares, table = q["index"], q["span"], np.log(q["outage"]), q[("mixed" if mixed else "plain") + ("_ideal" if ideal else "_usual")]
+    lost = math.log(min(outage, 0.5))
+    a = int(np.clip(np.searchsorted(shares, lost) - 1, 0, len(shares) - 2))
+    o = (lost - shares[a]) / (shares[a + 1] - shares[a])                             # below the first share it goes on along the same line
+    table = table[a] * (1 - o) + table[a + 1] * o
     m, span = np.broadcast_arrays(np.asarray(m, float), np.maximum(np.asarray(span, float), 1e-9))
-    o = np.interp(math.log(outage), np.log(outages), np.arange(len(outages)))
-    a = min(int(o), len(outages) - 2)
-    table = left[a] * (a + 1 - o) + left[a + 1] * (o - a)
-    long = np.sqrt(np.minimum(spans[-1] / span, 1.0))                                # many fades: it falls with the root of the time
     u = np.interp(np.log(span), np.log(spans), np.arange(len(spans)))
     i = np.interp(np.clip(m, 0, 1), index, np.arange(len(index)))
     j, k = np.minimum(i.astype(int), len(index) - 2), np.minimum(u.astype(int), len(spans) - 2)
     p, q = i - j, u - k
-    return long * ((1 - p) * ((1 - q) * table[j, k] + q * table[j, k + 1]) + p * ((1 - q) * table[j + 1, k] + q * table[j + 1, k + 1]))
+    return (1 - p) * ((1 - q) * table[j, k] + q * table[j, k + 1]) + p * ((1 - q) * table[j + 1, k] + q * table[j + 1, k + 1])
 
 
 def spectral_broadening(fc, sun_angle):
     """Width in Hz that holds half of the power of a carrier after its way past the Sun, a rough upper value.
 
     From four numbers of the DSN handbook (module 106): at 8.4 GHz 14 Hz at 0.6 degrees, 2 Hz at 1 degree and 1 Hz at 2 degrees;
-    at 32 GHz 2 Hz at 0.6 degrees. In between straight lines in logarithms."""
+    at 32 GHz 2 Hz at 0.6 degrees. In between straight lines in logarithms.
+
+    Single days can be calmer. At 0.76 degrees and 8.4 GHz, where this curve gives 5.7 Hz, Mars Global Surveyor had 2.2 Hz and the Viking orbiters 3 to 4 Hz; at 32 GHz it was 0.43 Hz
+    at 0.94 degrees (curve 0.36) and 0.04 Hz at 1.75 degrees (0.16), all from IPN Progress Report 42-142C. A narrower spectrum means longer fades, and a code that sends its bits
+    in order then needs more reserve."""
     lb = np.interp(np.log(np.asarray(sun_angle, float)), np.log([0.6, 1.0, 2.0, 6.0]), np.log([14.0, 2.0, 1.0, 0.33]))
     b = np.exp(lb) * (np.asarray(fc, float) / 8.42e9) ** (math.log(2 / 14) / math.log(32 / 8.42))
     return float(b) if np.ndim(b) == 0 else b
@@ -504,9 +520,9 @@ def mars_ionosphere(zenith_angle: float = 45.0, time: str = "morning", season: s
     ``storm``: energetic particles from the Sun. 1 stands for September 2017, when the radar of Mars Express at 3 to 5 MHz was blind
     for 10 days: a layer of 1e10 electrons per m3 at 90 km that reaches down to 60 km (Sanchez-Cano et al., J. Geophys. Res. Space
     Phys. 124, 2019). The other values scale its density. It lies over the whole planet, day and night. That layer takes 2.9 dB at 20 MHz straight up, but in
-    the same storm the radar SHARAD measured 9.5 +- 3.3 dB there. The rest is put on electrons that the fastest protons make further down: an even layer
-    between the heights ``deep`` in km. Nobody measured these heights, and at 400 MHz they decide: straight up it loses 0.03 dB with (50, 60),
-    0.3 dB with the default and 1.6 dB with (20, 35), and four to five times as much at 10 degrees. ``None`` leaves these electrons out.
+    the same storm the radar SHARAD lost its echo, which takes at least 9.5 +- 3.3 dB one way. The model is set to these 9.5 dB, and the real loss may have been larger. What the layer lacks
+    is put on electrons that the fastest protons make further down: an even layer between the heights ``deep`` in km. Nobody measured these heights, and at 400 MHz they decide:
+    straight up it loses 0.03 dB with (50, 60), 0.3 dB with the default and 1.6 dB with (20, 35), and four to five times as much at 10 degrees. ``None`` leaves these electrons out.
 
     ``activity``: F10.7 as in :func:`solar_flux`; MAVEN measured in years with few spots, about 75. The peak grows with its power 0.26
     and the lower layer with 0.46 (Fox and Yeager, Icarus 200, 2009): 200 gives 29 and 57 % more electrons there.

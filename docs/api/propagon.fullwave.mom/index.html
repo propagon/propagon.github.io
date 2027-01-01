@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">fullwave.mom</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon/">propagon</a><span>/</span>Full-wave solver</p>
 <h1 class="mod">propagon.fullwave.mom</h1>
-<p class="crumb-mod"><code>from propagon.fullwave import mom</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/fullwave/mom.py">propagon/fullwave/mom.py</a></p>
+<p class="crumb-mod"><code>from propagon.fullwave import mom</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/fullwave/mom.py">propagon/fullwave/mom.py</a></p>
 <p>Method of moments with triangles (RWG functions).</p>
 <p>The unknowns are the electric current <code>J</code> on every surface and, on dielectric bodies, the magnetic current <code>M</code>. Each interior edge of the mesh carries one Rao-Wilton-Glisson function (Rao, Wilton and Glisson, "Electromagnetic scattering by surfaces of arbitrary shape", IEEE Trans. Antennas Propag. 30(3), 1982), tested with the same functions (Galerkin):</p>
 <ul><li>perfect conductors, open or closed, wires as narrow strips and junctions of several sheets: electric-field integral equation (EFIE);</li><li>closed perfect conductors without ports: combined-field equation (CFIE), free of interior resonances;</li><li>closed homogeneous dielectric bodies with loss, next to conductors: the PMCHWT equations (Poggio-Miller-Chang-Harrington-Wu-Tsai);</li><li>an infinite conducting ground plane <code>z = 0</code> by image theory.</li></ul>
@@ -566,7 +568,7 @@
 <div class="api-obj">
 <h2 id="Body" class="api-h"><span class="k">class</span>Body</h2>
 <div class="api-sig"><b>Body</b>(vertices: np.ndarray, faces: np.ndarray, material: object = None, name: str = '')</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/fullwave/mom.py#L37">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/fullwave/mom.py#L37">source</a></p>
 <p>A surface mesh: <code>vertices (V, 3)</code> in metres and <code>faces (F, 3)</code>.</p>
 <p><code>material=None</code> is a perfect conductor (open or closed). Otherwise the body is a closed, homogeneous dielectric: a complex relative permittivity (<code>eps' - j eps''</code>), a <a href="../../api/propagon.materials/#Material"><code>Material</code></a> or the name of one.</p>
 <div class="api-meth">
@@ -584,7 +586,7 @@
 <div class="api-obj">
 <h2 id="Port" class="api-h"><span class="k">class</span>Port</h2>
 <div class="api-sig"><b>Port</b>(edges: list, direction: tuple, name: str = '')</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/fullwave/mom.py#L77">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/fullwave/mom.py#L77">source</a></p>
 <p>A delta-gap feed across mesh edges.</p>
 <p><code>edges</code>: list of point pairs <code>(a, b)</code> in metres, each an edge of the mesh (or, with a ground plane, an edge that stands on it). <code>direction</code>: the direction of positive current through the gap.</p>
 <div class="api-meth">
@@ -596,7 +598,7 @@
 <div class="api-obj">
 <h2 id="Factor" class="api-h"><span class="k">class</span>Factor</h2>
 <div class="api-sig"><b>Factor</b>(Z)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/fullwave/mom.py#L95">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/fullwave/mom.py#L95">source</a></p>
 <p>A system matrix ready for many right-hand sides: LU factors with SciPy when it is installed, else the inverse.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Factor.solve">solve</h3>
@@ -607,7 +609,7 @@
 <div class="api-obj">
 <h2 id="Model" class="api-h"><span class="k">class</span>Model</h2>
 <div class="api-sig"><b>Model</b>(bodies, ports=(), ground: bool = False, tol: float | None = None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/fullwave/mom.py#L378">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/fullwave/mom.py#L378">source</a></p>
 <p>Bodies, ports and an optional ground plane, ready to solve.</p>
 <p><code>bodies</code>: one or more <a href="#Body"><code>Body</code></a>. All perfect conductors are joined into one mesh (vertices closer than <code>tol</code> metres are merged, so parts that share edges are connected); every dielectric body is separate and must not touch the others. <code>ports</code>: <a href="#Port"><code>Port</code></a> list. <code>ground=True</code> adds a perfectly conducting plane at <code>z = 0</code>; everything is above it.</p>
 <div class="api-meth">
@@ -654,7 +656,7 @@
 <div class="api-obj">
 <h2 id="Solution" class="api-h"><span class="k">class</span>Solution</h2>
 <div class="api-sig"><b>Solution</b>(model: Model, fc: float, x: np.ndarray, excitations: list = list())</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/fullwave/mom.py#L690">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/fullwave/mom.py#L690">source</a></p>
 <p>Currents of a <a href="#Model"><code>Model</code></a> at one frequency: <code>x (unknowns, K)</code>, one column per port or incident wave.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Solution.k"><span class="k">property</span>k</h3>
@@ -711,7 +713,7 @@
 <table class="api-list"><tbody>
 <tr id="ETA0"><td><code>ETA0</code></td><td><code>4e-07 * np.pi * SPEED_OF_LIGHT</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/mom.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.fullwave.mie/"><span>Previous</span>fullwave.mie</a><a class="next" href="../../api/propagon.fullwave.overland/"><span>Next</span>fullwave.overland</a></nav>

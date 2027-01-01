@@ -48,7 +48,7 @@ CHANGELOGS = {"core": ("CHANGELOG.md", "https://github.com/propagon/propagon/blo
 
 # The release that is being prepared: None until its number is set, then for example "9.4". In the list below its
 # tutorials have the release NEXT.
-NEXT = None
+NEXT = "9.4"
 
 # (id, product line, release, title, scripts, docs page, live demo)
 TUTORIALS = [
@@ -174,7 +174,7 @@ TUTORIALS = [
 POINTS = {
     "studies": r"propagon\.studies", "own-models": r"propagon\.models", "error-bars": r"error bars|error_bars|_interval|intervals\(\)",
     "short-links": r"itu\.p1238", "whole-town": r"behind many buildings", "sixg-study": r"TR 38\.760-1|sense drones|background_drop",
-    "mars-and-moon": r"Mars|Moon|lunar", "underground": r"propagon\.underground|underground\.(Earth|places)",
+    "mars-and-moon": r"Mars|Moon|[Ll]unar|planets\.|mars_|Apollo|Von Karman|Constellation\.dilution", "underground": r"propagon\.underground|underground\.(Earth|places)",
     "sea": r"propagon\.ocean|ocean\.|at sea", "satellites-over-cities": r"propagon\.atlas\.sky|library `sat-1`",
 }
 # command-line options the tutorial runs a script with (the long studies have a shorter --quick form)
@@ -363,7 +363,9 @@ def run_script(path, steps, src, argv, shared=False):
         runner = Path(d) / "runner.py"
         runner.write_text(RUNNER)
         cin.write_text(json.dumps({"file": str(root / path), "argv": argv, "cells": [c for _, _, c in steps]}))
-        env = dict(os.environ, MPLBACKEND="Agg", PYTHONHASHSEED="0", **(dict(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1") if shared else {}))
+        # the code of this checkout, and not a Propagon that is installed on the computer
+        code = os.pathsep.join(filter(None, (str(src.resolve()), os.environ.get("PYTHONPATH"))))
+        env = dict(os.environ, MPLBACKEND="Agg", PYTHONHASHSEED="0", PYTHONPATH=code, **(dict(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1") if shared else {}))
         subprocess.run([sys.executable, str(runner), str(cin), str(cout)], cwd=root, env=env, check=True, timeout=7200)
         return json.loads(cout.read_text())
 
@@ -398,6 +400,8 @@ def run_all(todo, src, force, jobs):
         if not force and old and old.get("hash") == h and old.get("propagon") == version:
             return
         r = dict(run_script(path, split_script(text)[1], src, ARGV.get(path, []), jobs > 1), hash=h, script=path)
+        if r["propagon"] != version:
+            sys.exit(f"{path} ran with Propagon {r['propagon']}, not with {version}")
         err = [c for c in r["cells"] if c.get("error")]
         if err:                                      # keep the stored output
             print(f"FAILED   {path}: {err[0]['error']}", flush=True)

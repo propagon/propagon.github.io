@@ -1,4 +1,4 @@
-<p class="crumb-mod"><code>from propagon import spaceweather</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py">propagon/spaceweather.py</a></p>
+<p class="crumb-mod"><code>from propagon import spaceweather</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py">propagon/spaceweather.py</a></p>
 <p>What the Sun does to a radio link, and the ionosphere of Mars.</p>
 <pre><code class="language-python">from propagon import spaceweather as sw
 
@@ -27,7 +27,7 @@ storm.loss_db(5e6), storm.loss_db(400e6)                 # one way, straight up<
 <tr><td><a href="#faraday_rotation"><code>faraday_rotation</code></a></td><td>Turn of a linear polarization in degrees by electrons per m2 in a magnetic field of field_t tesla along the way: 2.36e4 N B / f^2 rad. For Mars and its magnetic rock take mars_rotation.</td></tr>
 <tr><td><a href="#scintillation"><code>scintillation</code></a></td><td>Scintillation index m (rms of the power over its mean) of a link that passes sun_angle degrees from the Sun.</td></tr>
 <tr><td><a href="#rician_factor"><code>rician_factor</code></a></td><td>Power of the steady part over that of the scattered part, for a scintillation index m up to 1.</td></tr>
-<tr><td><a href="#fade_margin"><code>fade_margin</code></a></td><td>dB by which the power falls below its mean during the share outage of the time, for a scintillation index m.</td></tr>
+<tr><td><a href="#fade_margin"><code>fade_margin</code></a></td><td>Reserve in dB with which no more than the share outage is lost to fading, for a scintillation index m.</td></tr>
 <tr><td><a href="#spectral_broadening"><code>spectral_broadening</code></a></td><td>Width in Hz that holds half of the power of a carrier after its way past the Sun, a rough upper value.</td></tr>
 <tr><td><a href="#conjunction_fading"><code>conjunction_fading</code></a></td><td>Complex amplitude over time of a link past the Sun, with mean power 1.</td></tr>
 <tr><td><a href="#mars_ionosphere"><code>mars_ionosphere</code></a></td><td>The ionosphere of Mars.</td></tr>
@@ -43,7 +43,7 @@ storm.loss_db(5e6), storm.loss_db(400e6)                 # one way, straight up<
     radius: float,
     name: str = 'ionosphere'
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L335">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L351">source</a></p>
 <p>Electrons over a round world: <code>height</code> in m, <code>density</code> in 1/m3, <code>collisions</code> in 1/s of one electron with the air.</p>
 <div class="api-meth">
 <h3 class="api-m" id="Ionosphere.electrons"><span class="k">property</span>electrons</h3>
@@ -82,28 +82,28 @@ storm.loss_db(5e6), storm.loss_db(400e6)                 # one way, straight up<
 <div class="api-obj">
 <h2 id="solar_flux" class="api-h"><span class="k">def</span>solar_flux</h2>
 <div class="api-sig"><b>solar_flux</b>(fc, distance=AU, activity=69.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L57">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L57">source</a></p>
 <p>Flux of the Sun without bursts in solar flux units (1e-22 W/m2/Hz) at <code>distance</code> m.</p>
 <p><code>activity</code>: the flux at 2.8 GHz (10.7 cm) seen from the Earth's distance, which space weather services publish every day as F10.7. 69: no spots; yearly means at the maximum of a cycle are 140 to 230. Without spots the flux is measured from 245 MHz to 15.4 GHz; above, the disc keeps the temperature that it has at 15.4 GHz (10,500 K), below, the last slope goes on. What spots add at 1 to 9.4 GHz is the mean of six cycles, which differ by some 12 %.</p>
 </div>
 <div class="api-obj">
 <h2 id="burst_flux" class="api-h"><span class="k">def</span>burst_flux</h2>
 <div class="api-sig"><b>burst_flux</b>(years: float) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L74">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L74">source</a></p>
 <p>Peak in solar flux units near 1.4 GHz, at 1 au, of the burst that comes once in <code>years</code>.</p>
 <p>From 3.2 million units once in 100 years and a distribution with exponent -1.815 (Giersch et al. 2017, in Cliver et al., arXiv:2205.09265). The other large study (Nita et al. 2002) gives four times as much for 100 years. Bursts are weaker at higher frequencies: at 8.8 GHz the greatest ones were about ten times weaker.</p>
 </div>
 <div class="api-obj">
 <h2 id="disc_noise" class="api-h"><span class="k">def</span>disc_noise</h2>
 <div class="api-sig"><b>disc_noise</b>(fc, gain_dbi, offset_deg, temperature, radius_deg, diameter=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L117">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L117">source</a></p>
 <p>Noise in K that an antenna picks up from a warm disc in the sky (Sun, Moon, Mars) of <code>temperature</code> K and <code>radius_deg</code> degrees whose centre is <code>offset_deg</code> from the axis. <code>diameter</code> of the dish in m, if known.</p>
 <p>A dish of 34 m that looks at the middle of the Moon gets 0.8 of its temperature at 8.4 GHz and 0.74 at 32 GHz: the rest of its power goes to side lobes that look past the Moon.</p>
 </div>
 <div class="api-obj">
 <h2 id="moon_noise" class="api-h"><span class="k">def</span>moon_noise</h2>
 <div class="api-sig"><b>moon_noise</b>(fc, gain_dbi, hour=12.0, place=None, distance=384400000.0, diameter=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L149">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L149">source</a></p>
 <p>Noise in K from the warm ground of the Moon in an antenna on the Earth that points at it, before the air of the Earth takes its part.</p>
 <p><code>hour</code>: local time at the middle of the near side (<a href="{{docs}}api/propagon.deepspace/#local_time"><code>propagon.deepspace.local_time</code></a> at longitude 0): 0 at new Moon, 6 at the first quarter, 12 at full Moon. <code>place</code>: latitude and longitude in degrees on the Moon that the antenna points at. <code>None</code> is the middle of the near side, the warmest direction; a large dish that points at a base at the pole hears a third of it, because half of its beam looks past the Moon and the ground there is cold.</p>
 <p>Against the 34 m dish DSS-13 (33 days in 2004 and 2005, IPN Progress Report 42-166C) the mean over the month is right within 1 % at 8.4 and 32 GHz and 7 % too high at 2.3 GHz. The side lobes near the beam were set with the same measurements; without any the noise would be 2, 9 and 18 % lower at 2.3, 8.4 and 32 GHz. The warmth of the ground was not fitted.</p>
@@ -111,65 +111,76 @@ storm.loss_db(5e6), storm.loss_db(400e6)                 # one way, straight up<
 <div class="api-obj">
 <h2 id="sun_noise" class="api-h"><span class="k">def</span>sun_noise</h2>
 <div class="api-sig"><b>sun_noise</b>(fc, gain_dbi, offset_deg=0.0, flux=None, distance=AU, diameter=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L175">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L175">source</a></p>
 <p>Noise in K from the Sun in an antenna of <code>gain_dbi</code> whose axis passes it <code>offset_deg</code> degrees away.</p>
 <p><code>flux</code> in solar flux units at the antenna (default: the quiet Sun, <a href="#solar_flux"><code>solar_flux</code></a>); add a burst to it, divided by the square of the distance in au. <code>distance</code> in m sets the size of the disc: 0.27 degrees radius from Earth.</p>
 </div>
 <div class="api-obj">
 <h2 id="corona_density" class="api-h"><span class="k">def</span>corona_density</h2>
 <div class="api-sig"><b>corona_density</b>(r)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L189">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L189">source</a></p>
 <p>Electrons per m3 at <code>r</code> m from the centre of the Sun near its equator (DSN handbook 810-005, module 106, eq. 2).</p>
 </div>
 <div class="api-obj">
 <h2 id="corona_electrons" class="api-h"><span class="k">def</span>corona_electrons</h2>
 <div class="api-sig"><b>corona_electrons</b>(seen) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L195">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L195">source</a></p>
 <p>Electrons per m2 along a <a href="{{docs}}api/propagon.deepspace/#View"><code>View</code></a> (1 TECU: 1e16). Lines closer than 2 solar radii are cut there.</p>
 </div>
 <div class="api-obj">
 <h2 id="plasma_delay" class="api-h"><span class="k">def</span>plasma_delay</h2>
 <div class="api-sig"><b>plasma_delay</b>(fc, electrons)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L211">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L211">source</a></p>
 <p>Extra delay in s of a signal through <code>electrons</code> per m2: 40.3 N / (c f^2). The phase runs ahead by as much.</p>
 </div>
 <div class="api-obj">
 <h2 id="faraday_rotation" class="api-h"><span class="k">def</span>faraday_rotation</h2>
 <div class="api-sig"><b>faraday_rotation</b>(fc, electrons, field_t)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L216">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L216">source</a></p>
 <p>Turn of a linear polarization in degrees by <code>electrons</code> per m2 in a magnetic field of <code>field_t</code> tesla along the way: 2.36e4 N B / f^2 rad. For Mars and its magnetic rock take <a href="#mars_rotation"><code>mars_rotation</code></a>.</p>
 </div>
 <div class="api-obj">
 <h2 id="scintillation" class="api-h"><span class="k">def</span>scintillation</h2>
 <div class="api-sig"><b>scintillation</b>(fc, sun_angle)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L235">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L235">source</a></p>
 <p>Scintillation index m (rms of the power over its mean) of a link that passes <code>sun_angle</code> degrees from the Sun.</p>
 <p>0: steady, 1: the deep fading of a channel without a direct wave. JPL's curves, fitted to solar conjunctions at 8.4 and 32 GHz; between and above these two bands the index is interpolated in the logarithm of the frequency, which is our own choice. Below 8.4 GHz the curve is stretched to reach 1 at 10.7 degrees at 327 MHz, where radio telescopes find that peak (Manoharan, arXiv:1104.0143). That puts it at 3.2 degrees at 2.3 GHz, where Galileo's telemetry was lost from 2.9 degrees before to 5.8 degrees after a conjunction (JPL's TDA report 42-129A). Beyond 4 degrees (8.4 GHz) the index falls with the power -1.6 of the angle. A storm of the Sun can double it.</p>
 </div>
 <div class="api-obj">
 <h2 id="rician_factor" class="api-h"><span class="k">def</span>rician_factor</h2>
 <div class="api-sig"><b>rician_factor</b>(m)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L255">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L255">source</a></p>
 <p>Power of the steady part over that of the scattered part, for a scintillation index <code>m</code> up to 1.</p>
 </div>
 <div class="api-obj">
 <h2 id="fade_margin" class="api-h"><span class="k">def</span>fade_margin</h2>
-<div class="api-sig"><b>fade_margin</b>(m: float, outage: float = 0.01, span: float = 0.0) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L262">source</a></p>
-<p>dB by which the power falls below its mean during the share <code>outage</code> of the time, for a scintillation index <code>m</code>.</p>
-<p><code>span</code>: how long a block of the code lasts, times the width of the spectrum (<a href="#spectral_broadening"><code>spectral_broadening</code></a>). A block that lasts as long as several fades needs less reserve: at the low rates of deep space its mean power decides, and the result is the margin that this mean keeps in all but the share <code>outage</code> (0.001 to 0.1) of the blocks. 0: the fades are longer than a block.</p>
+<div class="api-sig"><b>fade_margin</b>(
+    m: float,
+    outage: float = 0.01,
+    span: float = 0.0,
+    mixed: bool = False,
+    ideal: bool = False
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L262">source</a></p>
+<p>Reserve in dB with which no more than the share <code>outage</code> is lost to fading, for a scintillation index <code>m</code>.</p>
+<p><code>span</code> 0: every fade lasts longer than a block of the code. The result is how far the power falls below its mean during that share of the time.</p>
+<p><code>span</code> above 0: how long a block lasts, times the width of the spectrum (<a href="#spectral_broadening"><code>spectral_broadening</code></a>). The reserve is then what the turbo code of Mars orbiters needs (CCSDS 131.0-B, rate 1/6, 8920 bits), for an <code>outage</code> of 0.001 to 0.5. One deep fade inside a block is enough to lose it. A block about as long as a fade therefore needs even more than the slow fades above, and the reserve only shrinks when a block lasts much longer than a fade.</p>
+<p><code>mixed</code>: an interleaver spreads the bits of every block over the whole <code>span</code>. This needs much less. For the interleaver of the standard of April 2026 (CCSDS 131.0-B-6) the span is that of one block; mixing over a longer time is not in any radio standard.</p>
+<p>The receiver never loses the phase. It knows the mean strength of each block; an <code>ideal</code> one also follows the strength from bit to bit, which saves up to about 1.5 dB.</p>
+<p>The values come from a table that <code>tools/make_fade_table.py</code> computes with a decoder for this code. Chance moves them by 0.2 dB (rms) for an <code>outage</code> of 0.01 and by 0.3 dB for 0.001. In the channel and with the receiver of JPL's own simulation (research poster R21271p, 2021) the decoder loses the same share of blocks within 2 percentage points on average and 6 at most. The spectrum used here has another shape than JPL's, and the same share needs about half a dB less.</p>
 </div>
 <div class="api-obj">
 <h2 id="spectral_broadening" class="api-h"><span class="k">def</span>spectral_broadening</h2>
 <div class="api-sig"><b>spectral_broadening</b>(fc, sun_angle)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L305">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L317">source</a></p>
 <p>Width in Hz that holds half of the power of a carrier after its way past the Sun, a rough upper value.</p>
 <p>From four numbers of the DSN handbook (module 106): at 8.4 GHz 14 Hz at 0.6 degrees, 2 Hz at 1 degree and 1 Hz at 2 degrees; at 32 GHz 2 Hz at 0.6 degrees. In between straight lines in logarithms.</p>
+<p>Single days can be calmer. At 0.76 degrees and 8.4 GHz, where this curve gives 5.7 Hz, Mars Global Surveyor had 2.2 Hz and the Viking orbiters 3 to 4 Hz; at 32 GHz it was 0.43 Hz at 0.94 degrees (curve 0.36) and 0.04 Hz at 1.75 degrees (0.16), all from IPN Progress Report 42-142C. A narrower spectrum means longer fades, and a code that sends its bits in order then needs more reserve.</p>
 </div>
 <div class="api-obj">
 <h2 id="conjunction_fading" class="api-h"><span class="k">def</span>conjunction_fading</h2>
 <div class="api-sig"><b>conjunction_fading</b>(fc, sun_angle, seconds=60.0, rate=100.0, seed=None, m=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L315">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L331">source</a></p>
 <p>Complex amplitude over time of a link past the Sun, with mean power 1.</p>
 <p>A steady wave and a scattered part whose spectrum is a bell curve as wide as <a href="#spectral_broadening"><code>spectral_broadening</code></a>; their shares follow from <a href="#scintillation"><code>scintillation</code></a> or <code>m</code>. <code>rate</code>: samples per second.</p>
 </div>
@@ -183,10 +194,10 @@ storm.loss_db(5e6), storm.loss_db(400e6)                 # one way, straight up<
     activity: float = 75.0,
     deep: tuple | None = (30.0, 45.0)
 ) -&gt; Ionosphere</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L495">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L511">source</a></p>
 <p>The ionosphere of Mars.</p>
 <p><code>zenith_angle</code>: of the Sun in degrees, 0 at noon under the Sun, above about 100 night. <code>time</code>: <code>"morning"</code> or <code>"evening"</code>; <code>season</code>: <code>"near"</code> or <code>"far"</code> from the Sun. Two layers by the theory of Chapman, which together have the peaks that MAVEN measured. At night a thin layer of 5e9 electrons per m3 at 160 km, about what the Viking orbiters measured (Zhang et al. 1990). The real one changes from night to night and is often too weak to be seen.</p>
-<p><code>storm</code>: energetic particles from the Sun. 1 stands for September 2017, when the radar of Mars Express at 3 to 5 MHz was blind for 10 days: a layer of 1e10 electrons per m3 at 90 km that reaches down to 60 km (Sanchez-Cano et al., J. Geophys. Res. Space Phys. 124, 2019). The other values scale its density. It lies over the whole planet, day and night. That layer takes 2.9 dB at 20 MHz straight up, but in the same storm the radar SHARAD measured 9.5 +- 3.3 dB there. The rest is put on electrons that the fastest protons make further down: an even layer between the heights <code>deep</code> in km. Nobody measured these heights, and at 400 MHz they decide: straight up it loses 0.03 dB with (50, 60), 0.3 dB with the default and 1.6 dB with (20, 35), and four to five times as much at 10 degrees. <code>None</code> leaves these electrons out.</p>
+<p><code>storm</code>: energetic particles from the Sun. 1 stands for September 2017, when the radar of Mars Express at 3 to 5 MHz was blind for 10 days: a layer of 1e10 electrons per m3 at 90 km that reaches down to 60 km (Sanchez-Cano et al., J. Geophys. Res. Space Phys. 124, 2019). The other values scale its density. It lies over the whole planet, day and night. That layer takes 2.9 dB at 20 MHz straight up, but in the same storm the radar SHARAD lost its echo, which takes at least 9.5 +- 3.3 dB one way. The model is set to these 9.5 dB, and the real loss may have been larger. What the layer lacks is put on electrons that the fastest protons make further down: an even layer between the heights <code>deep</code> in km. Nobody measured these heights, and at 400 MHz they decide: straight up it loses 0.03 dB with (50, 60), 0.3 dB with the default and 1.6 dB with (20, 35), and four to five times as much at 10 degrees. <code>None</code> leaves these electrons out.</p>
 <p><code>activity</code>: F10.7 as in <a href="#solar_flux"><code>solar_flux</code></a>; MAVEN measured in years with few spots, about 75. The peak grows with its power 0.26 and the lower layer with 0.46 (Fox and Yeager, Icarus 200, 2009): 200 gives 29 and 57 % more electrons there.</p>
 <p>Collisions: those of Schunk and Nagy (*Ionospheres*) for carbon dioxide. A later study of 3 to 5 MHz found measured absorption and models apart by a factor of 3.7 (Harada et al., Space Weather 2023): trust the absorption in dB only within that factor.</p>
 </div>
@@ -200,14 +211,14 @@ storm.loss_db(5e6), storm.loss_db(400e6)                 # one way, straight up<
     azimuth_deg=0.0,
     ionosphere=None
 ) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L543">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L559">source</a></p>
 <p>Turn in degrees of a linear wave on its straight way from a satellite to a place on Mars, by the electrons and the magnetic rock (<a href="{{docs}}api/propagon.planets/#mars_field"><code>propagon.planets.mars_field</code></a>) that it passes. <code>ionosphere</code>: from <a href="#mars_ionosphere"><code>mars_ionosphere</code></a>, by default a day with the Sun 45 degrees high.</p>
 <p>Way up and way down turn to the same side as seen along the field: a wave that comes back by the same way has turned twice as much. Two linear antennas lose <code>-20 log10 |cos(turn)|</code> dB; circular ones, which all relays of Mars use, lose nothing. With the Sun straight above the turn stays below 0.25 degrees at 400 MHz even over the strongest rock, and a wave of 20 MHz straight up turns by 48 degrees there. The formula needs a frequency far above the critical one.</p>
 </div>
 <div class="api-obj">
 <h2 id="moon_ionosphere" class="api-h"><span class="k">def</span>moon_ionosphere</h2>
 <div class="api-sig"><b>moon_ionosphere</b>(peak: float = 300000000.0, scale: float = 15000.0) -&gt; Ionosphere</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/spaceweather.py#L572">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/spaceweather.py#L588">source</a></p>
 <p>Electrons over the sunlit Moon: <code>peak</code> per m3 at the ground, falling to 1/e over <code>scale</code> m.</p>
 <p>3e8 is what 4 % of the measurements of the Kaguya orbiter agree with (Imamura et al. 2012); the others saw nothing, and theory expects 1e6 to 1e7. At 3e8 only waves below 0.16 MHz are turned back. Recommendation ITU-R P.2170-0 (2025) gives about 220 kHz as the most at the ground, which is <code>peak=6e8</code>, and treats the Moon's surroundings as free space above it.</p>
 </div>
@@ -215,4 +226,4 @@ storm.loss_db(5e6), storm.loss_db(400e6)                 # one way, straight up<
 <table class="api-list"><tbody>
 <tr id="BURSTS"><td><code>BURSTS</code></td><td><code>{'2006-12-06': (1000000.0, 1405000000.0), '2015-11-04': (160000.0, 1060000000.0)}</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>

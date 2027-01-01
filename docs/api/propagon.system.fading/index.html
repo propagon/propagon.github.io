@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">fading</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold"><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon.system/">propagon.system</a><span>/</span>Networks and users</p>
 <h1 class="mod">propagon.system.fading</h1>
-<p class="crumb-mod"><code>from propagon.system import fading</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/fading.py">propagon/system/fading.py</a></p>
+<p class="crumb-mod"><code>from propagon.system import fading</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/fading.py">propagon/system/fading.py</a></p>
 <p>Small-scale channels of a whole network (Propagon System 1.0, module 2).</p>
 <p><a href="#NetworkChannel"><code>NetworkChannel</code></a> turns a <a href="../../api/propagon.system.budget/#LinkBudget"><code>LinkBudget</code></a> into MIMO channel matrices per resource block for every user and its strongest cells, so that schedulers and receivers can work on frequency-selective, time-varying channels:</p>
 <blockquote><p>lb = link_budget(net, ues, seed=1) ch = NetworkChannel(lb, n_sites=7, ue_antenna=ue_array, seed=1) H = ch.response(t=0.0)            # list: H[u] (L_u, K, Nr, Nt) complex ch.wideband_power_db(port=0)      # (U, C) received power gain incl. fading</p></blockquote>
@@ -565,7 +567,7 @@
 <div class="api-obj">
 <h2 id="PortPattern" class="api-h"><span class="k">class</span>PortPattern</h2>
 <div class="api-sig"><b>PortPattern</b>(arr, lam: float, res_deg: float = 1.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/fading.py#L59">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/fading.py#L59">source</a></p>
 <p>Port patterns of an array, precomputed on a zenith/azimuth grid in the array's local coordinates relative to each port's phase centre.</p>
 <p>A port's complex pattern (theta and phi field) is the weighted sum of its elements' fields and phases; relative to the port's phase centre it varies slowly with angle, so it is interpolated bilinearly, and the phase of the centre is applied exactly. This replaces one complex exponential per element and ray by one per port and ray. <code>res_deg</code> is the grid step.</p>
 <div class="api-meth">
@@ -585,7 +587,7 @@
     k_factor: float,
     ds: float
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/fading.py#L179">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/fading.py#L179">source</a></p>
 <p>Rays of one (UE, site) link: delays (s), complex polarization matrices already scaled by the ray amplitude, departure and arrival unit vectors.</p>
 </div>
 <div class="api-obj">
@@ -605,7 +607,7 @@
     cache: bool = False,
     rays: dict = dict()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/fading.py#L232">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/fading.py#L232">source</a></p>
 <p>Fast-fading channels of every UE to its strongest sites.</p>
 <p><code>lb</code>: the link budget (positions, LOS states, LSP draws, coupling). <code>n_sites</code>: explicit sites per UE (the strongest by coupling; all their sectors are explicit links). <code>ue_antenna</code>: UE array (default one isotropic V element); <code>ue_orientation</code>: (U, 3) bearing / downtilt / slant in degrees (default: random bearing, 0, 0). <code>bs_antenna</code>: optional array replacing every cell's antenna for the fading channel. <code>n_prb</code> resource blocks of <code>12 * scs</code> Hz centred on the carrier (default: as many as fit in the cell bandwidth). <code>velocity</code>: (U, 3) m/s (default: the drop's speeds in random horizontal directions). <code>fast_antennas</code>: BS port responses from precomputed port patterns (<a href="#PortPattern"><code>PortPattern</code></a>, 1 degree grid) instead of element by element. <code>cache</code>: keep every user's ray coefficients once computed (faster when several simulations share the channel, at the cost of memory).</p>
 <div class="api-meth">
@@ -640,10 +642,10 @@
     geo: dict | None = None,
     cache: dict | None = None
 ) -&gt; 'LinkRays'</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/system/fading.py#L191">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/fading.py#L191">source</a></p>
 <p>Rays of the link between user <code>u</code> and site <code>s</code> (TR 38.901 Sec. 7.5 steps 5 to 11) from the correlated large-scale parameters of the link budget; the sectors of a site share them. <code>geo</code>: the network geometry for the users (computed if <code>None</code>); <code>cache</code>: a dict for scenario objects shared between calls.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/system/fading.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.system.budget/"><span>Previous</span>budget</a><a class="next" href="../../api/propagon.system.traffic/"><span>Next</span>traffic</a></nav>

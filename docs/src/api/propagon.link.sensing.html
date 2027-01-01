@@ -1,4 +1,4 @@
-<p class="crumb-mod"><code>from propagon.link import sensing</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py">propagon/link/sensing.py</a></p>
+<p class="crumb-mod"><code>from propagon.link import sensing</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py">propagon/link/sensing.py</a></p>
 <p>Sensing waveforms: monostatic radar on communication frames (joint communication and sensing).</p>
 <p>Powered by JuliaSpace LLC.</p>
 <p>The transmitter of a <a href="{{docs}}api/propagon.link.waveforms/"><code>waveforms</code></a> frame listens to its own echoes. It knows the frame it sent, data included, so every waveform is also a radar signal. The receiver correlates the echoes with the frame (<code>processing="matched"</code>, any waveform), or, for waveforms with a cyclic prefix on every block (OFDM, DFT-s-OFDM, CP-OTFS), works block by block on the subcarriers: <code>"cyclic"</code> multiplies by the conjugate of the sent subcarriers (the periodic matched filter) and <code>"reciprocal"</code> divides by them (the OFDM radar of Sturm and Wiesbeck, free of data sidelobes but with noise enhancement for QAM). A two-dimensional CFAR (ordered-statistic by default, or cell-averaging) detects targets on the range-Doppler map, and each detection is refined by maximum likelihood (delay, Doppler and, with a receive array, angle) and compared with the Cramer-Rao bound of the same frame (<a href="#sensing_crb"><code>sensing_crb</code></a>).</p>
@@ -43,7 +43,7 @@
     snr_db: float = 0.0,
     phase: float | None = None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L73">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L73">source</a></p>
 <p>A point target of a monostatic radar.</p>
 <p><code>range</code> in m, <code>velocity</code> the range rate in m/s (positive: moving away), <code>angle</code> in degrees from the broadside of the receive array, <code>snr_db</code> the echo's SNR per sample and receive antenna (see <a href="#radar_snr_db"><code>radar_snr_db</code></a>) and <code>phase</code> in radians (<code>None</code>: uniform at random in every frame).</p>
 <div class="api-meth">
@@ -65,7 +65,7 @@
     fc: float | None = None,
     oversample: tuple = (1, 1)
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L305">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L305">source</a></p>
 <p>A range-Doppler map: <code>values (n_rx, K, L)</code> per receive antenna at Doppler <code>doppler (K,)</code> Hz and delay <code>delay (L,)</code> s. <code>noise</code> is the noise variance of one cell of one antenna.</p>
 <div class="api-meth">
 <h3 class="api-m" id="RangeDopplerMap.n_rx"><span class="k">property</span>n_rx</h3>
@@ -92,7 +92,7 @@
     amplitude: complex,
     cell: tuple = ()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L657">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L657">source</a></p>
 <p>A detected and refined target: <code>range</code> m, <code>velocity</code> m/s (NaN without <code>fc</code>), <code>angle</code> degrees (0 with one antenna), <code>snr_db</code> per sample and antenna, <code>delay</code> s, <code>doppler</code> Hz, the complex <code>amplitude</code> (antenna 0) and the map <code>cell</code>.</p>
 </div>
 <div class="api-obj">
@@ -110,7 +110,7 @@
     bits: int,
     resolution: dict = dict()
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L976">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L976">source</a></p>
 <p>Radar performance of one waveform (see <a href="#run_sensing"><code>run_sensing</code></a>). Per SNR point and target: <code>pd</code> detection probability; <code>rmse</code> and <code>crb</code> <code>(S, P, 3)</code> for range (m), velocity (m/s) and angle (degrees), the RMSE over detections (NaN without any) and the root of the mean Cramer-Rao bound; <code>false_alarms</code> mean detections per frame that match no target.</p>
 </div>
 <div class="api-obj">
@@ -125,14 +125,14 @@
     noise_figure_db: float = 7.0,
     loss_db: float = 0.0
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L98">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L98">source</a></p>
 <p>Echo SNR per sample (dB) from the radar equation.</p>
 <p><code>P_t G_t G_r lambda^2 sigma / ((4 pi)^3 R^4 L)</code> over the noise <code>k T0 F B</code> of the sampled band <code>B</code> (the sample rate of a critically sampled frame). <code>gain_db</code> is the sum of the transmit and receive antenna gains, <code>loss_db</code> any further loss.</p>
 </div>
 <div class="api-obj">
 <h2 id="radar_paths" class="api-h"><span class="k">def</span>radar_paths</h2>
 <div class="api-sig"><b>radar_paths</b>(targets, fc: float, n_rx: int = 1, rng=None) -&gt; DDPaths</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L114">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L114">source</a></p>
 <p>The echo paths of <code>targets</code> (<a href="#RadarTarget"><code>RadarTarget</code></a>) as <a href="{{docs}}api/propagon.link.waveforms/#DDPaths"><code>DDPaths</code></a> with <code>n_rx</code> receive antennas (half-wavelength ULA). Every target draws a phase from <code>rng</code> (used when its <code>phase</code> is <code>None</code>), so equal seeds give equal phases.</p>
 </div>
 <div class="api-obj">
@@ -146,20 +146,20 @@
     noise_dbm: float | None = None,
     background: bool = True
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L130">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L130">source</a></p>
 <p>A TR 38.901 ISAC channel (<a href="{{docs}}api/propagon.isac/#ISACChannel"><code>propagon.isac.ISACChannel</code></a>) as delay-Doppler paths.</p>
 <p>Returns <code>(paths, component)</code>: <a href="{{docs}}api/propagon.link.waveforms/#DDPaths"><code>DDPaths</code></a> with the gains of <code>snapshot</code> referred to <code>t = 0</code> (transmit ports combined with <code>tx_weights</code>, needed with more than one; receive ports combined with <code>rx_weights</code> into one, or kept as receive antennas), the channel's absolute delays and Dopplers, and each path's target index (<code>-1</code> for the background; <code>background=False</code> drops those paths). With <code>tx_power_dbm</code> and <code>noise_dbm</code> (noise power of the sampled band) the gains are in SNR units, ready for <a href="#radar_echo"><code>radar_echo</code></a> with <code>n0 = 1</code>. Angles are estimated for a half-wavelength ULA: give the receiver a matching array.</p>
 </div>
 <div class="api-obj">
 <h2 id="thermal_noise_dbm" class="api-h"><span class="k">def</span>thermal_noise_dbm</h2>
 <div class="api-sig"><b>thermal_noise_dbm</b>(bandwidth: float, noise_figure_db: float = 7.0) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L165">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L165">source</a></p>
 <p>Thermal noise power <code>k T0 B</code> plus the noise figure (dBm).</p>
 </div>
 <div class="api-obj">
 <h2 id="sensing_resolution" class="api-h"><span class="k">def</span>sensing_resolution</h2>
 <div class="api-sig"><b>sensing_resolution</b>(waveform: Waveform, fc: float | None = None) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L170">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L170">source</a></p>
 <p>Range and velocity resolution and spans of a frame.</p>
 <p><code>range_resolution</code> <code>c / (2 fs)</code>; <code>prefix_range</code> <code>c T_cp / 2</code>, the farthest echo that stays inside a block's prefix (the reach of the cyclic and reciprocal processing); <code>block_range</code> <code>c / (2 scs)</code>, the unambiguous range of one block; <code>doppler_resolution</code> <code>1 / T</code> of the frame and <code>max_doppler</code> <code>+-fs / (2 (n_sub + n_cp))</code> of the block (chunk) rate; with <code>fc</code> the velocities <code>c nu / (2 fc)</code>.</p>
 </div>
@@ -175,14 +175,14 @@
     guard: int = 16,
     start_time: float = 0.0
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L234">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L234">source</a></p>
 <p>Received echo <code>(n_rx, n_out)</code> of frame samples <code>s</code> over delay-Doppler <code>paths</code>.</p>
 <p>The receive window starts with the frame and lasts <code>n_out</code> samples (default: until the latest echo has ended), so echoes later than the prefix are kept. <code>n0</code> is the complex noise variance per sample (0: no noise).</p>
 </div>
 <div class="api-obj">
 <h2 id="remove_static" class="api-h"><span class="k">def</span>remove_static</h2>
 <div class="api-sig"><b>remove_static</b>(waveform: Waveform, s, r, max_range: float | None = None, guard: int = 16)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L274">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L274">source</a></p>
 <p>Subtract the static echoes (zero Doppler) from received samples <code>r (n_rx, n)</code>.</p>
 <p>The radar knows its frame, so the static scene is a least-squares filter <code>h</code> (lags <code>-guard</code> to the end of <code>max_range</code>, default <code>c / (2 scs)</code>, plus <code>guard</code>: the delay kernel's reach) with <code>r = s * h</code>: <code>(A^H A) h = A^H r</code> with the Toeplitz autocorrelation of <code>s</code>. Unlike a notch on the map this cancels the static echoes' data sidelobes too, for any waveform; a moving target keeps all but the zero-Doppler part of its echo (<code>sinc(nu T)^2</code> of its power). Returns <code>(r_clean, h)</code>, <code>h[:, j]</code> at lag <code>j - guard</code>.</p>
 </div>
@@ -202,7 +202,7 @@
     chunk: int | None = None,
     mti: bool = False
 ) -&gt; RangeDopplerMap</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L372">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L372">source</a></p>
 <p>Range-Doppler map of the received echo <code>r (n_rx, n)</code> of frame samples <code>s</code>.</p>
 <p><code>processing</code>:</p>
 <ul><li><code>"matched"</code> (any waveform): fast-time / slow-time matched filter. The frame is cut into chunks of <code>chunk</code> samples (default <code>n_sub + n_cp</code>, one OFDM symbol); each chunk is correlated with the received samples over <code>max_range</code> (default <code>c / (2 scs)</code>, i.e. <code>n_sub</code> lags), and an FFT across chunks resolves Doppler (the Doppler phase is taken as constant within a chunk). Echoes may be later than the prefix.</li><li><code>"cyclic"</code> (one prefix per block: OFDM, DFT-s-OFDM, CP-OTFS): each block's subcarriers times the conjugate of the sent ones, an inverse FFT (range) and an FFT across blocks (Doppler): the periodic matched filter, exact while echoes stay inside the prefix.</li><li><code>"reciprocal"</code>: the same with division by the sent subcarriers (no data sidelobes; QAM raises the noise by <code>E[1/|X|^2]</code>).</li></ul>
@@ -211,14 +211,14 @@
 <div class="api-obj">
 <h2 id="cfar_factor" class="api-h"><span class="k">def</span>cfar_factor</h2>
 <div class="api-sig"><b>cfar_factor</b>(p_fa: float, n_train: int, n_rx: int = 1) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L458">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L458">source</a></p>
 <p>Cell-averaging threshold factor <code>T</code> on the sum of <code>n_train</code> training cells for false-alarm probability <code>p_fa</code>: a cell is a detection if it exceeds <code>T</code> times that sum.</p>
 <p>Cells are independent sums of <code>n_rx</code> exponential (square-law) noise powers, so with <code>S</code> the training sum <code>P_fa = sum_{k &lt; n_rx} C(N n_rx + k - 1, k) T^k / (1 + T)^(N n_rx + k)</code> (<code>(1 + T)^-N</code> for one antenna, the classic cell-averaging CFAR).</p>
 </div>
 <div class="api-obj">
 <h2 id="os_cfar_factor" class="api-h"><span class="k">def</span>os_cfar_factor</h2>
 <div class="api-sig"><b>os_cfar_factor</b>(p_fa: float, n_train: int, rank: int, n_rx: int = 1) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L506">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L506">source</a></p>
 <p>Ordered-statistic threshold factor <code>T</code>: a cell is a detection if it exceeds <code>T</code> times the <code>rank</code>-th smallest of its <code>n_train</code> training cells.</p>
 <p>For one antenna (exponential cells) <code>P_fa = prod_{i &lt; k} (N - i) / (N - i + T)</code> (Rohling); for <code>n_rx</code> antennas (gamma cells) the false-alarm probability is integrated numerically over the density of the order statistic.</p>
 </div>
@@ -233,7 +233,7 @@
     method: str = 'os',
     rank: float = 0.75
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L539">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L539">source</a></p>
 <p>Two-dimensional CFAR on a power map <code>(K Doppler, L range)</code>.</p>
 <p>The training cells are a ring around each cell: <code>train</code> cells beyond <code>guard</code> cells in Doppler (wrapping around) and in range (fewer at the edges). <code>method="os"</code> (default) takes the <code>rank</code> quantile of the training cells (ordered-statistic CFAR, robust to other targets among the training cells), <code>"ca"</code> their mean (cell-averaging CFAR). Returns the detection mask and the threshold map.</p>
 </div>
@@ -247,7 +247,7 @@
     max_targets: int = 16,
     method: str = 'os'
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L610">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L610">source</a></p>
 <p>CFAR detections on a map (<a href="#cfar"><code>cfar</code></a>, <code>method</code>): cells <code>(k, l)</code> above the threshold that are the largest within their guard window, strongest first.</p>
 </div>
 <div class="api-obj">
@@ -266,7 +266,7 @@
     start_time: float = 0.0,
     p_fa: float | None = None
 ) -&gt; list</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L756">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L756">source</a></p>
 <p>Maximum-likelihood refinement of the detections <code>cells</code> of map <code>rd</code>.</p>
 <p>Each detection starts at its cell (parabolic interpolation in range and Doppler, a beam scan over the antennas for the angle) and is refined by Gauss-Newton on the echo model against the received samples with the other targets' echoes subtracted (<code>sweeps</code> rounds); then all amplitudes are fitted together. Returns <a href="#TargetEstimate"><code>TargetEstimate</code></a> per detection.</p>
 <p>With <code>p_fa</code> every estimate must also pass a likelihood-ratio test against the noise: adding its echo to the others must lower the residual energy by more than <code>-ln(p_fa) n0</code>, i.e. <code>|a_p|^2 / [G^-1]_pp &gt; -ln(p_fa) n0</code> with <code>G</code> the Gram matrix of the fitted echoes. This removes detections of the map's sidelobes (data sidelobes, window sidelobes, a second cell on one target), whose fitted echoes explain almost nothing; the weakest failing estimate is dropped and the amplitudes are fitted again until all pass.</p>
@@ -284,20 +284,20 @@
     n_out: int | None = None,
     guard: int = 16
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L842">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L842">source</a></p>
 <p>Cramer-Rao bound of every target's range (m), velocity (m/s) and angle (degrees; NaN with one antenna): standard deviations <code>(P, 3)</code>.</p>
 <p>The bound is conditional on the frame <code>s</code> (the radar knows its data) and joint over all targets, with unknown complex amplitudes: the Fisher information <code>(2 / n0) Re(D^H D)</code> of the echo model's derivatives in delay, Doppler, <code>sin(angle)</code> and amplitude.</p>
 </div>
 <div class="api-obj">
 <h2 id="random_symbols" class="api-h"><span class="k">def</span>random_symbols</h2>
 <div class="api-sig"><b>random_symbols</b>(scheme: str, n: int, rng=None, activity: float = 1.0) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L890">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L890">source</a></p>
 <p><code>n</code> i.i.d. unit-power symbols: a constellation of <a href="{{docs}}api/propagon.link.modulation/"><code>modulation</code></a> or <code>"gaussian"</code>; <code>activity &lt; 1</code> leaves each symbol zero with probability <code>1 - activity</code> (sparse, super-Gaussian symbols, scaled to unit power).</p>
 </div>
 <div class="api-obj">
 <h2 id="symbol_kurtosis" class="api-h"><span class="k">def</span>symbol_kurtosis</h2>
 <div class="api-sig"><b>symbol_kurtosis</b>(scheme: str, activity: float = 1.0) -&gt; float</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L907">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L907">source</a></p>
 <p><code>mu4 = E|s|^4 / (E|s|^2)^2</code> of uniformly used constellation points (<code>"gaussian"</code>: 2), divided by <code>activity</code> for sparse symbols.</p>
 </div>
 <div class="api-obj">
@@ -310,7 +310,7 @@
     rng=None,
     batch: int = 64
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L920">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L920">source</a></p>
 <p>Mean periodic ranging sidelobe <code>E|r_k|^2 / n^2</code> per lag <code>k = 0 .. B-1</code> (Monte Carlo).</p>
 <p><code>r_k</code> is the cyclic autocorrelation of the frame's core samples at lag <code>k</code>, per block of <code>B</code> samples (one block per prefix: <code>n_sub</code> for OFDM, DFT-s-OFDM and CP-OTFS, the whole frame for OTFS, AFDM and OCDM) and summed over the blocks: the zero-Doppler cut of the cyclic matched filter. <code>n</code> is the number of symbols (the peak's mean).</p>
 </div>
@@ -323,7 +323,7 @@
     kurtosis: float | None = None,
     batch: int = 256
 ) -&gt; np.ndarray</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L943">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L943">source</a></p>
 <p>The exact mean periodic ranging sidelobe <code>E|r_k|^2 / n^2</code> (see <a href="#ranging_sidelobes"><code>ranging_sidelobes</code></a>).</p>
 <p>With <code>r_k = s^H A_k s</code>, <code>A_k = V^H (I (x) J_k) V</code> and i.i.d. proper symbols (<code>E s s^H = I</code>, <code>E s s^T = 0</code>, <code>E|s|^4 = mu4</code>), the fourth moments <code>E[s_i* s_j s_l s_m*] = d_ij d_lm + d_il d_jm + (mu4 - 2) d_ijlm</code> give <code>E|r_k|^2 = |tr A_k|^2 + ||A_k||_F^2 + (mu4 - 2) sum_i |(A_k)_ii|^2</code>; <code>(A_k)_ii</code> is the cyclic autocorrelation of column <code>i</code> of <code>V</code>, summed over blocks, and <code>||A_k||_F^2 = n</code> when <code>V V^H</code> commutes with the cyclic shifts (all waveforms here but zero-tail DFT-s-OFDM). This is Proposition 1 of Liu et al. for one block. <code>kurtosis</code> overrides the constellation's <code>mu4</code>.</p>
 </div>
@@ -346,7 +346,7 @@
     iterations: int = 6,
     rng=None
 ) -&gt; dict</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/link/sensing.py#L1017">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/link/sensing.py#L1017">source</a></p>
 <p>Detection and estimation accuracy of several waveforms used as radar signals.</p>
 <p>Every frame carries new random data (<code>scheme</code>; the same bits for all waveforms of equal size) and new target phases, and the same noise (scaled per SNR) for all waveforms. <code>snr_db</code> sweeps the per-sample echo SNR of the first target; the others keep their power relative to it (default: the targets' own SNRs). Each frame is processed by <a href="#range_doppler"><code>range_doppler</code></a> (<code>processing</code>; "cyclic" and "reciprocal" are skipped for waveforms without a prefix per block), <a href="#detect_targets"><code>detect_targets</code></a> and <a href="#estimate_targets"><code>estimate_targets</code></a> (both at <code>p_fa</code>), and compared with <a href="#sensing_crb"><code>sensing_crb</code></a>. Returns <code>{name: SensingResult}</code>.</p>
 </div>
@@ -357,4 +357,4 @@
 <tr id="T0"><td><code>T0</code></td><td><code>290.0</code></td></tr>
 <tr id="PROCESSING"><td><code>PROCESSING</code></td><td><code>('matched', 'cyclic', 'reciprocal')</code></td></tr>
 </tbody></table>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>

@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">fullwave.fast</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon/">propagon</a><span>/</span>Full-wave solver</p>
 <h1 class="mod">propagon.fullwave.fast</h1>
-<p class="crumb-mod"><code>from propagon.fullwave import fast</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/fullwave/fast.py">propagon/fullwave/fast.py</a></p>
+<p class="crumb-mod"><code>from propagon.fullwave import fast</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/fullwave/fast.py">propagon/fullwave/fast.py</a></p>
 <p>Large metal bodies: the same equations as <a href="../../api/propagon.fullwave.mom/"><code>mom</code></a> without the full matrix.</p>
 <p>The method of moments stores the interaction of every pair of unknowns. Here only triangles close to each other are stored. All others interact through a regular grid: the currents are spread on the grid points around them, a convolution with the Green's function by FFT gives the potentials on the grid, and these are interpolated back to the triangles. What the grid says about close pairs is taken off again. This is the adaptive integral method (Bleszynski, Bleszynski and Jaroszewicz, Radio Science 31(5), 1996), also known as precorrected FFT (Phillips and White, IEEE Trans. CAD 16(10), 1997). Memory grows with the number of unknowns, not with its square, and the system is solved step by step (GMRES).</p>
 <pre><code class="language-python">&gt;&gt;&gt; car = fw.Model([body, antenna], port)            # 60,000 unknowns
@@ -575,7 +577,7 @@
     eta=376.730313668,
     single=True
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/fullwave/fast.py#L112">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/fullwave/fast.py#L112">source</a></p>
 <p>The system matrix of one metal surface as a product with vectors.</p>
 <p><code>S</code>: the surface of <a href="../../api/propagon.fullwave.mom/#Model"><code>Model</code></a>; <code>c (F, 3)</code>: weight of the magnetic part for the current across every edge of every triangle (zero on open sheets). <code>spacing</code>: grid step in metres; by default the mean edge or a twelfth of the wavelength, whichever is shorter. <code>order</code>: interpolation order. <code>reach</code>: triangles closer than this many grid steps interact directly.</p>
 <div class="api-meth">
@@ -592,7 +594,7 @@
 <div class="api-obj">
 <h2 id="FastFactor" class="api-h"><span class="k">class</span>FastFactor</h2>
 <div class="api-sig"><b>FastFactor</b>(surface, k, c, ground, tol, eta, **options)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/fullwave/fast.py#L320">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/fullwave/fast.py#L320">source</a></p>
 <p>A <a href="#FastOperator"><code>FastOperator</code></a> with its preconditioner, used like the factors of a stored matrix. <code>steps</code>: iterations of the last call.</p>
 <div class="api-meth">
 <h3 class="api-m" id="FastFactor.solve">solve</h3>
@@ -612,11 +614,11 @@
     x0=None,
     callback=None
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/fullwave/fast.py#L351">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/fullwave/fast.py#L351">source</a></p>
 <p>Solve <code>A x = b</code> for every column of <code>b (N, K)</code> at the same time.</p>
 <p><code>precondition(r)</code> is an approximate inverse, applied from the right. Stops when each residual is below <code>tol</code> times its right-hand side. <code>restart</code>: steps kept in memory (default as many as fit in 1.5 GB, between 60 and 400). Returns <code>x</code> and the number of steps.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/fullwave/fast.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.fullwave.edges/"><span>Previous</span>fullwave.edges</a><a class="next" href="../../api/propagon.fullwave.ground/"><span>Next</span>fullwave.ground</a></nav>

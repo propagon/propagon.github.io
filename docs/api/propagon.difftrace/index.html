@@ -36,11 +36,11 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>API menu</button><span class="dbar-t">difftrace</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/">Tutorials</a><a href="../../api/" aria-current="true">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter modules" aria-label="Filter modules in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>134</i></summary>
+<details class="dgroup dfold" open><summary><span><code>propagon</code></span><i>136</i></summary>
 <a href="../../api/">API overview</a>
 <a href="../../api/genindex/">Index A to Z</a>
 <a href="../../api/propagon/">propagon</a>
@@ -146,6 +146,8 @@
 <a href="../../api/propagon.surface/">surface</a>
 <a href="../../api/propagon.deepspace/">deepspace</a>
 <a href="../../api/propagon.spaceweather/">spaceweather</a>
+<a href="../../api/propagon.laser/">laser</a>
+<a href="../../api/propagon.lunanet/">lunanet</a>
 <span class="dtopic">Scenes and maps</span>
 <a href="../../api/propagon.scene/">scene</a>
 <a href="../../api/propagon.sceneio/">sceneio</a>
@@ -550,7 +552,7 @@
 <article class="doc">
 <p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../api/">API</a><span>/</span><a class="mod" href="../../api/propagon/">propagon</a><span>/</span>Ray tracing</p>
 <h1 class="mod">propagon.difftrace</h1>
-<p class="crumb-mod"><code>from propagon import difftrace</code> · <a href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/difftrace.py">propagon/difftrace.py</a></p>
+<p class="crumb-mod"><code>from propagon import difftrace</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/difftrace.py">propagon/difftrace.py</a></p>
 <p>Gradients through the ray tracer (2.8).</p>
 <p><a href="#DiffTracer"><code>DiffTracer</code></a> wraps a <a href="../../api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a> and returns paths whose field coefficients, delays, angles and Doppler shifts are PyTorch tensors with gradients. Every call of <a href="#DiffTracer.trace"><code>DiffTracer.trace</code></a> runs the full ray tracer first, so the set of paths always belongs to the current positions, orientations and object poses (no fixed path set as in <a href="../../api/propagon.ai.diff/#DiffChannel"><code>propagon.ai.DiffChannel</code></a> of 2.2). Then each path is rebuilt in PyTorch from its record (which faces, edges, tiles and walls it meets):</p>
 <ul><li><b>Geometry.</b> The interaction points are refined by one Newton step on the path length (Fermat's principle) in the local coordinates of their faces (two per reflection) and edges (one per diffraction); scattering tiles are fixed points of their surface. The ray tracer already gives the stationary points, so the step changes nothing in value, but its derivative is the exact derivative of the stationary points (implicit function theorem). Gradients therefore include how reflection and diffraction points slide when anything moves.</li><li><b>Physics.</b> Every interaction the ray tracer models: line of sight, specular reflection (half-space Fresnel or layered slab, roughness, the <code>sqrt(1 - S^2)</code> loss), refraction through walls (slab transmission), edge diffraction (UTD with the Luebbers lossy-wedge coefficients), diffuse scattering (Lambertian, directive or backscattering pattern, cross polarization), and every mixed path (R-D, D-R, R-D-R, R-S, S-R, R-S-R).</li></ul>
@@ -571,7 +573,7 @@
 <div class="api-obj">
 <h2 id="DiffArray" class="api-h"><span class="k">class</span>DiffArray</h2>
 <div class="api-sig"><b>DiffArray</b>(array=None, fc: float = 3500000000.0, pattern=None, dtype=None, device=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/difftrace.py#L289">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/difftrace.py#L289">source</a></p>
 <p>A differentiable antenna array built from an <a href="../../api/propagon.antenna/#AntennaArray"><code>AntennaArray</code></a>.</p>
 <p>Tensors (set <code>requires_grad</code> on the ones to learn): <code>positions (E, 3)</code> element positions in metres in the antenna frame, <code>slants (E,)</code> polarization slants in degrees, and for the TR 38.901 element (<code>element="3gpp"</code>) <code>hpbw_v</code>, <code>hpbw_h</code> (degrees), <code>sla_v</code>, <code>a_max</code> (dB) and <code>g_max</code> (dBi). <code>pattern</code>: a function <code>(theta, phi) -&gt; power gain</code> written in PyTorch (local angles in radians) replaces the element. <code>weights</code>: the element-to-port matrix (<code>None</code>: one port per element).</p>
 <div class="api-meth">
@@ -606,7 +608,7 @@
     slot,
     reference
 )</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/difftrace.py#L378">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/difftrace.py#L378">source</a></p>
 <p>Differentiable paths of one trace, flattened to <code>S</code> paths.</p>
 <p><code>rx_index (S,)</code> receiver of each path, <code>a (S, 2, 2)</code> complex field transfer (as <code>propagon.raytrace.Paths.a</code>), <code>delay (S,)</code> s, <code>dod</code>, <code>doa (S, 3)</code>, <code>doppler (S,)</code> Hz, <code>points (S, D, 3)</code> interaction points (NaN padded), and the NumPy <code>kind</code>, <code>order</code>, <code>interactions</code> and <code>slot</code> (the path's index in <code>reference</code>, the <a href="../../api/propagon.raytrace/#Paths"><code>Paths</code></a> of the ray tracer at the same positions).</p>
 <div class="api-meth">
@@ -642,7 +644,7 @@
 <div class="api-obj">
 <h2 id="DiffTracer" class="api-h"><span class="k">class</span>DiffTracer</h2>
 <div class="api-sig"><b>DiffTracer</b>(rt: RayTracer, fc: float, dtype=None, device=None)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/difftrace.py#L474">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/difftrace.py#L474">source</a></p>
 <p>Differentiable ray tracing on a <a href="../../api/propagon.raytrace/#RayTracer"><code>RayTracer</code></a>.</p>
 <p><code>rt</code> the ray tracer (all its settings are used), <code>fc</code> carrier (Hz), <code>dtype</code> the real torch dtype (float64 default), <code>device</code> a torch device.</p>
 <p>Learnable tensors (turn on <code>requires_grad</code> for the ones to learn; an optimizer may update them in place):</p>
@@ -660,7 +662,7 @@
 <div class="api-obj">
 <h2 id="DiffRadioMap" class="api-h"><span class="k">class</span>DiffRadioMap</h2>
 <div class="api-sig"><b>DiffRadioMap</b>(surface, beam_gain, fc, bandwidth=20000000.0, noise_figure_db=7.0)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/difftrace.py#L951">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/difftrace.py#L951">source</a></p>
 <p>Differentiable radio map: <code>path_gain (S, B, M)</code> tensor of <code>S</code> transmitters with <code>B</code> precoders each on the <code>M</code> cells of <code>surface</code>.</p>
 <div class="api-meth">
 <h3 class="api-m" id="DiffRadioMap.path_gain">path_gain</h3>
@@ -677,7 +679,7 @@
 <div class="api-obj">
 <h2 id="rotation" class="api-h"><span class="k">def</span>rotation</h2>
 <div class="api-sig"><b>rotation</b>(yaw, pitch, roll)</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/difftrace.py#L127">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/difftrace.py#L127">source</a></p>
 <p>TR 38.901 rotation matrices (local to global) from angles in degrees (tensors), the PyTorch twin of <a href="../../api/propagon.geometry/#rotation_matrix"><code>propagon.geometry.rotation_matrix</code></a>.</p>
 </div>
 <div class="api-obj">
@@ -694,11 +696,11 @@
     bandwidth: float = 20000000.0,
     noise_figure_db: float = 7.0
 ) -&gt; DiffRadioMap</div>
-<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.3.1/propagon/difftrace.py#L983">source</a></p>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/difftrace.py#L983">source</a></p>
 <p>Differentiable twin of <a href="../../api/propagon.radiomap/#radio_map"><code>propagon.radiomap.radio_map</code></a>.</p>
 <p><code>tx_positions (S, 3)</code> tensor; <code>antennas</code>: one <a href="#DiffArray"><code>DiffArray</code></a> for all transmitters, a list, or <code>None</code> (isotropic, theta polarised); <code>orientations (S, 3)</code> degrees (bearing, downtilt, slant; tensor); <code>precoders</code>: <code>None</code> (first port), one <code>(ports,)</code> or <code>(B, ports)</code> tensor for all, or a list per transmitter; precoders are normalised to unit power. <code>rx_array</code>: one-port receive antenna (<code>None</code>: both polarizations isotropically). Gains are means over each cell's samples.</p>
 </div>
-<p class="api-gen">Generated from the docstrings of Propagon 9.3.1 (1082836) by <code>tools/build_api.py</code>.</p>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b101acc) by <code>tools/build_api.py</code>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon/blob/main/propagon/difftrace.py">Generated page · source on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../api/propagon.hybrid/"><span>Previous</span>hybrid</a><a class="next" href="../../api/propagon.bounces/"><span>Next</span>bounces</a></nav>
