@@ -19,7 +19,7 @@ close to the Sun a telescope may look. Clouds stop a laser: a link has to wait o
 of the light at small telescopes, sunlight scattered on dusty mirrors, and the search for the beam.
 
 The losses are those that JPL planned in 2016 for its Deep Space Optical Communications project (IPN Progress Report 42-205D), and the detector is the one that was built
-(Wollman et al. 2024). With them and no reserve the link comes out 0.5 to 2.1 dB below what NASA reached between 2023 and 2024 with the Hale telescope, from 0.37 to 2.68
+(Wollman et al. 2024). With them and no reserve the link comes out 1.4 to 2.1 dB below what NASA reached between 2023 and 2024 with the Hale telescope, from 0.37 to 2.68
 times the distance between the Earth and the Sun, and 2.3 dB above what the 1 m telescope got. NASA's team says that the losses planned for the sender were careful:
 ``send_db=2.0, pointing_db=0.3`` would meet the rates at the Hale telescope, which is a fit and not a measurement. ``tools/check_missions.py laser`` does the comparison.
 """

@@ -462,6 +462,7 @@ def changelog(src, line, release, points=None):
             paras.append(ln.strip())
     if points:
         items = [x for x in items if re.search(points, " ".join(x[0]))]
+        items.sort(key=lambda x: x[0][0].startswith(("Fixed", "Corrected")))         # what is new comes first
         paras = []
     out = []
     if paras:
