@@ -170,7 +170,7 @@ ds.STATIONS                                  # eleven large stations of NASA, ES
 ds.BANDS["moon"]                             # which bands are meant for what
 ds.Uplink("mars", station="70 m", rx_gain_dbi=20.2).budget("2027-08-01")["data_rate"]   # commands</code></pre>
 <p>At Goldstone, Madrid and Canberra JPL measured the weather for 9 to more than 20 years. For the stations of other agencies we compute it from the world maps of the ITU for vapour, clouds and rain. We tried the same way at the three measured stations. It is within 0.07 dB of the measured loss at 32 GHz in 90 % of the time, within 0.2 dB in 95 %, and within a factor of 1.6 in 99 %.</p>
-<p>Links from the Moon have bands of their own: 8.45 to 8.5 GHz and 25.5 to 27 GHz. Those of deep space, 8.4 to 8.45 and 31.8 to 32.3 GHz, are for Mars and beyond. <code>ds.allowed(fc, "moon", "to the earth")</code> tells which one fits. A strong signal also has to fit into its band. A mission near the Moon may use 10 MHz at 8.5 GHz. A lander there with 5 W and a dish of 0.5 m reaches 40 Mbit/s with it, and 760 Mbit/s at 26 GHz, where the band is 1.5 GHz wide. <code>bandwidth</code> sets another width.</p>
+<p>Links from the Moon have bands of their own: 8.45 to 8.5 GHz and 25.5 to 27 GHz. Those of deep space, 8.4 to 8.45 and 31.8 to 32.3 GHz, are for Mars and beyond. <code>ds.allowed(fc, "moon", "to the earth")</code> tells which one fits. A strong signal also has to fit into its band. A mission near the Moon may use 10 MHz at 8.5 GHz. A lander there with 5 W and a dish of 0.5 m reaches about 40 Mbit/s with it, and about 800 Mbit/s at 26 GHz, where the band is 1.5 GHz wide. <code>bandwidth</code> sets another width.</p>
 <h2 id="relays">Relay satellites</h2>
 <p><code>ds.mars_orbiters()</code> gives the two relays that serve the rovers at the end of 2026, NASA's Mars Reconnaissance Orbiter and ESA's Trace Gas Orbiter. Mars Odyssey, whose mission ended in December 2026, is still there by name. The orbit of NASA's orbiter keeps its lowest point, 255 km, over the south pole, as in reality. <code>ds.mars_orbiters("stationary")</code> gives satellites that stand still over the equator, 17,000 km high. None has been built yet. Both are ordinary <a href="../orbits/">constellations</a>, and the <a href="../full-wave-planets/">waves over the hills</a> work with them. The low orbits have the real height and tilt, but the place of each satellite on its orbit is made up. Use them for how often a relay is in view, not for the passes of a given day. <code>ds.relay_view(times, 60)</code> follows a relay on the orbit of the Earth that looks around the Sun.</p>
 <pre><code>from propagon.orbit import Constellation
@@ -295,7 +295,7 @@ light.day("2027-02-19")["expected"] / 1e12   # 2.0 Tbit in a day, clouds include
 rover = laser.LaserLink("mars", telescope="hale", place=(18.44, 77.45), dust=0.5)   # through the dust over Jezero crater
 rover.budget("2027-02-19T08:00")["data_rate"] / 1e6                                 # 58 Mbit/s</code></pre>
 <p>A telescope does not record a wave, it counts photons. The sender puts 4 to 7 bits into the choice of one of 16 to 128 moments at which it flashes. How much this can carry follows from the photons in a flash and the other photons around it. <code>laser.ppm_capacity</code> gives the exact limit, and the code stays 1 dB away from it. By default the link keeps 3 dB in reserve.</p>
-<p>The losses are those that JPL planned in 2016. With them and without the reserve, too little light arrives in our link for the rates that NASA reached: 0.5 to 2.1 dB too little with the telescope of 5 m, from 55 to 401 million km. For the telescope of 1 m it is the other way round, 2.3 dB too much.</p>
+<p>The losses are those that JPL planned in 2016. With them and without the reserve, too little light arrives in our link for the rates that NASA reached: 1.4 to 2.1 dB too little with the telescope of 5 m, from 55 to 401 million km. For the telescope of 1 m it is the other way round, 2.3 dB too much.</p>
 <p>Clouds stop the light. <code>day</code> counts with a clear sky for 67 % of the time, as at Goldstone in a mean year. The telescope stays closed while Mars stands less than 12 degrees from the Sun. This lasts 10 to 16 weeks each time, much longer than for radio. On 19 February 2027, when Mars is close, the laser carries as much in a day as the 32 GHz radio of an orbiter with 35 W and a dish of 3 m, although the telescope sees Mars for 10 hours only.</p>
 <h2 id="gps">GPS on the Moon</h2>
 <p>The satellites of GPS and Galileo shine at the Earth. A little passes the edge of the Earth and goes on into space. On the Moon you hear only the satellites that stand behind the Earth, and only while their beam points at you.</p>
@@ -346,7 +346,7 @@ ds.clock_rate("mars", "2027-02-19", against="mars", orbit=400e3)   # a relay aga
 <ul>
   <li><b>A higher frequency.</b> At 32 GHz the gas near the Sun disturbs the signal much less. On 9 January 2026 the rate is about 40 times that at 8.4 GHz, with a third of the power.</li>
   <li><b>Lost messages sent again.</b> Send faster, accept that up to half of the messages are lost, and repeat these. That brings about 19 times the rate. JPL proposes repeats for links from Venus. Each repeat costs at least the way there and back, about 40 minutes.</li>
-  <li><b>Mixed bits.</b> Since April 2026 the standard of the space agencies for these radio links lets a spacecraft mix the bits within each block before it sends them (CCSDS 131.0-B-6). A fade then no longer hits neighbours in the code. That brings about 3 times the rate, with <code>interleaver="block"</code>. Mixed over 10 seconds, every message would see many fades: about 30 times the rate. No radio standard has this yet. For all these ways the receiver must still follow the phase of the flickering signal.</li>
+  <li><b>Mixed bits.</b> Since April 2026 the standard of the space agencies for these radio links lets a spacecraft mix the bits within each block before it sends them (CCSDS 131.0-B-6). A fade then no longer hits neighbours in the code. That brings about 3.5 times the rate, with <code>interleaver="block"</code>. Mixed over 10 seconds, every message would see many fades: about 28 times the rate. No radio standard has this yet. For all these ways the receiver must still follow the phase of the flickering signal.</li>
   <li><b>Larger or more dishes.</b> A 70 m dish or four of 34 m bring a factor of 2 to 3.</li>
   <li><b>A relay that looks around the Sun.</b> It keeps contact at a low rate. None exists yet.</li>
   <li><b>Two frequencies at once.</b> <code>ds.noise_free_delay</code> removes the extra delay of the gas from a distance measurement.</li>
@@ -373,7 +373,7 @@ ds.clock_rate("mars", "2027-02-19", against="mars", orbit=400e3)   # a relay aga
     <tr><td>Sun noise in a 34 m dish, 8.4 GHz, 1 and 2 degrees off</td><td>29 and 6.5 K</td><td>25 and 6 K at most (one dish, quiet Sun)</td></tr>
     <tr><td>Noise of a 34 m station looking straight up, 8.4 GHz</td><td>21 K</td><td>18 to 24 K</td></tr>
     <tr><td>GPS and Galileo satellites that a receiver on the Moon follows</td><td>1.8 at a time</td><td>1.7 at a time</td></tr>
-    <tr><td>Light of Psyche's laser against what NASA's rates need, 267 to 8.3 Mbit/s from 55 to 401 million km</td><td>0.5 to 2.1 dB too weak</td><td>measured with the telescope of 5 m</td></tr>
+    <tr><td>Light of Psyche's laser against what NASA's rates need, 267 to 8.3 Mbit/s from 55 to 401 million km</td><td>1.4 to 2.1 dB too weak</td><td>measured with the telescope of 5 m</td></tr>
     <tr><td>Four navigation satellites in view on the Moon, 1,439 cases</td><td colspan="2">typical difference 0.3 percentage points, 95 % of the cases within 2.1</td></tr>
     <tr><td>Error of a rover's place near the lunar south pole, height and ground</td><td>19 and 7 m</td><td>14 ± 5 and 11 ± 3 m, simulated</td></tr>
     <tr><td>Width of the zone behind the Moon with 80 dB, at 0.1, 1 and 10 MHz</td><td>137.7, 163.6 and 173.3 degrees</td><td>135.7, 162.6 and 172.1 degrees, simulated</td></tr>
@@ -385,7 +385,7 @@ ds.clock_rate("mars", "2027-02-19", against="mars", orbit=400e3)   # a relay aga
 <h2 id="limits">Limits</h2>
 <ul>
   <li>The absorption in a storm is known only within a factor of about 4: models and measurements differ by that much. At 400 MHz it depends on how deep the particles go: 0.03 to 1.6 dB straight up.</li>
-  <li>Closer than 2.2 degrees to the Sun at 8.4 GHz, and 1 degree at 32 GHz, the data rates are upper limits.</li>
+  <li>Closer than 2.3 degrees to the Sun at 8.4 GHz, and 1.1 degrees at 32 GHz, the data rates are upper limits.</li>
   <li>The echoes of the hills are uncertain by about 6 dB.</li>
   <li>The burst that comes once in 100 years is uncertain by a factor of 4.</li>
   <li>The data rate assumes a code close to the limit of theory. Real links are slower.</li>
