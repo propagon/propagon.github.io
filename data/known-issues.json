@@ -351,15 +351,27 @@
    "tried": true
   },
   {
-   "id": "ares-hills",
+   "id": "mars-false-hills",
    "area": "Moon and Mars",
    "kind": "wrong",
    "from": "8.0.0",
    "fixed": null,
-   "title": "A false hill at the landing place of Pathfinder on Mars",
-   "effect": "The global 200 m height map of Mars has a false hill in Ares Vallis, and Propagon takes it as it is. From the landing place of Pathfinder the hills rise to 4.9 degrees in the east. In a fine map the highest hill stands in the west, at 2.4 degrees. At the other places on Mars that 9.4.0 stores, the global map is right to 0.4 degrees, on the steep flank of Olympus Mons to 1.6 degrees.",
-   "affects": "You use <code>planets.skyline</code> or <code>planets.fetch_heights</code> near 19.1 degrees north and 326.75 degrees east, or <code>deepspace.places(\"mars\")[\"ares\"]</code>, which is new in 9.4.0.",
-   "do": "Give <code>skyline</code> and <code>fetch_heights</code> the <a href=\"https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/ctx/controlled/usgs/P02_001890_1993_XI_19N033W__P03_002391_1993_XI_19N033W/P02_001890_1993_XI_19N033W__P03_002391_1993_XI_19N033W_dtm.tif\">20 m map of the Context Camera</a> as <code>source</code> there. That gives the right hills within 0.1 degrees. The correction comes with the next version.",
+   "title": "False hills in the height map of Mars",
+   "effect": "The global 200 m height map of Mars shows hills that do not exist on 13 % of the planet, and Propagon takes it as it is. In Gusev crater, where Spirit landed, they are 100 to 200 m high. Around the landing places of Pathfinder and Opportunity they are 20 to 50 m high, and the loss of a radio link over 2 km is wrong by 26 to 43 dB there (rms, 2.4 GHz).",
+   "affects": "You use <code>planets.fetch_heights</code>, <code>fetch_profile</code> or <code>skyline</code> on Mars without a map of your own, or <code>deepspace.places(\"mars\")</code> for <code>\"gusev\"</code>, <code>\"meridiani\"</code> and <code>\"ares\"</code>, which is new in 9.4.0. Jezero crater and Gale crater are right.",
+   "do": "Name the map of the laser altimeter there: <code>source=\"mars-463m\"</code>. In Gusev crater and at the landing place of Opportunity it gives the hills right to 0.2 degrees (rms). Hills smaller than about 1 km are not in it. At Pathfinder the highest hill is missing then, 2.4 degrees in the west. The <a href=\"https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/ctx/controlled/usgs/P02_001890_1993_XI_19N033W__P03_002391_1993_XI_19N033W/P02_001890_1993_XI_19N033W__P03_002391_1993_XI_19N033W_dtm.tif\">20 m map of the Context Camera</a> shows it (give its address as <code>source</code>). The next version knows the wrong areas and takes the map of the laser altimeter there by itself.",
+   "tried": true
+  },
+  {
+   "id": "map-gaps",
+   "area": "Moon and Mars",
+   "kind": "wrong",
+   "from": "8.0.0",
+   "fixed": null,
+   "title": "Gaps in a height map become deep pits",
+   "effect": "Where a height map has no heights, <code>planets.fetch_heights</code> puts the lowest height of the area. A gap becomes a pit with steep walls, which hides places and makes the calculation slow.",
+   "affects": "You give <code>planets.fetch_heights</code> a map of your own with gaps (<code>source=\"map.tif\"</code>), or you take an area of 12 km or more around the landing place of Perseverance in Jezero crater.",
+   "do": "Fill the gaps in the file before you use it, for example with <code>gdal_fillnodata</code>. At Jezero take 10 km or less. The next version fills gaps from the ground around them.",
    "tried": true
   },
   {
