@@ -100,7 +100,8 @@ def travel(world, start, azimuth, distance):
 @dataclasses.dataclass(frozen=True)
 class HeightMap:
     """A public height map: ``spacing`` in m, address of the GeoTIFF, credit line.
-    ``copies``: the file also holds coarser copies, so that large areas are read quickly."""
+    ``copies``: the file also holds coarser copies, so that large areas are read quickly.
+    ``spikes``: the file holds single wrong points; those more than this many metres off the ground around them are left out (see :func:`~propagon.terrain.sample_map`)."""
 
     world: str
     spacing: float
@@ -108,14 +109,16 @@ class HeightMap:
     covers: str
     credit: str
     copies: bool = False
+    spikes: float | None = None
 
 
 _S3 = "https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/"
 _LOLA, _MOLA = "NASA/GSFC/MIT, Lunar Orbiter Laser Altimeter", "NASA/GSFC, Mars Orbiter Laser Altimeter"
 HEIGHT_MAPS = {
-    "moon-118m": HeightMap("moon", 118.45, _S3 + "Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif", "the whole Moon", _LOLA),
+    "moon-118m": HeightMap("moon", 118.45, _S3 + "Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif", "the whole Moon", _LOLA,
+                           spikes=118.0),                                      # some points near the poles are up to 8 km too high or low
     "moon-59m": HeightMap("moon", 59.225, _S3 + "LolaKaguya_Topo/Lunar_LRO_LOLAKaguya_DEMmerge_60N60S_512ppd.tif",
-                          "60 degrees south to 60 degrees north", _LOLA + " and JAXA, SELENE Terrain Camera"),
+                          "60 degrees south to 60 degrees north", _LOLA + " and JAXA, SELENE Terrain Camera", spikes=59.0),
     "moon-south-5m": HeightMap("moon", 5.0, _S3 + "Lunar_safed/LMAP/SouthPolar/ldem_87s_5mpp_cog.tif", "south of 87 degrees south", _LOLA, True),
     "haworth-1m": HeightMap("moon", 1.0, _S3 + "Lunar_Photoclinometry/Haworth-SfS/Lunar_LROnac_Haworth_sfs-dem_1m_v3.tif",
                             "Haworth crater", "NASA/GSFC/Arizona State University, Lunar Reconnaissance Orbiter Camera; USGS"),
@@ -179,12 +182,13 @@ def _heights(source, lat, lon, cache_dir, spacing=None, inside=False):
     known = source in HEIGHT_MAPS
     src, info = (HEIGHT_MAPS[source].url, _info(source)) if known else (source, geotiff_info(source))
     info, cache_dir = coarser_copy(src, info, spacing), cache_dir or (_default_cache("planets") if known else None)
+    spikes = HEIGHT_MAPS[source].spikes if known else None
     if not inside:
-        return sample_map(src, lat, lon, info, cache_dir)
+        return sample_map(src, lat, lon, info, cache_dir, spikes=spikes)
     lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
     out, on = np.full(lat.shape, np.nan), _covered(info, lat, lon)
     if on.any():
-        out[on] = sample_map(src, lat[on], lon[on], info, cache_dir)
+        out[on] = sample_map(src, lat[on], lon[on], info, cache_dir, spikes=spikes)
     return out
 
 
