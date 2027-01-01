@@ -75,7 +75,8 @@ def burst_flux(years: float) -> float:
     """Peak in solar flux units near 1.4 GHz, at 1 au, of the burst that comes once in ``years``.
 
     From 3.2 million units once in 100 years and a distribution with exponent -1.815 (Giersch et al. 2017, in Cliver
-    et al., arXiv:2205.09265). The other large study (Nita et al. 2002) gives four times as much for 100 years.
+    et al., arXiv:2205.09265). The other large study (Nita et al. 2002, exponent -1.83) gives 12 million
+    units for 100 years, and for one year 47,000 in place of 11,000.
     Bursts are weaker at higher frequencies: at 8.8 GHz the greatest ones were about ten times weaker."""
     return 3.2e6 * (years / 100) ** (1 / 0.815)
 

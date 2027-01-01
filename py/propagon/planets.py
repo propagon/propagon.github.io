@@ -278,12 +278,12 @@ def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, rea
 
 
 # ---- the ground ------------------------------------------------------------------------
-_SOLID = 1.919                                                             # permittivity of lunar material of 1 g/cm3 (Olhoeft and Strangway 1975)
+_SOLID = 1.919                                                             # permittivity of lunar material of 1 g/cm3 (Carrier et al. 1991)
 
 
 def _basalt(density, iron_titanium):
     """Permittivity of dry basaltic soil or rock: ``density`` in g/cm3, share of
-    FeO + TiO2 in weight percent (Olhoeft and Strangway, Earth Planet. Sci. Lett. 24, 1975)."""
+    FeO + TiO2 in weight percent (Carrier, Olhoeft and Mendell, Lunar Sourcebook, 1991, section 9.1)."""
     density = np.asarray(density, float)
     e = _SOLID ** density
     return e - 1j * e * 10 ** (0.038 * iron_titanium + 0.312 * density - 3.260)
