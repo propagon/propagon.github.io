@@ -1,4 +1,5 @@
-"""Demos of the page /worlds/: links from Mars and the Moon, the ionosphere of Mars, and the way down through its air."""
+"""Demos of the page /worlds/: links from Mars and the Moon by radio and laser, the ionosphere of Mars, the way down through its air, navigation on the Moon
+and its quiet far side."""
 import math
 import time
 from datetime import datetime, timedelta, timezone
@@ -6,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 
 from propagon import deepspace as ds
+from propagon import laser, lunanet, planets
 from propagon import spaceweather as sw
 
 BANDS = {"X": (8.42e9, 100.0, 46.7), "Ka": (32e9, 35.0, 56.4)}                    # Hz, W and dBi of the Mars Reconnaissance Orbiter
@@ -23,7 +25,7 @@ def planet_link(world="mars", day="2026-01-09", band="X", station="34 m", burst=
     if world == "moon":                                                            # a lander with a dish of 0.5 m and 5 W
         fc = MOON_BANDS[band]
         power, gain = 5.0, ds.dish_gain(0.5, fc)
-    more = dict(station=station if band == "X" else "34 m", weather=float(weather) or None, block_bits=0)      # one deep fade destroys a block of the code
+    more = dict(station=station if band == "X" else "34 m", weather=float(weather) or None)
     link = ds.Link(world, fc, power, gain, burst_sfu=float(burst), **more)
     at = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
     now, v = link.budget(at), ds.view(world, at)
@@ -31,9 +33,6 @@ def planet_link(world="mars", day="2026-01-09", band="X", station="34 m", burst=
     days = np.arange(-span / 2, span / 2 + step / 2, step)
     q = ds.Link(world, fc, power, gain, **more).budget([at + timedelta(days=float(d)) for d in days])
     help_ = ds.remedies(link, at) if world == "mars" else []
-    for r in help_:
-        if r["name"] == "coding over 10 seconds":
-            r["note"] = "the usual codes do not do this, and the receiver must still follow the phase"
     nxt = [c for c in ds.conjunctions(at - timedelta(days=40), at + timedelta(days=860)) if c["end"] >= at] if world == "mars" else []
     m = float(now["scintillation"])
     fading = 20 * np.log10(np.abs(sw.conjunction_fading(fc, float(now["sun_angle"]), 60, 10, seed=1, m=m)) + 1e-6) if m > 0 else np.zeros(600)
@@ -115,3 +114,63 @@ def mars_air(zenith=30.0, storm=0.0, fc_mhz=400.0):
                 tec=_sig(i.electrons / 1e16), freq=[_sig(x, 4) for x in f], loss=[None if not math.isfinite(x) else _sig(min(x, 1e3), 4) for x in loss],
                 one=None if not math.isfinite(one) else _sig(one), delay_m=_sig(i.delay(fc) * 299792458.0) if fc > 2 * i.critical_frequency else None,
                 short=None if best is None else dict(mhz=best[0], km=round(best[1] / 1e3), loss=round(best[2], 1)))
+
+
+SENDERS = {"orbiter": {}, "rover": dict(dust=0.5), "haze": dict(dust=1.5), "storm": dict(dust=5.0)}          # optical depth of the dust over a rover
+
+
+def laser_day(day="2027-02-19", sender="orbiter", telescope="hale"):
+    """A laser from Mars like that of NASA's spacecraft Psyche, over one day and over the two years around it, beside the 32 GHz radio of an orbiter."""
+    t0, at = time.perf_counter(), datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
+    place = None if sender == "orbiter" else tuple(ds.places("mars")["jezero"][k] for k in ("lat", "lon"))
+    link = laser.LaserLink("mars", telescope=telescope, place=place, **SENDERS[sender])
+    fc, power, gain = BANDS["Ka"]
+    radio = ds.Link("mars", fc, power, gain, site="any", weather=0.9)
+    hours = np.arange(0, 24.01, 0.25)
+    times = [at + timedelta(hours=float(h)) for h in hours]
+    b, r = link.budget(times), radio.budget(times)
+    k = int(np.argmax(b["data_rate"])) if b["data_rate"].max() > 0 else int(np.argmax(b["elevation"]))
+    full = link.day(at)
+    days = np.arange(-400, 401, 10.0)
+    around = [at + timedelta(days=float(d), hours=float(h)) for d in days for h in range(0, 24, 2)]
+    far = {n: np.asarray(q.budget(around)["data_rate"]).reshape(len(days), -1).max(1) for n, q in (("laser", link), ("radio", radio))}
+    angle = float(b["sun_angle"][k])
+    return dict(ms=round(1e3 * (time.perf_counter() - t0)), rate=_sig(b["data_rate"][k]), photons=_sig(b["signal"][k]), noise=_sig(b["noise"][k]), per_bit=_sig(b["photons_per_bit"][k], 2),
+                spot_km=round(float(b["spot"][k]) / 1e3), distance_km=float(b["distance"][k]) / 1e3, sun_angle=round(angle, 1), too_near=angle < link.min_sun_angle, hours=hours.tolist(),
+                laser=[_sig(x) for x in b["data_rate"]], radio=[_sig(x) for x in r["data_rate"]], volume=_sig(full["expected"]), clear=_sig(full["volume"]), contact=round(full["hours"], 1),
+                radio_volume=_sig(float(np.mean(r["data_rate"][:-1])) * 86400), days=days.tolist(), laser_far=[_sig(x) for x in far["laser"]], radio_far=[_sig(x) for x in far["radio"]])
+
+
+FLEETS = {"nasa": ("LCRNS",), "two": ("LCRNS", "LCNS"), "all": ("LCRNS", "LCNS", "LNSS")}
+
+
+def moon_place(place="southridge", fleet="nasa", extra="none"):
+    """The planned navigation satellites of the Moon over a place, for ten days: how many are in view, and how well a receiver knows its place."""
+    t0, p, step = time.perf_counter(), ds.places("moon")[place], 600.0
+    sats = lunanet.frozen_orbits(2, 3) if fleet == "own" else lunanet.satellites(FLEETS[fleet])
+    t = np.arange(0, 10 * 86400, step)
+    q = lunanet.position(p["lat"], p["lon"], t, sats, skyline=p["skyline"], station=extra == "station", map_error=5.0 if extra == "map" else None)
+    fix = np.isfinite(q["vertical"])
+    off = np.flatnonzero(np.diff(np.r_[False, ~fix, False].astype(int)))
+    two = t <= 2 * 86400
+    show = lambda x: [None if not math.isfinite(v) else _sig(min(v, 1e4)) for v in x[two]]                 # noqa: E731
+    mid = lambda x: _sig(float(np.median(x[fix]))) if fix.any() else None                                   # noqa: E731
+    return dict(ms=round(1e3 * (time.perf_counter() - t0)), total=sats.n_sat, share=round(float(fix.mean()), 3), any=round(float((q["satellites"] > 0).mean()), 3),
+                wait_h=round(float((off[1::2] - off[::2]).max() * step / 3600), 1) if len(off) else 0.0, horizontal=mid(q["horizontal"]), vertical=mid(q["vertical"]), clock_ns=mid(q["time"]),
+                hours=(t[two] / 3600).round(3).tolist(), satellites=q["satellites"][two].tolist(), along=show(q["horizontal"]), up=show(q["vertical"]), need=3 if extra == "map" else 4)
+
+
+FAR_PLACES = (("LuSEE-Night, radio telescope planned for 2027", -23.81, -177.74), ("Chang'e 4, first landing on the far side", -45.44, 177.6), ("Schrödinger crater", -75.0, 132.4))
+
+
+def far_side(mhz=10.0, height_km=0.0):
+    """How much of the radio noise of the Earth the Moon holds back behind its edge."""
+    b, fc, h = np.arange(0, 60.1, 0.5), float(mhz) * 1e6, 1e3 * float(height_km)
+    edge = float(planets.quiet_from(fc, 80.0, h))
+    rows = []
+    ridge = ds.places("moon")["southridge"]
+    for name, lat, lon in FAR_PLACES + ((ridge["name"], ridge["lat"], ridge["lon"]),):
+        a = float(planets.beyond_edge(lat, lon))
+        rows.append(dict(name=name, behind=round(a, 1), loss=round(float(planets.shielding_db(fc, a, h))), zone=a > planets.SHIELDED_ZONE))
+    return dict(edge=round(edge, 1), km=round(math.radians(edge) * planets.MOON.radius / 1e3), angle=b.tolist(), loss=np.round(planets.shielding_db(fc, b, h), 1).tolist(), places=rows,
+                share=round((1 - math.sin(math.radians(edge))) / 2, 3))

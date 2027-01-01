@@ -190,6 +190,9 @@ class Constellation:
 
     All arrays have one entry per satellite. ``epoch`` is the UTC time at
     which the true anomalies (and the other elements) are given.
+    ``frozen``: true, or one value for each satellite, if the lowest point of the
+    orbit stays over the same latitude. Low satellites of Mars and the Moon fly
+    such orbits; without it the lowest point drifts around the orbit.
     """
     semi_major_axis: np.ndarray
     eccentricity: np.ndarray
@@ -201,6 +204,7 @@ class Constellation:
     names: list = field(default_factory=list)
     station_keeping: bool = False
     body: object = None                       # the Earth, "moon", "mars" or a propagon.planets.World (8.0)
+    frozen: object = False
 
     def __post_init__(self):
         arrs = [np.atleast_1d(np.asarray(getattr(self, k), dtype=float)) for k in
@@ -212,6 +216,7 @@ class Constellation:
         if np.any(self.eccentricity >= 1) or np.any(self.eccentricity < 0):
             raise ValueError("eccentricity must be in [0, 1)")
         self.epoch = _utc(self.epoch)
+        self.frozen = np.broadcast_to(np.asarray(self.frozen, bool), self.semi_major_axis.shape).copy()
         if not self.names:
             self.names = [f"sat{i}" for i in range(self.n_sat)]
 
@@ -331,7 +336,7 @@ class Constellation:
         return Constellation(self.semi_major_axis[idx], self.eccentricity[idx],
                              self.inclination[idx], self.raan[idx], self.arg_perigee[idx],
                              self.true_anomaly[idx], self.epoch,
-                             [self.names[i] for i in idx], self.station_keeping, self.body)
+                             [self.names[i] for i in idx], self.station_keeping, self.body, self.frozen[idx])
 
     def __add__(self, other: Constellation) -> Constellation:
         o = other
@@ -345,7 +350,8 @@ class Constellation:
                              cat([self.inclination, o.inclination]), cat([self.raan, o.raan]),
                              cat([self.arg_perigee, o.arg_perigee]),
                              cat([self.true_anomaly, o.true_anomaly]), self.epoch,
-                             self.names + o.names, self.station_keeping and o.station_keeping, self.body)
+                             self.names + o.names, self.station_keeping and o.station_keeping, self.body,
+                             cat([self.frozen, o.frozen]))
 
     # ---------------- propagation ----------------
     def _nu_from_mean(self, M):
@@ -359,7 +365,9 @@ class Constellation:
 
     def j2_rates(self):
         """Secular rates (rad/s) of RAAN, argument of perigee and mean anomaly
-        (the latter includes the mean motion), first-order J2."""
+        (the latter includes the mean motion), first-order J2. In a ``frozen`` orbit the
+        difference between north and south of the body (J3) holds the perigee still, and
+        the satellite crosses the equator as often as before."""
         a, e, i = self.semi_major_axis, self.eccentricity, np.deg2rad(self.inclination)
         n = self.mean_motion()
         if self.station_keeping:
@@ -370,7 +378,7 @@ class Constellation:
         d_raan = -k * np.cos(i)
         d_argp = 0.5 * k * (5 * np.cos(i) ** 2 - 1)
         d_m = n + 0.5 * k * np.sqrt(1 - e ** 2) * (3 * np.cos(i) ** 2 - 1)
-        return d_raan, d_argp, d_m
+        return d_raan, np.where(self.frozen, 0.0, d_argp), np.where(self.frozen, d_m + d_argp, d_m)
 
     def _elements_at(self, t):
         d_raan, d_argp, d_m = self.j2_rates()
@@ -440,6 +448,62 @@ class Constellation:
         return dict(enu=enu, velocity=venu, elevation=el, azimuth=az, range=rng,
                     radial_velocity=rv, visible=el >= min_elevation_deg,
                     times=_seconds(times, self.epoch))
+
+    def dilution(self, lat_deg, lon_deg, times=0.0, min_elevation_deg: float = 5.0, height_m=0.0,
+                 skyline=None, beacons=(), height_error: float | None = None) -> dict:
+        """How well a receiver finds its place from these satellites, as with GPS on the Earth.
+
+        Every satellite in view gives one distance, and all distances hold the error of the
+        receiver's clock: four unknowns, for which it takes four satellites. The wider they stand
+        apart in the sky, the less an error of the distances grows into one of the place.
+
+        Returns the number of ``satellites`` above ``min_elevation_deg`` and, for each metre of
+        error (rms, independent) in the distances, the error in m (rms) ``horizontal``,
+        ``vertical``, ``position`` (these two together, called PDOP), ``time`` (of the clock, as a
+        distance) and ``total`` (GDOP); infinite where fewer than four are in view. The shape is
+        that of the places, which may be arrays, followed by the times.
+
+        ``skyline``: azimuths from north over east and elevations in degrees that hide what lies
+        below, for one place. ``beacons``: transmitters on the ground at known places, rows of
+        ``(latitude, longitude, height in m)``. They count like satellites where the round world
+        does not hide them; hills between them are left out. ``height_error``: the height is known
+        from a map, to this many times the error of a distance; then three satellites are enough."""
+        la, lo, hu = (np.ravel(q) for q in np.broadcast_arrays(*(np.asarray(q, float) for q in (lat_deg, lon_deg, height_m))))
+        shape = np.broadcast_shapes(np.shape(lat_deg), np.shape(lon_deg), np.shape(height_m))
+        if skyline is not None and la.size > 1:
+            raise ValueError("a skyline belongs to one place")
+        sats, R = self.ecef(times), self.radius
+        ground = [geodetic_to_ecef(*b, R) for b in beacons]
+        need = 4 if height_error is None else 3
+        known = np.zeros((4, 4)) if height_error is None else np.diag([0, 0, 1 / height_error ** 2, 0])
+        out = {k: np.full((la.size, sats.shape[1]), np.inf) for k in ("horizontal", "vertical", "position", "time", "total")}
+        number = np.zeros((la.size, sats.shape[1]), int)
+        for u in range(la.size):
+            enu = ecef_to_enu(sats, la[u], lo[u], hu[u], R)
+            way = enu / np.linalg.norm(enu, axis=-1, keepdims=True)
+            el = np.rad2deg(np.arcsin(np.clip(way[..., 2], -1, 1)))
+            seen = el >= min_elevation_deg
+            if skyline is not None:
+                a, h = (np.asarray(q, float) for q in skyline)
+                order = np.argsort(a % 360)
+                az = np.rad2deg(np.arctan2(way[..., 0], way[..., 1])) % 360
+                seen &= el > np.interp(az, (a % 360)[order], h[order], period=360)
+            rows = np.concatenate([way, np.ones(way.shape[:-1] + (1,))], -1)
+            normal = np.einsum("sti,stj,st->tij", rows, rows, seen) + known
+            number[u] = seen.sum(0)
+            for b in ground:
+                x = ecef_to_enu(b, la[u], lo[u], hu[u], R)
+                far = np.linalg.norm(x)
+                x = x / far
+                low = -(R + hu[u]) * x[2]                                              # way to where the line comes nearest to the centre of the world
+                if low <= 0 or low >= far or (R + hu[u]) ** 2 - low ** 2 >= R ** 2:
+                    x = np.append(x, 1.0)
+                    normal, number[u] = normal + np.outer(x, x), number[u] + 1
+            good = np.flatnonzero((number[u] >= need) & (np.linalg.det(normal) > 1e-9))
+            q = np.diagonal(np.linalg.inv(normal[good]), axis1=1, axis2=2)
+            for k, part in dict(horizontal=[0, 1], vertical=[2], position=[0, 1, 2], time=[3], total=[0, 1, 2, 3]).items():
+                out[k][u, good] = np.sqrt(q[:, part].sum(1))
+        return {k: v.reshape(shape + v.shape[1:]) for k, v in dict(satellites=number, **out).items()}
 
     def tracks(self, lat_deg, lon_deg, times, height_m: float = 1.5,
                min_elevation_deg: float | None = None, pointing: str = "ue") -> list:

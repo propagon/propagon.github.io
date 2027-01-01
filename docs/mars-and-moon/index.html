@@ -140,7 +140,7 @@
 <p class="crumb"><a href="../">Docs</a><span>/</span>Full-wave accuracy</p>
 <h1>Links to Mars and the Moon, and solar storms</h1> <span class="added">Added in next release</span>
 <p>This guide goes with the page <a href="../../worlds/">Mars and the Moon</a>. It shows how to compute a link from another world to the Earth, how to see what the Sun does to it, and what helps.</p>
-<div class="callout"><b>This code needs the next version of Propagon</b><p>Version 9.3.1, which <code>pip install propagon</code> gives you today, does not have it yet. New are <code>propagon.deepspace</code>, <code>propagon.spaceweather</code>, <code>propagon.surface</code>, <code>propagon.itu.p2170</code>, and the dust and air of Mars in <code>propagon.planets</code>. The demos on the page <a href="../../worlds/">Mars and the Moon</a> already run in your browser, and you need to install nothing for them.</p></div>
+<div class="callout"><b>This code needs the next version of Propagon</b><p>Version 9.3.1, which <code>pip install propagon</code> gives you today, does not have it yet. New are <code>propagon.deepspace</code>, <code>propagon.laser</code>, <code>propagon.lunanet</code>, <code>propagon.spaceweather</code>, <code>propagon.surface</code>, <code>propagon.itu.p2170</code>, and the dust and air of Mars and the quiet side of the Moon in <code>propagon.planets</code>. The demos on the page <a href="../../worlds/">Mars and the Moon</a> already run in your browser, and you need to install nothing for them.</p></div>
 <pre><code>from propagon import deepspace as ds
 
 link = ds.Link("mars", fc=8.42e9, power_w=100, tx_gain_dbi=46.7,
@@ -169,10 +169,10 @@ b["elevation"], b["body_noise_k"]            # height over the station, noise of
 ds.STATIONS                                  # eleven large stations of NASA, ESA, JAXA, China and India
 ds.BANDS["moon"]                             # which bands are meant for what
 ds.Uplink("mars", station="70 m", rx_gain_dbi=20.2).budget("2027-08-01")["data_rate"]   # commands</code></pre>
-<p>At Goldstone, Madrid and Canberra JPL measured the weather for 9 to 16 years. For the stations of other agencies we compute it from the world maps of the ITU for vapour, clouds and rain. We tried the same way at the three measured stations. It is within 0.04 dB of the measured loss at 32 GHz in 90 % of the time, within 0.2 dB in 95 %, and within a factor of 1.6 in 99 %.</p>
-<p>Links from the Moon have bands of their own: 8.45 to 8.5 GHz and 25.5 to 27 GHz. Those of deep space, 8.4 to 8.45 and 31.8 to 32.3 GHz, are for Mars and beyond. <code>ds.allowed(fc, "moon", "to the earth")</code> tells which one fits.</p>
+<p>At Goldstone, Madrid and Canberra JPL measured the weather for 9 to more than 20 years. For the stations of other agencies we compute it from the world maps of the ITU for vapour, clouds and rain. We tried the same way at the three measured stations. It is within 0.07 dB of the measured loss at 32 GHz in 90 % of the time, within 0.2 dB in 95 %, and within a factor of 1.6 in 99 %.</p>
+<p>Links from the Moon have bands of their own: 8.45 to 8.5 GHz and 25.5 to 27 GHz. Those of deep space, 8.4 to 8.45 and 31.8 to 32.3 GHz, are for Mars and beyond. <code>ds.allowed(fc, "moon", "to the earth")</code> tells which one fits. A strong signal also has to fit into its band. A mission near the Moon may use 10 MHz at 8.5 GHz. A lander there with 5 W and a dish of 0.5 m reaches about 40 Mbit/s with it, and about 800 Mbit/s at 26 GHz, where the band is 1.5 GHz wide. <code>bandwidth</code> sets another width.</p>
 <h2 id="relays">Relay satellites</h2>
-<p><code>ds.mars_orbiters()</code> gives the two relays that serve the rovers at the end of 2026, NASA's Mars Reconnaissance Orbiter and ESA's Trace Gas Orbiter. Mars Odyssey, whose mission ended in December 2026, is still there by name. <code>ds.mars_orbiters("stationary")</code> gives satellites that stand still over the equator, 17,000 km high. None has been built yet. Both are ordinary <a href="../orbits/">constellations</a>, and the <a href="../full-wave-planets/">waves over the hills</a> work with them. The low orbits have the real height and tilt, but the place of each satellite on its orbit is made up. Use them for how often a relay is in view, not for the passes of a given day. <code>ds.relay_view(times, 60)</code> follows a relay on the orbit of the Earth that looks around the Sun.</p>
+<p><code>ds.mars_orbiters()</code> gives the two relays that serve the rovers at the end of 2026, NASA's Mars Reconnaissance Orbiter and ESA's Trace Gas Orbiter. Mars Odyssey, whose mission ended in December 2026, is still there by name. The orbit of NASA's orbiter keeps its lowest point, 255 km, over the south pole, as in reality. <code>ds.mars_orbiters("stationary")</code> gives satellites that stand still over the equator, 17,000 km high. None has been built yet. Both are ordinary <a href="../orbits/">constellations</a>, and the <a href="../full-wave-planets/">waves over the hills</a> work with them. The low orbits have the real height and tilt, but the place of each satellite on its orbit is made up. Use them for how often a relay is in view, not for the passes of a given day. <code>ds.relay_view(times, 60)</code> follows a relay on the orbit of the Earth that looks around the Sun.</p>
 <pre><code>from propagon.orbit import Constellation
 
 gale = ds.places("mars")["gale"]
@@ -232,10 +232,11 @@ planets.disc_temperature("mars", 32e9)            # Mars, Venus, Jupiter, Saturn
 <h2 id="conjunction">The Sun in the way</h2>
 <p>The gas that flows from the Sun is uneven, and a wave that crosses it close to the Sun arrives as many waves. The signal flickers. The scintillation index <i>m</i> says how much: 0 is steady, and 1 is as bad as it gets. At 8.4 GHz it is 0.26 when Mars is 2.3 degrees from the Sun, and 1 at 1.4 degrees and closer. At 32 GHz the same happens only at 0.7 degrees.</p>
 <pre><code>sw.scintillation(8.42e9, sun_angle=2.0)               # 0.39
-sw.fade_margin(0.39)                                  # dB to keep back
+sw.fade_margin(0.39)                                  # 5.6 dB to keep back when a fade lasts longer than a block of the code
+sw.fade_margin(0.39, span=1)                          # 4.8 dB when a block lasts about as long as a fade
 h = sw.conjunction_fading(8.42e9, 2.0, seconds=60)    # the signal, for your receiver</code></pre>
-<p>One deep fade can destroy a whole block of the code. With <code>block_bits=0</code> the link keeps back what 99 % of the time needs: 20 dB at an index of 1. A code that mixes its bits over many fades needs less. For such a code <code>sw.fade_margin(0.39, span=1)</code> gives the reserve for blocks that last as long as one fade, and <code>block_bits</code> sets how many bits are mixed.</p>
-<p>All this says what the strength of the signal allows. Real receivers also lose the phase of the wave. In 1997 JPL sent messages from the spacecraft NEAR past the Sun with 6 to 19 dB in reserve. At 2.3 degrees from the Sun 99.7 % of them arrived, at 1.3 degrees 54 %, and at 1.1 degrees 0 to 3 %. The result of <code>budget</code> therefore has the entry <code>proven</code>. It is true up to an index of 0.3, which is 2.2 degrees from the Sun at 8.4 GHz and 1 degree at 32 GHz. Closer, take the rate as an upper limit.</p>
+<p>One deep fade is enough to destroy a whole block of the code, because spacecraft so far send the bits in the order of the code. The link keeps a reserve with which no more than 1 % of the blocks are lost, and it finds the highest rate that holds its own reserve. On 9 January 2026 this is 14 kbit/s with 17 dB in reserve. We computed the reserve with a decoder for the code of NASA's Mars orbiters. It repeats a published simulation of JPL: the shares of lost blocks differ by 2 percentage points on average and by 6 at most. A receiver that follows the strength of the signal inside a block does better: <code>ideal_receiver=True</code> gives 15 kbit/s. How fast the signal flickers on a given day is known only within a factor of 2 to 3. If it flickers half as fast, the fades last longer, and the 14 kbit/s become 11.</p>
+<p>All this says what the strength of the signal allows. Real receivers also lose the phase of the wave. In 1997 JPL sent messages from the spacecraft NEAR past the Sun with 6 to 19 dB in reserve. At 2.3 degrees from the Sun 99.7 % of them arrived, at 1.3 degrees 54 %, and at 1.1 degrees 0 to 3 %. Five such passes of NEAR, Cassini and Dawn are known up to 2014. Beyond 2.6 degrees never more than 7 % of the messages were lost, at 2.3 to 2.5 degrees 0 to 24 %, and closer than 1.35 degrees mostly half or more. The result of <code>budget</code> therefore has the entry <code>proven</code>. It is true down to 2.3 degrees from the Sun at 8.4 GHz and 1.1 degrees at 32 GHz. Closer, take the rate as an upper limit.</p>
 <p>The curves are those of NASA's handbook for its ground stations (DSN 810-005, module 106). Two things are ours. First, the handbook prints one number for 32 GHz as -0.25. This gives negative values and does not match its own figure. With -0.025 it does, and we use that. Second, between and above 8.4 and 32 GHz we interpolate. Below 8.4 GHz the curve follows radio telescopes, which find the strongest flicker at 327 MHz about 11 degrees from the Sun. At 2.3 GHz this gives full fading within 3.2 degrees. The spacecraft Galileo lost its link at that frequency from 2.9 degrees before to 5.8 degrees after a conjunction.</p>
 <h2 id="ionosphere">The ionosphere of Mars and solar storms</h2>
 <pre><code>day   = sw.mars_ionosphere(zenith_angle=30)
@@ -245,10 +246,10 @@ day.critical_frequency         # 3.8 MHz: lower waves come back down
 day.reach(8e6)                 # short waves over the horizon: nearest, farthest
 day.delay(400e6)               # seconds of extra delay
 storm.loss_db(5e6)             # 46 dB: the radars were blind
-storm.loss_db(20e6)            # 9.5 dB, as measured by a radar in orbit
+storm.loss_db(20e6)            # 9.5 dB, the least that a radar in orbit lost
 storm.loss_db(400e6)           # 0.3 dB overhead, 1.5 dB at 10 degrees
 day.flicker(400e6)             # 0.07: the power varies by 7 % in a strong case, 21 % at 10 degrees</code></pre>
-<p>By day there are two layers with the shape of Chapman's theory. Their heights and densities come from 219 profiles of the MAVEN spacecraft. At night there is one weak layer. A storm adds electrons at 90 km and deeper, where they often hit the molecules of the air and lose the energy of the wave. The layer at 90 km explains why the radars at 3 to 5 MHz went blind, but only a third of the loss that another radar measured at 20 MHz. We put the rest between 30 and 45 km. Nobody has measured this height. With <code>deep</code> you can move it, and the loss at 400 MHz goes from 0.03 to 1.6 dB. The index of refraction follows from the formula of Appleton and Hartree without a magnetic field.</p>
+<p>By day there are two layers with the shape of Chapman's theory. Their heights and densities come from 219 profiles of the MAVEN spacecraft. At night there is one weak layer. A storm adds electrons at 90 km and deeper, where they often hit the molecules of the air and lose the energy of the wave. The layer at 90 km explains why the radars at 3 to 5 MHz went blind, but it takes only 2.9 dB at 20 MHz, where another radar lost its echo as well. That needs at least 9.5 dB one way. We put the rest between 30 and 45 km. Nobody has measured this height. With <code>deep</code> you can move it, and the loss at 400 MHz goes from 0.03 to 1.6 dB. The index of refraction follows from the formula of Appleton and Hartree without a magnetic field.</p>
 <p>Clouds of electrons act as weak lenses, and a signal flickers behind them. <code>flicker</code> computes this from the clouds that NASA's MAVEN flew through. The theory agrees with a simulated wave within 2 %. Nobody has measured the flicker on Mars yet.</p>
 <h2 id="landing">Radio silence on the way down to Mars</h2>
 <p>A spacecraft meets the air of Mars at 5 to 7.5 km/s. The air in front of it gets so hot that it gives off electrons. With <i>n</i> electrons per m³ they stop every wave below the frequency 8.98 √<i>n</i> in Hz. <code>ds.landing</code> computes the fall and the electrons second by second.</p>
@@ -281,12 +282,60 @@ sw.mars_rotation(20e6, -55, 180)             # 24 degrees</code></pre>
 <p>At 400 MHz the turn stays below 0.25 degrees. A wave of 20 MHz that goes straight up turns by up to 48 degrees. Circular antennas, which all relays of Mars use, do not notice it. The map shows nothing smaller than 160 km. On the ground the lander InSight found six times the field of the map, and the rover Zhurong less than half.</p>
 <h2 id="weather">Rain, clouds and snow</h2>
 <p>No rain falls on Mars or the Moon. Mars has thin clouds of water ice, and dry ice snows near its poles in winter. <code>planets.mars_clouds</code> gives what they take from a wave: less than a thousandth of a dB below 40 GHz. Only dry ice that lies on top of an antenna can matter. Up to 2 m of it pile up near the poles, and at 8.4 GHz it can take up to 6 dB per metre. The dust has its own functions, <code>planets.dust_cloud</code> and <code>planets.mars_zenith_loss_db</code>.</p>
+<h2 id="laser">Light instead of radio</h2>
+<p>A laser beam is far narrower than a radio beam, and more of its power arrives. NASA's spacecraft Psyche sent data home this way from 2023 to 2025, once from 494 million km. <code>propagon.laser</code> computes such a link: the spread of the beam, the air, the light of the sky by day and by night, the light of Mars behind the sender, the counter of the photons and the code.</p>
+<pre><code>from propagon import laser
+
+light = laser.LaserLink("mars", power_w=4, aperture=0.22, telescope="hale")   # the laser of Psyche, a telescope of 5 m
+b = light.budget("2027-02-19T08:00")
+b["data_rate"] / 1e6, b["spot"] / 1e3        # 83 Mbit/s, and a spot 736 km wide on the Earth
+b["order"], b["photons_per_bit"]             # each flash is one of 32 moments; 0.76 photons for one bit
+light.day("2027-02-19")["expected"] / 1e12   # 2.0 Tbit in a day, clouds included
+
+rover = laser.LaserLink("mars", telescope="hale", place=(18.44, 77.45), dust=0.5)   # through the dust over Jezero crater
+rover.budget("2027-02-19T08:00")["data_rate"] / 1e6                                 # 58 Mbit/s</code></pre>
+<p>A telescope does not record a wave, it counts photons. The sender puts 4 to 7 bits into the choice of one of 16 to 128 moments at which it flashes. How much this can carry follows from the photons in a flash and the other photons around it. <code>laser.ppm_capacity</code> gives the exact limit, and the code stays 1 dB away from it. By default the link keeps 3 dB in reserve.</p>
+<p>The losses are those that JPL planned in 2016. With them and without the reserve, too little light arrives in our link for the rates that NASA reached: 1.4 to 2.1 dB too little with the telescope of 5 m, from 55 to 401 million km. For the telescope of 1 m it is the other way round, 2.3 dB too much.</p>
+<p>Clouds stop the light. <code>day</code> counts with a clear sky for 67 % of the time, as at Goldstone in a mean year. The telescope stays closed while Mars stands less than 12 degrees from the Sun. This lasts 10 to 16 weeks each time, much longer than for radio. On 19 February 2027, when Mars is close, the laser carries as much in a day as the 32 GHz radio of an orbiter with 35 W and a dish of 3 m, although the telescope sees Mars for 10 hours only.</p>
 <h2 id="gps">GPS on the Moon</h2>
 <p>The satellites of GPS and Galileo shine at the Earth. A little passes the edge of the Earth and goes on into space. On the Moon you hear only the satellites that stand behind the Earth, and only while their beam points at you.</p>
 <pre><code>n = ds.navigation(18.56, 61.81, times, gain_dbi=15)   # place of NASA's receiver LuGRE
 n["satellites"].mean(), n["share"][3]        # how many at a time, share of the time with four
 n["dilution_along"]                          # error of the place for each metre of error of the distances</code></pre>
 <p>LuGRE worked on the Moon in March 2025. We set the beams of the satellites and the losses of the receiver with two days of its data. On its last three days, which we did not use, it followed 1.7 satellites on average, and we compute 1.8. It had four or more in 4 % of the time, as we compute. A position needs four at a time. The satellites are all in nearly the same direction, so an error of one metre in the distances becomes an error of kilometres on the Moon.</p>
+<h2 id="lunanet">Navigation satellites of the Moon</h2>
+<p>NASA, ESA and Japan agreed on one signal for navigation satellites around the Moon. It is a part of LunaNet, their common standard for networks there. None of these satellites flies yet. <code>propagon.lunanet</code> has the planned orbits and the signal, and it computes how well a receiver will know its place.</p>
+<pre><code>import numpy as np
+from propagon import lunanet
+
+five = lunanet.satellites("LCRNS")                     # NASA's five
+more = lunanet.satellites(("LCRNS", "LCNS", "LNSS"))   # with ESA's four and Japan's eight
+own = lunanet.frozen_orbits(planes=2, each=3)          # your own, on orbits that keep their shape
+
+p = ds.places("moon")["southridge"]
+t = np.arange(0, 10 * 86400, 600)                      # ten days
+here = lunanet.position(p["lat"], p["lon"], t, five, skyline=p["skyline"])
+fix = np.isfinite(here["vertical"])
+fix.mean(), np.median(here["vertical"][fix])           # a place for 79 % of the time, and 30 m of error in height</code></pre>
+<p>This is what comes out for two places. The errors are the middle ones of the ten days:</p>
+<div class="status" style="overflow-x:auto"><table>
+  <thead><tr><th>Satellites</th><th>Ridge at the south pole</th><th>Along the ground</th><th>Height</th><th>Apollo 11, at the equator</th></tr></thead>
+  <tbody>
+    <tr><td>NASA, 5</td><td>79 % of the time</td><td>7 m</td><td>30 m</td><td>never</td></tr>
+    <tr><td>NASA and ESA, 9</td><td>always</td><td>5 m</td><td>15 m</td><td>32 % of the time</td></tr>
+    <tr><td>NASA, ESA and Japan, 17</td><td>always</td><td>4 m</td><td>8 m</td><td>always</td></tr>
+    <tr><td>Six of your own</td><td>99.7 % of the time</td><td>6 m</td><td>16 m</td><td>1 % of the time</td></tr>
+  </tbody></table></div>
+<p>Each distance is wrong by 4.5 m here. NASA demands this of its satellites. The common standard allows more: up to 40 m in 95 % of the time, or typically 20 m. With <code>station=True</code> a receiver at a known place nearby measures the same satellites and sends their errors. Then the height at the ridge is wrong by only 1 to 3 m. With <code>map_error=5</code> the height comes from a map, and three satellites are enough. Masts that send the same signal go into <code>beacons</code>.</p>
+<p>If you plan orbits of your own, spread the satellites evenly in time and not in angle. On a long orbit this makes a large difference. Six satellites on two planes, 10,000 km from the middle of the Moon and tilted by 55 degrees, give the whole south four in view all the time. Spread in equal angles they do it for 81 % of the time.</p>
+<h2 id="far-side">The quiet side of the Moon</h2>
+<p>The Earth is full of radio noise. Behind the Moon it is quiet, and radio telescopes are planned there. A wave creeps a little around the edge of the Moon, a long one farther than a short one.</p>
+<pre><code>planets.beyond_edge(-45.44, 177.6)           # Chang'e 4 stands 44.5 degrees behind the edge
+planets.shielding_db(30e6, 3)                # 3 degrees behind it the noise of the Earth is 101 dB weaker
+planets.quiet_from(10e6, loss_db=80)         # 80 dB are reached after 3.3 degrees, or 100 km
+planets.quiet_from(10e6, 80, height=100e3)   # 23 degrees for a satellite 100 km over the ground
+ds.allowed(440e6, "moon", "ground to orbit", shielded=True)   # False, and True elsewhere on the Moon</code></pre>
+<p>The ITU protects the part of the Moon that lies more than 23.2 degrees behind the edge (Recommendation RA.479). The Earth and its satellites never see it, although the Moon rocks a little. Below 2 GHz this zone belongs to radio astronomy, and a radio there should use 2 to 3 GHz. The Moon does not hold back radios that stand behind the edge themselves, and a relay satellite over the far side is in full view of a telescope there.</p>
 <h2 id="clocks">Clocks</h2>
 <p>A clock runs faster where gravity is weak and slower when it moves fast. On the Moon it gains 56 microseconds a day on a clock on the Earth. On Mars it gains 488 on average, between 344 and 613 over the years.</p>
 <pre><code>ds.clock_rate("mars", "2027-02-19")          # 602 microseconds a day
@@ -295,9 +344,10 @@ ds.clock_rate("mars", "2027-02-19", against="mars", orbit=400e3)   # a relay aga
 <p>The same formula gives the known gain of the clocks of GPS, 38.6 microseconds a day. The study of NIST from 2025 prints 477 for Mars. Its own formula also gives 488. The printed value is close to the middle between the highest and the lowest gain, not to the average over time. This is our reading.</p>
 <h2 id="help">What helps</h2>
 <ul>
-  <li><b>A higher frequency.</b> At 32 GHz the gas near the Sun disturbs the signal much less. On 9 January 2026 the rate is about 75 times that at 8.4 GHz, with a third of the power.</li>
-  <li><b>Codes that mix.</b> If the bits of 10 seconds are mixed before they are sent, every message sees many fades and needs almost no reserve. The usual codes do not do this. It is a limit from theory: the receiver must also follow the phase of the flickering signal.</li>
-  <li><b>Larger or more dishes.</b> A 70 m dish or four of 34 m bring a factor of 4 to 5.</li>
+  <li><b>A higher frequency.</b> At 32 GHz the gas near the Sun disturbs the signal much less. On 9 January 2026 the rate is about 40 times that at 8.4 GHz, with a third of the power.</li>
+  <li><b>Lost messages sent again.</b> Send faster, accept that up to half of the messages are lost, and repeat these. That brings about 19 times the rate. JPL proposes repeats for links from Venus. Each repeat costs at least the way there and back, about 40 minutes.</li>
+  <li><b>Mixed bits.</b> Since April 2026 the standard of the space agencies for these radio links lets a spacecraft mix the bits within each block before it sends them (CCSDS 131.0-B-6). A fade then no longer hits neighbours in the code. That brings about 3.5 times the rate, with <code>interleaver="block"</code>. Mixed over 10 seconds, every message would see many fades: about 28 times the rate. No radio standard has this yet. For all these ways the receiver must still follow the phase of the flickering signal.</li>
+  <li><b>Larger or more dishes.</b> A 70 m dish or four of 34 m bring a factor of 2 to 3.</li>
   <li><b>A relay that looks around the Sun.</b> It keeps contact at a low rate. None exists yet.</li>
   <li><b>Two frequencies at once.</b> <code>ds.noise_free_delay</code> removes the extra delay of the gas from a distance measurement.</li>
   <li><b>In a solar storm on Mars:</b> stay above 100 MHz, or use short waves only when the storm is over.</li>
@@ -311,32 +361,40 @@ ds.clock_rate("mars", "2027-02-19", against="mars", orbit=400e3)   # a relay aga
     <tr><td>Electrons over Mars at night</td><td>0.25 · 10¹⁵ per m²</td><td>about 0.3 · 10¹⁵</td></tr>
     <tr><td>Height where a storm absorbs most</td><td>70 km</td><td>70 km</td></tr>
     <tr><td>Loss at 5 MHz in a storm, up and down</td><td>91 dB</td><td>at least 13 dB</td></tr>
-    <tr><td>Loss at 20 MHz in the same storm, one way</td><td>9.5 dB, set to it</td><td>6 to 13 dB</td></tr>
+    <tr><td>Loss at 20 MHz in the same storm, one way</td><td>9.5 dB, set to it</td><td>at least 6 to 13 dB: the echo was gone</td></tr>
     <tr><td>Signal of MarCO at Mars in a 34 m dish, 2018</td><td>-145.5 dBm</td><td>-145.5 dBm</td></tr>
     <tr><td>Commands to MarCO</td><td>-128.7 dBm</td><td>-129.0 dBm</td></tr>
     <tr><td>Signal of Mars Global Surveyor, 1997</td><td>-151.1 dBm</td><td>-151.1 dBm</td></tr>
     <tr><td>Signal of Mars Odyssey, 2001</td><td>-108.4 dBm</td><td>-108.4 dBm</td></tr>
-    <tr><td>Data per pass from Phoenix through an orbiter</td><td>54 Mbit</td><td>59 Mbit</td></tr>
+    <tr><td>Data per pass from Phoenix through an orbiter</td><td>59 Mbit</td><td>59 Mbit</td></tr>
     <tr><td>Data per day from Curiosity through one orbiter</td><td>460 Mbit</td><td>100 to 1,150 Mbit planned</td></tr>
     <tr><td>Noise of the Moon in a 34 m dish at 2.3, 8.4 and 32 GHz</td><td>145, 188 and 166 K</td><td>136, 189 and 166 K</td></tr>
     <tr><td>Whole Moon seen by radio telescopes, 1 to 100 GHz</td><td colspan="2">within 3 % of eight measurements and 6 % of a ninth</td></tr>
     <tr><td>Sun noise in a 34 m dish, 8.4 GHz, 1 and 2 degrees off</td><td>29 and 6.5 K</td><td>25 and 6 K at most (one dish, quiet Sun)</td></tr>
     <tr><td>Noise of a 34 m station looking straight up, 8.4 GHz</td><td>21 K</td><td>18 to 24 K</td></tr>
     <tr><td>GPS and Galileo satellites that a receiver on the Moon follows</td><td>1.8 at a time</td><td>1.7 at a time</td></tr>
+    <tr><td>Light of Psyche's laser against what NASA's rates need, 267 to 8.3 Mbit/s from 55 to 401 million km</td><td>1.4 to 2.1 dB too weak</td><td>measured with the telescope of 5 m</td></tr>
+    <tr><td>Four navigation satellites in view on the Moon, 1,439 cases</td><td colspan="2">typical difference 0.3 percentage points, 95 % of the cases within 2.1</td></tr>
+    <tr><td>Error of a rover's place near the lunar south pole, height and ground</td><td>19 and 7 m</td><td>14 ± 5 and 11 ± 3 m, simulated</td></tr>
+    <tr><td>Width of the zone behind the Moon with 80 dB, at 0.1, 1 and 10 MHz</td><td>137.7, 163.6 and 173.3 degrees</td><td>135.7, 162.6 and 172.1 degrees, simulated</td></tr>
     <tr><td>What a clock on Mars gains, mean</td><td>487.8 microseconds a day</td><td>487.9 microseconds a day</td></tr>
     <tr><td>Mars Reconnaissance Orbiter at its farthest</td><td>1.3 Mbit/s</td><td>about 0.6 Mbit/s in use</td></tr>
   </tbody></table></div>
-<p>The levels of the spacecraft are calculations of JPL's engineers, who checked them in flight. The other values were measured. The side lobes of our 34 m dish were set with the same measurements of the Moon and the Sun, which moves the noise of the Moon by 2 to 18 %. The warmth of the Moon was not fitted. You can repeat the comparison from the source code of Propagon: <code>python tools/check_missions.py</code> does it in seconds.</p>
+<p>The levels of the spacecraft are calculations of JPL's engineers, who checked them in flight. The navigation satellites, the rover and the zone behind the Moon are calculations of other groups. The other values were measured. The side lobes of our 34 m dish were set with the same measurements of the Moon and the Sun, which moves the noise of the Moon by 2 to 18 %. The warmth of the Moon was not fitted. You can repeat the comparison from the source code of Propagon: <code>python tools/check_missions.py</code> does it in seconds.</p>
 <p>For waves over hills we took the reference calculation of <a href="https://arxiv.org/abs/2610.34554">LunarRF</a>, a radio atlas of the south pole of the Moon by another group. On 160 lines of ground, behind slopes of at most 5 degrees, our solver differs from theirs by 0.7 dB at 1.8 GHz and by 0.0 dB at 5.9 GHz in view of the mast, and by 0.5 and 1.1 dB behind the hills (medians). Single places differ by 3 to 7 dB. The reason is probably the ground: they published every fifth height, and leaving out as many heights changes our own result by 3 to 7 dB in single places.</p>
 <h2 id="limits">Limits</h2>
 <ul>
   <li>The absorption in a storm is known only within a factor of about 4: models and measurements differ by that much. At 400 MHz it depends on how deep the particles go: 0.03 to 1.6 dB straight up.</li>
-  <li>Closer than 2.2 degrees to the Sun at 8.4 GHz, and 1 degree at 32 GHz, the data rates are upper limits.</li>
+  <li>Closer than 2.3 degrees to the Sun at 8.4 GHz, and 1.1 degrees at 32 GHz, the data rates are upper limits.</li>
   <li>The echoes of the hills are uncertain by about 6 dB.</li>
   <li>The burst that comes once in 100 years is uncertain by a factor of 4.</li>
   <li>The data rate assumes a code close to the limit of theory. Real links are slower.</li>
+  <li>Laser: the light of the sky by day changes tenfold from one day to another. Flicker of the light at small telescopes, sunlight on dusty mirrors and the search for the beam are left out. Nobody has sent light from the ground of Mars yet.</li>
+  <li>Navigation satellites: no receiver on the Moon has used the signal yet, and the levels in the standard are still marked "to be confirmed". We know one orbit each of ESA's and Japan's satellites and spread the others evenly. China's satellites are left out.</li>
+  <li>The quiet side: the Moon is a smooth ball. In simulations of others hills changed the noise by less than 5 dB. The electrons just over the ground, which act below about 0.2 MHz, are left out.</li>
   <li>Not modelled: the radio noise of sparks in the dust, which nobody has measured, and damage to electronics.</li>
   <li>The radio maps use heights every 5 to 200 m, depending on the place. Rocks and small hills between these points are missing.</li>
+  <li>The two large height maps of the Moon hold single wrong points, up to 8 km off near the south pole. Propagon 9.3.1 takes them as they are, and hills can stand where there are none, mostly between 80 and 87 degrees south. The next version leaves these points out. Patches of up to 2 km that are 150 m off remain in the finer of the two maps, on 0.01 % of the ground.</li>
 </ul>
 <h2 id="sources">Sources</h2>
 <ul>
@@ -346,11 +404,14 @@ ds.clock_rate("mars", "2027-02-19", against="mars", orbit=400e3)   # a relay aga
   <li>Links on the Moon and electrons over it: at most about 220 kHz plasma frequency at the ground, <a href="https://www.itu.int/rec/R-REC-P.2170/en">Recommendation ITU-R P.2170</a>, 2025.</li>
   <li>Links from Mars: <a href="https://arxiv.org/abs/2211.14245">arXiv:2211.14245</a>.</li>
   <li>Missions: JPL's DESCANSO design and performance summaries of <a href="https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf">MarCO</a>, <a href="https://descanso.jpl.nasa.gov/DPSummary/MGS_07Aug01.pdf">Mars Global Surveyor</a>, <a href="https://descanso.jpl.nasa.gov/DPSummary/odyssey_telecom.pdf">Mars Odyssey</a>, <a href="https://descanso.jpl.nasa.gov/DPSummary/PhxArticle_--RC101013DocX_COMPRESSED_AcronFixBU.pdf">Phoenix</a>, <a href="https://descanso.jpl.nasa.gov/DPSummary/Descanso14_MSL_Telecom.pdf">Curiosity</a> and <a href="https://descanso.jpl.nasa.gov/DPSummary/MRO_092106.pdf">Mars Reconnaissance Orbiter</a> (relay radio).</li>
-  <li>Noise of the Moon: <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf">JPL progress report 42-166</a>, 2006; radio telescopes in <a href="https://arxiv.org/abs/1312.5956">arXiv:1312.5956</a>. Weather at the stations: <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-199/199D.pdf">progress report 42-199</a>, 2014, and Recommendations ITU-R P.836-6, P.837-8, P.839-4 and P.840-9.</li>
-  <li>Messages of NEAR beside the Sun: <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-147/147C.pdf">progress report 42-147</a>, 2001.</li>
+  <li>Noise of the Moon: <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-166/166C.pdf">JPL progress report 42-166</a>, 2006; radio telescopes in <a href="https://arxiv.org/abs/1312.5956">arXiv:1312.5956</a>. Weather at the stations: <a href="https://deepspace.jpl.nasa.gov/dsndocs/810-005/105/105E.pdf">module 105</a> of NASA's handbook, 2015; <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-199/199D.pdf">progress report 42-199</a>, 2014, and Recommendations ITU-R P.836-6, P.837-8, P.839-4 and P.840-9.</li>
+  <li>Messages of NEAR beside the Sun: <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-147/147C.pdf">progress report 42-147</a>, 2001. Five conjunctions, and the simulation of lost blocks: JPL's <a href="https://www.jpl.nasa.gov/site/research/media/posters/2021/R21271p.pdf">research poster R21271p</a>, 2021.</li>
   <li>Magnetic rock: Langlais et al., J. Geophys. Res. Planets 124, 2019. Field on the ground: Du et al., <a href="https://www.nature.com/articles/s41550-023-02008-7">Nature Astronomy 7, 2023</a>. Clouds of electrons: Fowler et al., J. Geophys. Res. Space Phys. 124, 2019; <a href="https://iopscience.iop.org/article/10.3847/1538-4357/ae4875">Chougule et al., Astrophys. J. 1000, 2026</a>.</li>
   <li>Landers in the air of Mars: JPL progress reports <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-150/150C.pdf">42-150</a>, 2002 (Pathfinder and the formula), <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-179/179A.pdf">42-179</a>, 2009 (Phoenix), <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-197/197A.pdf">42-197</a>, 2014 (Curiosity) and <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-233/42-233B.pdf">42-233</a>, 2023 (Perseverance, with the times of the others). Speed, angle and weight: NASA, <a href="https://www.nasa.gov/wp-content/uploads/2023/08/final-planetary-mission-entry-vehicles-quick-reference-guide-v4.1-.pdf?emrc=93fa95">Planetary Mission Entry Vehicles, Quick Reference Guide 4.1</a>, 2023.</li>
   <li>GPS on the Moon: data of <a href="https://doi.org/10.5281/zenodo.16411687">LuGRE</a>, NASA and the Italian Space Agency. Clocks: Ashby and Patla, <a href="https://arxiv.org/abs/2507.21388">arXiv:2507.21388</a>; Turyshev, <a href="https://arxiv.org/abs/2606.13726">arXiv:2606.13726</a>.</li>
+  <li>Laser: Wollman et al., <a href="https://arxiv.org/abs/2409.02356">arXiv:2409.02356</a> (rates of Psyche); JPL on the <a href="https://www.jpl.nasa.gov/missions/dsoc">project</a> and its progress reports <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-205/205D.pdf">42-205D</a> (losses), <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-205/205A.pdf">42-205A</a> (clouds), <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-183/183A.pdf">42-183A</a> (a design for Mars), <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-154/154L.pdf">42-154L</a> (light of the sky) and <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-190/190A.pdf">42-190A</a> (turbulence).</li>
+  <li>Navigation satellites of the Moon: <a href="https://www.nasa.gov/wp-content/uploads/2025/02/lunanet-signal-in-space-recommended-standard-augmented-forward-signal-vol-a.pdf">LunaNet signal standard</a>, volume A, 2025. Orbits: <a href="https://arxiv.org/abs/2510.10059">arXiv:2510.10059</a> (NASA), <a href="https://arxiv.org/abs/2510.25161">arXiv:2510.25161</a> (ESA and Japan). Compared with <a href="https://arxiv.org/abs/2510.16030">arXiv:2510.16030</a>, <a href="https://arxiv.org/abs/2607.06212">arXiv:2607.06212</a> and, for the rover, <a href="https://arxiv.org/abs/2610.25720">arXiv:2610.25720</a>.</li>
+  <li>The quiet side of the Moon: Bassett et al., <a href="https://arxiv.org/abs/2003.03468">arXiv:2003.03468</a>. Zone for radio astronomy: <a href="https://www.itu.int/rec/R-REC-RA.479/en">Recommendation ITU-R RA.479-5</a>. Waves around a ball: Recommendation ITU-R P.526-16.</li>
   <li>Clouds and snow of Mars: Dickinson et al., Geophys. Res. Lett., 2010; Hayne et al., J. Geophys. Res. Planets, 2012; Simpson et al., J. Geophys. Res. 85, 1980 (dry ice). Echoes: Hagfors and others on radar echoes of the Moon, <a href="https://ntrs.nasa.gov/api/citations/19670030824/downloads/19670030824.pdf">1967</a>.</li>
   <li>Active Sun: Shimojo et al., <a href="https://arxiv.org/abs/1709.03695">arXiv:1709.03695</a>. Scintillation at 327 MHz: Manoharan, <a href="https://arxiv.org/abs/1104.0143">arXiv:1104.0143</a>. Galileo's conjunction: <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-129/129A.pdf">progress report 42-129</a>, 1997.</li>
   <li>Relays at work: NASA on the end of <a href="https://science.nasa.gov/blogs/mars/2026/12/08/nasas-2001-mars-odyssey-ceases-operations-perseverance-returns-to-science/">Mars Odyssey</a>, December 2026. Sparks in the dust: <a href="https://www.nasa.gov/missions/mars-2020-perseverance/perseverance-rover/nasa-rover-detects-electric-sparks-in-mars-dust-devils-storms/">NASA</a> on Chide et al., Nature, 2025.</li>
@@ -362,7 +423,7 @@ ds.clock_rate("mars", "2027-02-19", against="mars", orbit=400e3)   # a relay aga
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/mars-and-moon.html">Edit this page on GitHub</a></p>
 <nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../full-wave-planets/"><span>Previous</span>The Moon and Mars</a><a class="next" href="../underground/"><span>Next</span>Under the ground</a></nav>
 </article>
-<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#sky">Where things are</a><a href="#stations">Stations, weather and the way back</a><a href="#relays">Relay satellites</a><a href="#ground">From mast to rover</a><a href="#echoes">Echoes of the hills</a><a href="#sun">The Sun as noise</a><a href="#moon-noise">The warm Moon and planets</a><a href="#conjunction">The Sun in the way</a><a href="#ionosphere">The ionosphere of Mars and solar storms</a><a href="#landing">Radio silence on the way down to Mars</a><a href="#rock">Magnetic rock</a><a href="#weather">Rain, clouds and snow</a><a href="#gps">GPS on the Moon</a><a href="#clocks">Clocks</a><a href="#help">What helps</a><a href="#checks">How well it fits</a><a href="#limits">Limits</a><a href="#sources">Sources</a></nav>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#sky">Where things are</a><a href="#stations">Stations, weather and the way back</a><a href="#relays">Relay satellites</a><a href="#ground">From mast to rover</a><a href="#echoes">Echoes of the hills</a><a href="#sun">The Sun as noise</a><a href="#moon-noise">The warm Moon and planets</a><a href="#conjunction">The Sun in the way</a><a href="#ionosphere">The ionosphere of Mars and solar storms</a><a href="#landing">Radio silence on the way down to Mars</a><a href="#rock">Magnetic rock</a><a href="#weather">Rain, clouds and snow</a><a href="#laser">Light instead of radio</a><a href="#gps">GPS on the Moon</a><a href="#lunanet">Navigation satellites of the Moon</a><a href="#far-side">The quiet side of the Moon</a><a href="#clocks">Clocks</a><a href="#help">What helps</a><a href="#checks">How well it fits</a><a href="#limits">Limits</a><a href="#sources">Sources</a></nav>
 </div>
 </main>
 <footer class="site">
