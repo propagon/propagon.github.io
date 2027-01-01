@@ -34,13 +34,21 @@ TITLES = {"0.6.0": "Near field and XL-MIMO", "0.5.0": "Reconfigurable intelligen
 
 
 def bullets(text):
-    items = []
+    items = []                          # [text, [the points under it]]
     for line in text.splitlines():
         if line.startswith("- "):
-            items.append(line[2:].strip())
+            items.append([line[2:].strip(), []])
+        elif line.startswith("  - ") and items:
+            items[-1][1].append(line[4:].strip())
         elif line.startswith("  ") and items:
-            items[-1] += " " + line.strip()
-    return "<ul>" + "".join(f"<li>{md_inline(i)}</li>" for i in items) + "</ul>" if items else ""
+            if items[-1][1]:
+                items[-1][1][-1] += " " + line.strip()
+            else:
+                items[-1][0] += " " + line.strip()
+
+    def ul(points):
+        return "<ul>" + "".join(points) + "</ul>" if points else ""
+    return ul([f"<li>{md_inline(i)}{ul([f'<li>{md_inline(j)}</li>' for j in under])}</li>" for i, under in items])
 
 
 def changelog_html(path):

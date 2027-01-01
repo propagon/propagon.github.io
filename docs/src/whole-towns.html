@@ -1,0 +1,61 @@
+<p>Streets behind many houses get their signal in ways that the <a href="../ray-tracing/">ray tracer</a> leaves out with its usual settings: over several roofs and after several bounces. The trees of the town weaken it on the way. Three options add this. They are off by default, and results without them stay the same.</p>
+<div class="callout"><b>This code needs the next version of Propagon</b><p>Version 9.3.1, which <code>pip install propagon</code> gives you today, does not have these options yet.</p></div>
+<div class="card" style="max-width:620px;margin:0 0 24px"><svg viewBox="0 36 440 180" role="img" aria-label="A transmitter on a mast, three houses, a tree, a phone in the street and a tall house behind it. One path bends over the roofs of two houses and passes the tree. Another one goes over the roofs to the tall house, down to the ground and to the phone." style="display:block;width:100%;height:auto;font-size:12px">
+<g fill="#1b2026" stroke="#4a525d"><path d="M70 190V120H120V190z"/><path d="M150 190V102H205V190z"/><path d="M235 190V124H280V190z"/><path d="M372 190V70H420V190z"/></g>
+<path d="M300 190V160" stroke="#7a6248" stroke-width="3"/><circle cx="300" cy="152" r="13" fill="#1f4a30" stroke="#4f9a6c"/>
+<path d="M0 190H440" stroke="#4a525d"/><path d="M22 190V60M16 190L22 150L28 190" fill="none" stroke="#9aa3ae" stroke-width="2"/>
+<path d="M22 60L372 94L352 190L338 183" fill="none" stroke="#f2f4f7" stroke-width="1.8" stroke-dasharray="6 4"/>
+<path d="M22 60L205 102L280 124L336 181" fill="none" stroke="#5b91ff" stroke-width="2.4"/>
+<circle cx="22" cy="60" r="4" fill="#f2f4f7"/><rect x="333" y="180" width="6" height="10" rx="1.5" fill="#f2f4f7"/>
+<g fill="#9aa3ae"><text x="4" y="207">transmitter</text><text x="300" y="207" text-anchor="middle">tree</text><text x="337" y="207" text-anchor="middle">phone</text></g>
+<text x="34" y="106" fill="#8fb4ff">over several roofs</text><text x="196" y="66" fill="#f2f4f7">several bounces</text>
+</svg></div>
+<pre><code>import propagon as pg
+from propagon import atlas
+
+# central London with its trees, from open maps
+scene, sources = atlas.city_scene(51.5305, -0.134, 1100, trees=True)
+mast  = [-20, -84, scene.floor(-20, -84) + 25]
+phone = [120, 80, scene.floor(120, 80) + 1.5]
+
+rt = pg.RayTracer(scene, **atlas.TOWN_TRACER)   # for whole towns
+paths = rt.trace(mast, [phone], fc=2.6e9)
+paths.gain_db()       # -113 dB; -120 dB with the usual settings
+sources               # whom to name for the map data</code></pre>
+<p>Each option also works on its own, in any scene:</p>
+<pre><code>scene.fetch_tree_map()               # trees from the open map
+scene.set_tree_map(heights, x, y)    # or your own map of their heights
+
+rt = pg.RayTracer(scene, scattering=True,
+                  scattering_depth=3,   # two and three bounces too
+                  roof_waves=True)      # waves over several roofs</code></pre>
+      <h2 id="how">What each of them does</h2>
+      <ul>
+        <li><strong>Trees.</strong> Every path loses power for each metre of leaves that it crosses, but never more than the wave over the crowns does (Weissberger's formula with ITU-R P.526 and P.833). The heights come from the open map of Meta and the World Resources Institute, which has a typical error of 3 m. What the leaves scatter and the seasons are left out. For single trees with all of that, see <a href="../full-wave-volumes/">trees and forests</a>.</li>
+        <li><strong>Several bounces.</strong> Paths with two or three contacts join the others, at least one of them a scattering off a rough wall. There are far too many to list, so they are drawn at random with the right average power. The same <code>seed</code> gives the same paths, also at every carrier. More <code>scattering_rays</code> and <code>scattering_paths</code> make the result steadier and the trace longer.</li>
+        <li><strong>Waves over several roofs.</strong> A string pulled tight over the roofs, from the transmitter to the phone, shows the edges that the wave bends over. Its loss comes from the repeated Kirchhoff integral of Vogler, and at the last roof from the wedge with its material.</li>
+      </ul>
+      <h2 id="measured">How much closer to measurements</h2>
+      <p>The errors (rms) at places that had a path before, so that all columns cover the same ones. Nothing in the ray tracer was adjusted to the measurements in London:</p>
+      <div class="status" style="overflow-x:auto"><table>
+        <thead><tr><th>Town</th><th>Usual settings</th><th>With all three</th><th>TR 38.901 UMa formula</th></tr></thead>
+        <tbody>
+          <tr><td>London as it stood at the time, from a laser survey</td><td>10.2 dB</td><td>8.5 dB</td><td>10.5 dB</td></tr>
+          <tr><td>London on the map of today, as in the city library</td><td>14.0 dB</td><td>11.8 dB</td><td>11.2 dB</td></tr>
+          <tr><td>Vienna, 163 stations, their power and direction fitted</td><td>11.1 dB</td><td>9.8 dB</td><td>10.5 dB</td></tr>
+        </tbody></table></div>
+      <ul>
+        <li><strong>The map has to fit the time.</strong> In London blocks next to the transmitter were torn down after the measurements. On the map of today the ray tracer is not better than the formula. <a href="../ray-tracing/#measured-city">More on these measurements</a>, and on where the transmitter stood.</li>
+        <li><strong>These parts were chosen after a first look at London,</strong> with 1,200 of the places. The other 4,042 give the same errors, within 0.2 dB. Vienna had no part in the choice.</li>
+        <li><strong>Vienna shows that the options help, not how good the level is.</strong> Nobody says how much power its stations sent, so it was fitted for each of them, in the same way for every column. The loss of free space alone does best there, with 9.2 dB.</li>
+        <li><strong>Most of the gain comes from the bounces.</strong> The trees alone make the signal 3 dB too weak on average, until the bounces are added. Waves over the roofs add 0.1 dB.</li>
+      </ul>
+      <h2 id="limits">What stays wrong</h2>
+      <ul>
+        <li><strong>Far, dark streets.</strong> In London 9 % of the values had no path before. Now they have one, but it is 18 dB too weak on average. With them the ray tracer is at 10.5 dB and the formula at 10.2 dB. Behind buildings the ray tracer is much better up to 300 m (6.5 against 13.1 dB) and worse beyond 700 m (13.3 against 7.5 dB).</li>
+        <li><strong>The shape of roofs.</strong> A map knows how high a house is, but not its roof. Next to full solutions of Maxwell's equations, the signal behind the last house is 3 to 8 dB too strong with flat roofs, 0 to 4 dB too weak with parapets, and 4 to 12 dB too strong with pitched roofs.</li>
+        <li><strong>Corners between the bounces,</strong> and waves that go over some houses and around others, are left out.</li>
+        <li><strong>Time.</strong> A trace takes about twice as long: 13 s instead of 7 s for 1,000 phones in the London scene, on four processor cores.</li>
+      </ul>
+      <p>Checks: the random paths agree with exact sums over all pairs of wall tiles within 0.2 dB, and the loss over the roofs with a second, independent calculation within 0.1 dB. To repeat the comparisons: <code>tools/check_city.py --town</code>, <code>tools/check_vienna.py</code> and <code>tools/check_roofs.py</code> in the <a href="https://github.com/propagon/propagon">simulator's repository</a>. Example: <code>examples/99_whole_town.py</code>.</p>
+      <p style="font-size:14px;color:var(--mute)">Tree heights: High Resolution Canopy Height Maps © Meta and World Resources Institute, CC BY 4.0. Vienna: <a href="https://doi.org/10.5281/zenodo.18322065">Wiedner, TU Wien</a>, CC BY 4.0. London: Ofcom.</p>
