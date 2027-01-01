@@ -36,7 +36,7 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v1.3 · Parameter tables</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
@@ -44,7 +44,7 @@
 <a href="../../tutorials/">Tutorials</a>
 <a href="../../examples/">Examples</a>
 </details>
-<details class="dgroup dfold" open><summary><span>Channel model</span><i>73</i></summary>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>83</i></summary>
 <a href="../../tutorials-releases/">All release tutorials</a>
 <a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
 <a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
@@ -118,6 +118,16 @@
 <a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
 <a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
 <a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
+<a href="../../tutorials/studies/">v9.4 · Ready-made studies, and one of your own</a>
+<a href="../../tutorials/own-models/">v9.4 · A channel model of your own</a>
+<a href="../../tutorials/error-bars/">v9.4 · Error bars: how sure is a number?</a>
+<a href="../../tutorials/short-links/">v9.4 · Short links inside buildings and in the streets</a>
+<a href="../../tutorials/whole-town/">v9.4 · A whole town: trees, several bounces, waves over the roofs</a>
+<a href="../../tutorials/sixg-study/">v9.4 · The draft of 3GPP's 6G radio study</a>
+<a href="../../tutorials/mars-and-moon/">v9.4 · Links from Mars and the Moon to the Earth</a>
+<a href="../../tutorials/underground/">v9.4 · Tunnels, lava tubes and calls through rock</a>
+<a href="../../tutorials/sea/">v9.4 · Under water and over the sea</a>
+<a href="../../tutorials/satellites-over-cities/">v9.4 · Satellites over a real place</a>
 </details>
 <details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
 <a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
@@ -165,7 +175,7 @@
 <p>Every scenario can be described by a flat table of named parameters (LSP distributions, correlations, cluster settings and a path-loss model). Propagon ships the TR 38.901 tables in this form and reads the common <code>key = value % comment</code> text format, so parameter files you already own load too.</p>
 <div class="callout"><b>Before you start</b>
 <pre><code class="language-shell">pip install -U propagon</code></pre>
-<p>The code below ran in 1 s on a 4-core CPU without a GPU, with Propagon 9.2.0; every output on this page is what it printed.</p>
+<p>The code below ran in 1 s on a 4-core CPU without a GPU, with Propagon 9.4.0; every output on this page is what it printed.</p>
 </div>
 <h2 id="release">What v1.3 added</h2>
 <ul><li>New <code>propagon.params</code>: <code>ScenarioParameters</code>, a flat parameter table for one propagation condition with the generic LSP model (median and spread of DS, KF, SF, ASD, ASA, ZSD, ZSA, XPR depending on frequency, 2-D distance, BS height and elevation; ZSD distance law and floor), 8 decorrelation distances, 28 cross-correlations, cluster parameters and feature switches. Read/write the <code>key = value % comment</code> text format (<code>read_conf</code>, <code>parse_conf</code>, <code>write_conf</code>, so existing QuaDRiGa-style <code>.conf</code> files load) and JSON (<code>to_json</code>, <code>from_json</code>, <code>load</code>).</li><li>New <code>propagon.pathloss</code>: generic path-loss families <code>logdist</code>, <code>logdist_simple</code>, <code>constant</code>, <code>dual_slope</code>, <code>triple_slope</code> (per-region SF), <code>nlos</code> (covers the 38.901 / 36.873 NLOS formulas) and <code>satellite</code> (elevation term + ITU-R P.676 zenith absorption).</li><li>New <code>GenericScenario</code>: runs the full pipeline from LOS/NLOS/O2I tables with a chosen LOS probability law. <code>get_scenario</code> / <code>Simulation</code> accept tables, <code>.json</code>/<code>.conf</code> paths and bundled names. Bundled tables: TR 38.901 UMa, UMi, Indoor office (LOS/NLOS/O2I, Rel-18 values; <code>tools/build_generic_tables.py</code>) and the utility sets <code>Freespace</code>, <code>LOSonly</code>, <code>Null</code>. The bundled 38.901 tables reproduce the built-in calibration statistics (<code>run_calibration(..., scenario_object=)</code>).</li><li>New <code>Simulation</code> settings: <code>use_3gpp_baseline</code> (fixed angles/delays/LSPs per segment, Doppler phase rotation only, plane waves), <code>absolute_delays=False</code> (LOS delay at 0 s), <code>random_initial_phase=False</code>, <code>sample_density</code> with <code>samples_per_meter</code> and <code>set_speed(speed_kmh, sampling_rate_s)</code>, <code>checksum()</code>, <code>run_many(progress=True)</code>.</li><li><code>Track.distances</code>, <code>Track.length</code>, <code>Track.resample(samples_per_meter)</code>.</li><li>LOS-only links (K = inf) are handled exactly.</li><li><code>docs/quadriga-parity.md</code>: item-by-item QuaDRiGa v2.8.1 parity checklist.</li></ul>

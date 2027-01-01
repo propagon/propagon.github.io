@@ -29,6 +29,19 @@ class LinkResult:
     reference: dict = field(default_factory=dict)
     last: dict = field(default_factory=dict)
     seconds: float = 0.0
+    drop_ber: np.ndarray | None = None      # (drops, SNRs) bit error rate of every channel drop, with a channel_factory
+
+    def ber_interval(self, level: float = 0.95) -> tuple:
+        """``(low, high)`` arrays over the SNRs: how well this run knows the bit error rate.
+
+        With one fixed channel (or AWGN) every bit is a trial of its own. With a new channel per drop the bits of one
+        drop share their fade, thus the drops are the trials (:func:`~propagon.uncertainty.rare_rate_interval`): a few
+        deep fades make most of the errors, and the interval stays wide until enough of them were seen. NaN with a
+        single drop."""
+        from ..uncertainty import proportion_interval, rare_rate_interval
+        if self.drop_ber is None:
+            return proportion_interval(self.ber * self.bits, self.bits, level)
+        return rare_rate_interval(self.drop_ber, 0.5, level)
 
     def as_dict(self):
         return {"snr_db": self.snr_db.tolist(), "ber": self.ber.tolist(),
@@ -76,6 +89,7 @@ def run_uncoded(carrier: Carrier, scheme: str = "qpsk", snr_db=(0, 5, 10, 15, 20
     snrs = np.atleast_1d(np.asarray(snr_db, float))
     n_re = carrier.n_sc * carrier.symbols_per_slot * n_slots
     errs = np.zeros(snrs.size)
+    per_drop = np.zeros((max(1, n_drops), snrs.size))
     nb = np.zeros(snrs.size)
     ev = np.zeros(snrs.size)
     last = {}
@@ -110,7 +124,8 @@ def run_uncoded(carrier: Carrier, scheme: str = "qpsk", snr_db=(0, 5, 10, 15, 20
             var = var[0].reshape(-1, order="F")
             llr = demodulate(xh, sch, var, demapper)
             bh = (llr < 0).astype(np.int8)
-            errs[i] += np.sum(bh != b)
+            per_drop[d, i] = np.sum(bh != b)
+            errs[i] += per_drop[d, i]
             nb[i] += b.size
             ev[i] += evm(x, xh) ** 2
             if d == 0 and i == keep % snrs.size:
@@ -120,7 +135,8 @@ def run_uncoded(carrier: Carrier, scheme: str = "qpsk", snr_db=(0, 5, 10, 15, 20
         ref["rayleigh_flat"] = ber_rayleigh(sch, snrs)
     return LinkResult(snr_db=snrs, ber=errs / np.maximum(nb, 1), evm_percent=np.sqrt(ev / max(1, n_drops)),
                       bits=nb, scheme=sch, carrier=carrier, domain=domain, reference=ref, last=last,
-                      seconds=time.time() - t0)
+                      seconds=time.time() - t0,
+                      drop_ber=None if channel_factory is None else per_drop / (n_re * q))
 
 
 @dataclass
@@ -151,6 +167,22 @@ class CodedLinkResult:
     pmi_bits: float | None = None       # mean PMI payload of the CSI reports (bits)
     csi_rate: float | None = None       # mean spectral efficiency the reports promise (bit/s/Hz per PRB sample)
 
+    def bler_interval(self, level: float = 0.95) -> tuple:
+        """``(low, high)`` arrays over the SNRs: how well this run knows the block error rate, from the number of slots
+        it simulated. Right also without any error: 0 errors in 100 slots means a rate of up to 3.7 %, not of 0.
+
+        Slots are independent trials (their own noise and, with a ``channel_factory``, their own channel). The two
+        transport blocks of 5 to 8 layers share a slot and count as one trial. With one fixed ``channel`` the interval
+        holds for that channel only."""
+        from ..uncertainty import proportion_interval
+        return proportion_interval(np.asarray(self.bler) * self.blocks, self.blocks, level)
+
+    def throughput_interval(self, level: float = 0.95) -> tuple:
+        """``(low, high)`` arrays of the throughput (Mbit/s), from :meth:`bler_interval`."""
+        lo, hi = self.bler_interval(level)
+        full = self.tbs / (1e-3 / (self.carrier.scs_khz / 15)) / 1e6
+        return full * (1 - hi), full * (1 - lo)
+
     def as_dict(self):
         out = {k: getattr(self, k) for k in ("tbs", "qm", "rate", "effective_rate", "G", "code_blocks",
                                              "base_graph", "seconds", "layers", "estimator", "detector",
@@ -160,6 +192,7 @@ class CodedLinkResult:
         for k in ("snr_db", "bler", "ber", "raw_ber", "throughput_mbps", "iterations", "blocks", "nmse", "n0_ratio"):
             v = getattr(self, k)
             out[k] = None if v is None else np.asarray(v).tolist()
+        out["bler_low"], out["bler_high"] = (np.asarray(v).tolist() for v in self.bler_interval())
         return out
 
 

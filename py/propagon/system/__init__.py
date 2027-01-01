@@ -183,12 +183,18 @@ and dual connectivity with a split bearer; :mod:`propagon.system.sidelink`
 NR V2X Mode 2 sensing-based resource selection on the TR 37.885 highway;
 :mod:`propagon.system.mec` edge-computing offloading over the network's
 uplink.
+
+6G radio study (draft): :mod:`propagon.system.study6g` has the base station
+antennas of TR 38.760-1 V1.0.0 (:func:`bs_array_38760`). Its power model for
+7 GHz and its traffic for immersive games are in :class:`PowerModel` and
+:class:`XRTraffic`.
 """
 from .budget import LinkBudget, link_budget, sinr_map, thermal_noise_dbm  # noqa: F401
 from .network import Cell, DropRule, Network, UEs  # noqa: F401
 from .calibration import calibrate_full, calibrate_layout, config1_bs_array, reference_cdf  # noqa: F401
 from .fading import NetworkChannel, PortPattern  # noqa: F401
-from . import traffic  # noqa: F401
+from . import study6g, traffic  # noqa: F401
+from .study6g import bs_antennas_38760, bs_array_38760  # noqa: F401
 from .traffic import (FTPModel1, FTPModel2, FTPModel3, FullBuffer, Packets, PeriodicTraffic, VoIPTraffic,  # noqa: F401
                       XRTraffic, mixed_arrivals)
 from . import abstraction  # noqa: F401

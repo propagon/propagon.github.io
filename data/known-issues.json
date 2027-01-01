@@ -205,9 +205,233 @@
    "version": "9.3.1",
    "date": "2026-12-28",
    "title": "One city library of all 608 places, and live twin traffic on the streets"
+  },
+  {
+   "version": "9.4.0",
+   "date": "2027-01-01",
+   "title": "Mars and the Moon, underground, under water, satellites over cities"
   }
  ],
  "issues": [
+  {
+   "id": "indoor-walls-twice",
+   "area": "Ray tracing and maps",
+   "kind": "wrong",
+   "from": "2.13.0",
+   "fixed": "9.4.0",
+   "title": "Walls inside generated offices and factory halls weaken a wave twice",
+   "effect": "Each wall was a thin box with two surfaces, and the ray tracer counted the whole thickness at both. At 3.5 GHz a concrete wall took 38 dB instead of 19, and a glass one 6.3 dB instead of 3.2. One wall also used up two of the wall crossings that a path may have.",
+   "affects": "You use <code>atlas.office_scene</code>, <code>atlas.factory_scene</code>, <code>atlas.indoor_scenario</code> or the indoor entries of <code>atlas.catalog</code>. The city library has no indoor places.",
+   "do": "Make such scenarios again with a corrected version.",
+   "tried": true
+  },
+  {
+   "id": "far-transmitter",
+   "area": "Ray tracing and maps",
+   "kind": "wrong",
+   "from": "1.13.0",
+   "fixed": "9.4.0",
+   "title": "Reflections between two walls are missing when the transmitter is far outside the scene",
+   "effect": "The tracer sent its search rays in all directions. From a satellite almost none of them met the buildings, and paths with two reflections were left out. From 8.0.0 on, scenes of up to about 60 houses try every pair of faces and are right.",
+   "affects": "You trace satellites or aircraft in a larger scene, or use the <code>\"satellite\"</code> variant of <code>atlas.city_scenario</code>.",
+   "tried": true
+  },
+  {
+   "id": "satellite-map-edge",
+   "area": "Ray tracing and maps",
+   "kind": "wrong",
+   "from": "8.0.0",
+   "fixed": "9.4.0",
+   "title": "The loss to a low satellite behind a hill at the edge of a height map is wrong",
+   "effect": "When a hill still rises at the edge of the map, the calculation stopped at its open end. The loss behind it was up to 30 dB too low in the valley of Apollo 17, and up to 70 dB too high behind an even slope.",
+   "affects": "You use <code>terrain_waves</code> with a satellite a few degrees above the horizon.",
+   "tried": true
+  },
+  {
+   "id": "broken-outlines",
+   "area": "Ray tracing and maps",
+   "kind": "wrong",
+   "from": "1.2.0",
+   "fixed": "9.4.0",
+   "title": "Some buildings of a map came in wrong or not at all",
+   "effect": "An OpenStreetMap outline that is cut into several ways became several wrong buildings, or none. A house in the bend of an L-shaped building part was left out. In GeoJSON, a raised part of unknown height was left out. How many buildings of the city library this concerns was not counted.",
+   "affects": "You load real places with <code>from_osm</code>, <code>from_geojson</code> or the city pipeline.",
+   "do": "Load the place again with a corrected version, and compare the number of buildings.",
+   "tried": true
+  },
+  {
+   "id": "shed-heights",
+   "area": "Ray tracing and maps",
+   "kind": "wrong",
+   "from": "9.3.0",
+   "fixed": "9.4.0",
+   "title": "A building could get the height of a shed",
+   "effect": "Where the open data of PLATEAU (Japan) or EUBUCCO (Europe) has a small building inside a large footprint, the large one could get the height of the small one. In the city library this makes 1.2 % of the 3,295 buildings with a height from PLATEAU and 2.5 % of the 5,332 from EUBUCCO wrong by more than 1 m. Osaka Umeda station is 24.3 m high there instead of 49.4 m, and in Florence 30 of 84 buildings are wrong.",
+   "affects": "You use places of the city library in Japan or Europe, or <code>atlas.heights.fill_heights</code>.",
+   "do": "Run <code>fill_heights</code> again for your own places. The files of the city library still have the old heights, in every version.",
+   "tried": true
+  },
+  {
+   "id": "mast-inside",
+   "area": "Ray tracing and maps",
+   "kind": "wrong",
+   "from": "2.13.0",
+   "fixed": "9.4.0",
+   "title": "A base station on a roof can stand inside a taller building",
+   "effect": "Where a map has a low and a tall building on the same ground, the mast went on the roof of the low one, inside the tall one. Its users then have no path. In the city library this is base station 1 of <code>sao-paulo-paulista</code>.",
+   "affects": "You use <code>atlas.place_base_stations</code> or the city pipeline, or this place of the library.",
+   "do": "Leave out this base station when you use the library. Its file stays as it is, in every version.",
+   "tried": true
+  },
+  {
+   "id": "file-scene-settings",
+   "area": "Dataset tools",
+   "kind": "wrong",
+   "from": "2.13.0",
+   "fixed": "9.4.0",
+   "title": "Scenario files forgot some settings of a scene",
+   "effect": "A file did not say that a scene has no ground plane, what an own terrain material with the name of a built-in one is made of, how the world curves under a terrain, or that the ray tracer used <code>terrain_waves</code>, <code>volume_rays</code>, <code>volume_walks</code> or <code>body_rays</code>. The stored paths are right. New traces in the scene of such a file can have a reflection off a ground that is not there, or see over the horizon of the Moon.",
+   "affects": "You open a <code>.pgs</code> file of your own and trace its scene again. The city library has none of these settings.",
+   "do": "Save the scenario again with a corrected version.",
+   "tried": true
+  },
+  {
+   "id": "retrace-other-settings",
+   "area": "Dataset tools",
+   "kind": "wrong",
+   "from": "2.13.0",
+   "fixed": "9.4.0",
+   "title": "After a new trace with other settings, the scenario still named the old ones",
+   "effect": "<code>Scenario.retrace(max_depth=1)</code> stored the new paths next to the old settings. A check of the file could then call it wrong.",
+   "affects": "You trace a scenario again with other settings and save it.",
+   "tried": true
+  },
+  {
+   "id": "lunar-ground",
+   "area": "Moon and Mars",
+   "kind": "wrong",
+   "from": "8.0.0",
+   "fixed": "9.4.0",
+   "title": "The ground of the Moon was too warm",
+   "effect": "The calculation stopped after six lunar days, when the ground below 10 cm still remembered its start value, and further down the warmth rose too fast with depth. At 450 MHz the ground came out 31 K too warm at the equator, 48 K at 60 degrees of latitude and 60 K at 85 degrees.",
+   "affects": "You use <code>planets.lunar_temperature</code>, <code>ground_temperature</code> or <code>antenna_temperature</code> for the Moon.",
+   "tried": true
+  },
+  {
+   "id": "moon-skylines",
+   "area": "Moon and Mars",
+   "kind": "wrong",
+   "from": "8.0.0",
+   "fixed": "9.4.0",
+   "title": "Hills were missing around the south pole of the Moon and near 180 degrees of longitude",
+   "effect": "Skylines near the pole left out all ground beyond the map of the polar region, which ends at 87 degrees south. From a ridge near the pole the Earth came out in view for 59 % of the year instead of 51 %. Skylines, profiles and height maps that cross 180 degrees of longitude or touch a pole had holes, or stopped with \"a place is outside the map\".",
+   "affects": "You use <code>planets.skyline</code>, <code>fetch_profile</code> or <code>fetch_heights</code> there.",
+   "tried": true
+  },
+  {
+   "id": "moon-map-spikes",
+   "area": "Moon and Mars",
+   "kind": "wrong",
+   "from": "8.0.0",
+   "fixed": "9.4.0",
+   "title": "Single wrong points in the height maps of the Moon",
+   "effect": "The two large height maps of the Moon hold single points that are up to 8 km too high or too low, and Propagon took them as they are. At 3 of 10 random places between 80 and 87 degrees south the hills stood more than 1 degree wrong in some directions, by up to 2.8 degrees. At 15 places below 60 degrees of latitude it was 0.1 degrees at most.",
+   "affects": "You use <code>planets.skyline</code>, <code>fetch_heights</code> or <code>fetch_profile</code> on the Moon, farther than 3 degrees from the south pole.",
+   "tried": true
+  },
+  {
+   "id": "mars-water-lines",
+   "area": "Moon and Mars",
+   "kind": "wrong",
+   "from": "8.0.0",
+   "fixed": "9.4.0",
+   "title": "The lines of water vapour in the air of Mars were too narrow",
+   "effect": "In carbon dioxide they are 1.6 times wider than in the air of the Earth. In the middle of the lines at 22 and 183 GHz the loss came out 60 % too high, and just beside them about a third too low. At 22 GHz that makes 0.003 instead of 0.002 dB per kilometre.",
+   "affects": "You use <code>planets.mars_air</code> close to a line of water. Below 100 GHz the whole air of Mars takes next to nothing either way.",
+   "tried": true
+  },
+  {
+   "id": "mars-false-hills",
+   "area": "Moon and Mars",
+   "kind": "wrong",
+   "from": "8.0.0",
+   "fixed": null,
+   "title": "False hills in the height map of Mars",
+   "effect": "The global 200 m height map of Mars shows hills that do not exist on 13 % of the planet, and Propagon takes it as it is. In Gusev crater, where Spirit landed, they are 100 to 200 m high. Around the landing places of Pathfinder and Opportunity they are 20 to 50 m high, and the loss of a radio link over 2 km is wrong by 26 to 42 dB there (rms, 2.4 GHz).",
+   "affects": "You use <code>planets.fetch_heights</code>, <code>fetch_profile</code> or <code>skyline</code> on Mars without a map of your own, or <code>deepspace.places(\"mars\")</code> for <code>\"gusev\"</code>, <code>\"meridiani\"</code> and <code>\"ares\"</code>, which is new in 9.4.0. Jezero crater and Gale crater are right.",
+   "do": "Name the map of the laser altimeter there: <code>source=\"mars-463m\"</code>. In Gusev crater and at the landing place of Opportunity it gives the hills right to 0.2 degrees (rms). Hills smaller than about 1 km are not in it. At Pathfinder the highest hill is missing then, about 2 degrees in the west. The <a href=\"https://astrogeo-ard.s3.us-west-2.amazonaws.com/mars/mro/ctx/controlled/usgs/P02_001890_1993_XI_19N033W__P03_002391_1993_XI_19N033W/P02_001890_1993_XI_19N033W__P03_002391_1993_XI_19N033W_dtm.tif\">20 m map of the Context Camera</a> shows it (give its address as <code>source</code>). The next version knows the wrong areas and takes the map of the laser altimeter there by itself.",
+   "tried": true
+  },
+  {
+   "id": "map-gaps",
+   "area": "Moon and Mars",
+   "kind": "wrong",
+   "from": "8.0.0",
+   "fixed": null,
+   "title": "Gaps in a height map become deep pits",
+   "effect": "Where a height map has no heights, <code>planets.fetch_heights</code> puts the lowest height of the area. A gap becomes a pit with steep walls, which hides places and makes the calculation slow.",
+   "affects": "You give <code>planets.fetch_heights</code> a map of your own with gaps (<code>source=\"map.tif\"</code>), or you take an area of 12 km or more around the landing place of Perseverance in Jezero crater.",
+   "do": "Fill the gaps in the file before you use it, for example with <code>gdal_fillnodata</code>. At Jezero take 10 km or less. The next version fills gaps from the ground around them.",
+   "tried": true
+  },
+  {
+   "id": "twin-objects",
+   "area": "Live twin and traffic",
+   "kind": "wrong",
+   "from": "6.0.0",
+   "fixed": "9.4.0",
+   "title": "Objects of a scene were lost on the way into the live twin",
+   "effect": "<code>SiteModel.from_scene</code> left out objects that are not boxes, and moved boxes whose position is not their middle.",
+   "affects": "You build a twin from a scene with cars, statues or other objects of your own.",
+   "tried": true
+  },
+  {
+   "id": "sumo-left",
+   "area": "Live twin and traffic",
+   "kind": "wrong",
+   "from": "3.1.0",
+   "fixed": "9.4.0",
+   "title": "Street networks for SUMO did not say that people drive on the left",
+   "effect": "<code>StreetNetwork.to_sumo</code> wrote the files without the option <code>--lefthand</code> that SUMO's <code>netconvert</code> needs, and the lanes ended up on the wrong side.",
+   "affects": "You export streets of a country with traffic on the left.",
+   "do": "Add <code>--lefthand</code> yourself when you run <code>netconvert</code>.",
+   "tried": true
+  },
+  {
+   "id": "flat-view",
+   "area": "Files and setups",
+   "kind": "wrong",
+   "from": "8.0.0",
+   "fixed": "9.4.0",
+   "title": "The 3D view and the scene files showed flat ground instead of hills",
+   "effect": "They left out a terrain that was added with <code>mesh=False</code>. The paths were computed over the hills.",
+   "affects": "You look at or export a scene with <code>terrain_waves</code>.",
+   "tried": true
+  },
+  {
+   "id": "corner-on-hills",
+   "area": "Ray tracing and maps",
+   "kind": "stops",
+   "from": "8.0.0",
+   "fixed": "9.4.0",
+   "title": "Waves over hills stop with an error at the corner of a building",
+   "effect": "<code>RayTracer(scene, terrain_waves=True)</code> stopped with an <code>IndexError</code> when the terrain was added with <code>mesh=False</code> and a wave went around a building.",
+   "affects": "You trace buildings on such a terrain.",
+   "do": "Add the terrain with <code>mesh=True</code>, which takes longer.",
+   "tried": true
+  },
+  {
+   "id": "view-no-paths",
+   "area": "Files and setups",
+   "kind": "stops",
+   "from": "2.9.0",
+   "fixed": "9.4.0",
+   "title": "The 3D view stops when it should show no paths",
+   "effect": "<code>max_paths=0</code> ended in an <code>IndexError</code>.",
+   "affects": "You draw a scene without its paths.",
+   "do": "Leave out <code>paths</code> instead.",
+   "tried": true
+  },
   {
    "id": "twin-vehicles",
    "area": "Live twin and traffic",
@@ -315,7 +539,7 @@
    "title": "No waves over several roofs, and no trees in the city library",
    "effect": "The ray tracer follows a wave around one edge only. Behind two or more roof edges it can find no path at all, or only weak ones off walls. The city library has buildings and terrain, but no trees, so a street behind trees comes out too strong. In central London the ray tracer found no path for 5 to 9 % of the measured values, and was 14 to 19 dB too strong where only the scene had a free view.",
    "affects": "You trace cities with streets behind several rows of houses, or with many trees.",
-   "do": "Compare with <a href=\"../ray-tracing/#measured-city\">the measurements in London</a> before you rely on single places. Trees can be added by hand, see <a href=\"../full-wave-volumes/\">trees and forests</a>. The next version has options for all of this: see <a href=\"../whole-towns/\">whole towns</a>."
+   "do": "Compare with <a href=\"../ray-tracing/#measured-city\">the measurements in London</a> before you rely on single places. Trees can be added by hand, see <a href=\"../full-wave-volumes/\">trees and forests</a>. Since 9.4.0 there are options for all of this: see <a href=\"../whole-towns/\">whole towns</a>."
   },
   {
    "id": "large-towns",
@@ -347,6 +571,18 @@
    "title": "Waves over farm land follow one vertical slice",
    "effect": "Waves around the side of a wood or a house, or along a street between houses, are left out. With many houses on the line the loss comes out too high.",
    "affects": "You use <code>fullwave.LandWave</code> over villages or towns. Use the ray tracer there."
+  },
+  {
+   "id": "deep-shadows",
+   "area": "Radar and full-wave",
+   "kind": "wrong",
+   "from": "8.0.0",
+   "fixed": null,
+   "title": "Deep behind hills the loss is mostly too small",
+   "effect": "The wave over hills is usually right within 1 dB where it is up to 60 dB weaker than in free space. Deeper in the shadow it mostly comes out too strong. Against exact solutions for steep slopes on the Moon at 450 MHz the usual error (rms) is 3 dB at 60 to 80 dB, with single places off by 20 dB, and 10 dB beyond 80 dB. Against the exact solution for a ball it is 3 to 8 dB at 70 to 80 dB.",
+   "affects": "You use <code>fullwave.TerrainWave</code>, <code>terrain_waves</code> of the ray tracer or <code>surface.echoes</code>, and look at places that lose more than 60 dB beyond free space.",
+   "do": "Take such losses as lower limits. A finer step (<code>detail</code>) hardly helps. The correction comes with the next version.",
+   "tried": true
   },
   {
    "id": "calibration-gaps",

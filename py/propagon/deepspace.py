@@ -280,7 +280,7 @@ def conjunctions(start, end, body="mars", limit: float = 2.3) -> list:
     """Times when ``body`` passes behind the Sun and the line to it comes closer to the Sun than
     ``limit`` degrees. X-band telemetry starts to fail near 2.3 degrees, Ka-band near 1 degree (DSN
     handbook 810-005, module 106). Returns dicts with ``start``, ``end``, ``closest`` (UTC), ``angle``
-    (smallest angle in degrees) and ``days``."""
+    (smallest angle in degrees) and ``days``, in steps of 0.05 days."""
     a, b = _utc(start), _utc(end)
     step = 0.05
     n = int((b - a).total_seconds() / 86400 / step) + 1

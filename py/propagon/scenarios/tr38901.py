@@ -73,6 +73,7 @@ class Scenario:
     o2i_corr_dist = 50.0
     r_min_scatterer = 10.0  # minimum last-bounce distance used by the drifting model
     indoor = False
+    table_name: str | None = None   # a model of your own: the scenario whose further tables it takes
     release = 19
     selectable_release = False  # True: ``release`` selects the tables (the scenarios of TR 38.901)
     fc_max_lsp = 100.0  # GHz, validity of the LSP tables
@@ -858,6 +859,9 @@ def get_scenario(name, release: int | None = None) -> Scenario:
     if not isinstance(name, str) or (name not in SCENARIOS and str(name).lower().endswith(
             (".json", ".conf"))):
         return generic.from_file(name)
+    if name not in SCENARIOS:       # a model of your own, in a file or package that is not loaded yet
+        from ..models import find
+        find(name)
     try:
         sc = SCENARIOS[name]()
     except KeyError:

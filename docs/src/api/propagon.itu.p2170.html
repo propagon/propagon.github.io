@@ -1,0 +1,112 @@
+<p class="crumb-mod"><code>from propagon.itu import p2170</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/itu/p2170.py">propagon/itu/p2170.py</a></p>
+<p>Links on the ground of the Moon: Recommendation ITU-R P.2170-0 (September 2025), the irregular lunar model and the ground of the Moon.</p>
+<pre><code class="language-python">from propagon.itu import p2170, p2170_area
+
+p2170(x, z, fc=2.1e9, h_tx=10, h_rx=2).attenuation        # dB over free space along a line of heights z at x, both in m
+p2170_area(5e3, fc=2.1e9, h_tx=10, h_rx=2, roughness=90)  # from the roughness of an area alone
+
+from propagon.itu.p2170 import regolith_density, regolith_permittivity, rock_permittivity
+
+regolith_permittivity(2.1e9, regolith_density(0.3))       # loose ground 30 cm below the surface, Part C
+rock_permittivity(450e6, density=3.0, temperature=250)    # solid rock</code></pre>
+<p>The model is that of Longley and Rice for the Earth (<a href="{{docs}}api/propagon.longley_rice/"><code>propagon.longley_rice</code></a>) without air. Six places of the printed text do not fit the rest, the model that it comes from, or measurements, and are choices here:</p>
+<ul><li>the constant A of the distance over a round world is printed as 63.798. The function G(x) of the same text and the model for the Earth both need 8.686 / 0.05751 = 151.03, which is the default; <code>constant=63.798</code> follows the print. Our reading, not confirmed by the ITU: the constant holds a fixed reference radius, that of the Earth, and somebody put in the radius of the Moon. (4 R / 3)^(2/3) 47.713^(1/3) / 1000 is 151.0 for the Earth and 63.5 for the Moon.</li><li>the angle up to the horizon over rough ground, eq. (A-13), has the other sign before the roughness than the model for the Earth. As printed, hills would lower the horizon below that of a smooth Moon, and eq. (A-16) then always takes its second term, thus eq. (A-13) would never have an effect. The default of <a href="#p2170_area"><code>p2170_area</code></a> is the sign of the older model; <code>printed=True</code> follows the print. Near the south pole the real ground speaks for the older one: 10 m masts at two places there have a median loss of 74 and 79 dB over free space at 2 km and 2.4 GHz (<code>TerrainWave</code>, 16 lines each). The older sign gives 75 and 55 dB, the print 10 dB for both. In smoother areas they differ less: 23 dB in the plain of Apollo 11 against 12 and 8 dB, 12 dB in the valley of Apollo 17 against 24 and 9 dB. Our reading, not confirmed by the ITU.</li><li><code>location</code>: the text adds sigma times the inverse of the complementary normal distribution, which gives *less* loss for a larger share of the places. Here the loss that is not exceeded grows with the share, as the words say.</li><li>Part B leaves out how to get the roughness from the line, and its step 4 gives a length of zero behind a single ridge. The ten steps of Part A are used for both.</li><li>the mixture of soil and rock, eq. (C-16): with a share of 1 the printed formula does not give the rock back. With 2 - 3 V in place of 2 (1 - V) it does, and it is then the usual formula for spheres (Bruggeman's). <a href="#mixed_permittivity"><code>mixed_permittivity</code></a> uses that; <code>printed=True</code> follows the print. For rock of 8 in soil of 3 the print gives 7 % more at a share of 0.3 and 16 % more at 1.</li><li>the loss of the loose ground, eq. (C-7), rises steeply with frequency: 0.07 at 19 GHz and 0.47 at 37 GHz for 1.7 g/cm3 and 19 % of iron and titanium oxides. The microwave radiometer of Chang'E-2 found 0.009 to 0.013 at both (see <a href="{{docs}}api/propagon.planets/#lunar_soil"><code>propagon.planets.lunar_soil</code></a>). Up to about 8 GHz the two agree within a factor of 3. The functions here follow the print.</li></ul>
+<p>The loss over a line is a median over many similar lines. At places in view over rough ground it is often much too high, because the text uses the height of the antenna over the ground at its foot. <code>heights="terrain"</code> takes horizons and heights as the model for the Earth does: over a straight line fitted to the ground, the whole line in view and the part in front of each antenna behind a hill. That is not in the Recommendation. Against <code>propagon.fullwave.TerrainWave</code> along 64 lines of real ground (0.75 to 4.75 km, 10 m mast, 433 MHz and 2.4 GHz) the text is 12 dB too high at places in view (median; rms 14 dB) and <code>"terrain"</code> right in the middle (rms 5 dB). At hidden places both are 4 to 5 dB too low, with an rms of 16 dB (<code>tools/check_planets.py p2170</code>). For one given line, <code>TerrainWave</code> is the better tool.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#LunarLoss"><code>LunarLoss</code></a></td><td>class · attenuation in dB over free space, loss in dB between antennas of 0 dBi, mode ("line-of-sight" or "diffraction": the range of the model, not whether the two ends see each other), roughness in m, horizons in m, spread: …</td></tr>
+<tr><td><a href="#p2170"><code>p2170</code></a></td><td>Loss between two antennas on the Moon along a line of ground (Part B, point to point).</td></tr>
+<tr><td><a href="#p2170_area"><code>p2170_area</code></a></td><td>Loss between two antennas distance m apart on the Moon, from the roughness of the area in m (Part A, point to area).</td></tr>
+<tr><td><a href="#regolith_depth"><code>regolith_depth</code></a></td><td>Depth in m of the loose ground at places elevation m above the sphere of 1737.4 km, eq. (C-1): 1 m in the lowest plains, 18 m in the highlands.</td></tr>
+<tr><td><a href="#regolith_density"><code>regolith_density</code></a></td><td>Density in g/cm3 of the loose ground depth m below the surface, eq. (C-4): 1.10 at the top, 1.71 at 10 cm, 1.88 below 2 m.</td></tr>
+<tr><td><a href="#regolith_permittivity"><code>regolith_permittivity</code></a></td><td>Complex relative permittivity of the loose ground at fc (Hz) between 1 MHz and 37 GHz, eqs.</td></tr>
+<tr><td><a href="#rock_permittivity"><code>rock_permittivity</code></a></td><td>Complex relative permittivity of solid rock of the Moon, eqs. (C-8) to (C-11): density 2 to 3.3 g/cm3, temperature in K sets the conductivity (1e-11 S/m at 250 K), which matters only below about 1 kHz.</td></tr>
+<tr><td><a href="#mixed_permittivity"><code>mixed_permittivity</code></a></td><td>Permittivity of loose ground with a share (0 to 1) of its volume in rocks, taken as spheres, eqs. (C-14) to (C-17). printed=True: with eq. (C-16) as printed, which does not give the rock back for a share of 1.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="LunarLoss" class="api-h"><span class="k">class</span>LunarLoss</h2>
+<div class="api-sig"><b>LunarLoss</b>(
+    attenuation: float,
+    loss: float,
+    mode: str,
+    roughness: float,
+    horizons: tuple,
+    spread: float
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/itu/p2170.py#L61">source</a></p>
+<p><code>attenuation</code> in dB over free space, <code>loss</code> in dB between antennas of 0 dBi, <code>mode</code> (<code>"line-of-sight"</code> or <code>"diffraction"</code>: the range of the model, not whether the two ends see each other), <code>roughness</code> in m, <code>horizons</code> in m, <code>spread</code>: sigma over locations in dB.</p>
+</div>
+<div class="api-obj">
+<h2 id="p2170" class="api-h"><span class="k">def</span>p2170</h2>
+<div class="api-sig"><b>p2170</b>(
+    x,
+    z,
+    fc: float,
+    h_tx: float,
+    h_rx: float,
+    permittivity: complex = 2.0,
+    pol: str = 'vertical',
+    location: float = 0.5,
+    fixed=False,
+    constant: float = 151.03,
+    heights: str = 'ground'
+) -&gt; LunarLoss</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/itu/p2170.py#L201">source</a></p>
+<p>Loss between two antennas on the Moon along a line of ground (Part B, point to point).</p>
+<p><code>x</code> in m, evenly spaced and at most 100 m apart, and <code>z</code> the heights in m over the sphere of the Moon, as from <a href="{{docs}}api/propagon.planets/#fetch_profile"><code>propagon.planets.fetch_profile</code></a>. <code>h_tx</code>, <code>h_rx</code>: antennas over the ground. <code>permittivity</code> of the ground (2.0 without better knowledge). <code>location</code>: share of similar lines on which the loss is not exceeded. <code>fixed</code>: the ends stand on chosen good places (one value or two). <code>constant</code> and <code>heights</code>: see the top of this module. For 0.1 to 500 km.</p>
+</div>
+<div class="api-obj">
+<h2 id="p2170_area" class="api-h"><span class="k">def</span>p2170_area</h2>
+<div class="api-sig"><b>p2170_area</b>(
+    distance: float,
+    fc: float,
+    h_tx: float,
+    h_rx: float,
+    roughness: float = 3000.0,
+    permittivity: complex = 2.0,
+    pol: str = 'vertical',
+    location: float = 0.5,
+    fixed=False,
+    constant: float = 151.03,
+    printed: bool = False
+) -&gt; LunarLoss</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/itu/p2170.py#L258">source</a></p>
+<p>Loss between two antennas <code>distance</code> m apart on the Moon, from the <code>roughness</code> of the area in m (Part A, point to area).</p>
+<p><code>roughness</code>: the span between the lowest and highest tenth of the ground around a fitted line, for long lines. Table 2 of the Recommendation gives up to 1,500 m for smooth land, 3,000 m on average, more than 5,000 m for the most rugged. <code>printed=True</code>: with the sign of eq. (A-13) as printed (see the top of this module). For 0.5 to 500 km; the other arguments are those of <a href="#p2170"><code>p2170</code></a>.</p>
+</div>
+<div class="api-obj">
+<h2 id="regolith_depth" class="api-h"><span class="k">def</span>regolith_depth</h2>
+<div class="api-sig"><b>regolith_depth</b>(elevation)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/itu/p2170.py#L276">source</a></p>
+<p>Depth in m of the loose ground at places <code>elevation</code> m above the sphere of 1737.4 km, eq. (C-1): 1 m in the lowest plains, 18 m in the highlands.</p>
+</div>
+<div class="api-obj">
+<h2 id="regolith_density" class="api-h"><span class="k">def</span>regolith_density</h2>
+<div class="api-sig"><b>regolith_density</b>(depth)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/itu/p2170.py#L282">source</a></p>
+<p>Density in g/cm3 of the loose ground <code>depth</code> m below the surface, eq. (C-4): 1.10 at the top, 1.71 at 10 cm, 1.88 below 2 m.</p>
+</div>
+<div class="api-obj">
+<h2 id="regolith_permittivity" class="api-h"><span class="k">def</span>regolith_permittivity</h2>
+<div class="api-sig"><b>regolith_permittivity</b>(fc: float, density=1.7, iron_titanium: float = 19.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/itu/p2170.py#L288">source</a></p>
+<p>Complex relative permittivity of the loose ground at <code>fc</code> (Hz) between 1 MHz and 37 GHz, eqs. (C-5) to (C-7): <code>density</code> in g/cm3, <code>iron_titanium</code>: FeO and TiO2 together in percent of the weight (19 in the figures of the Recommendation). Losses are a negative imaginary part. Above about 8 GHz the loss is far higher than measured, see the top of this module.</p>
+</div>
+<div class="api-obj">
+<h2 id="rock_permittivity" class="api-h"><span class="k">def</span>rock_permittivity</h2>
+<div class="api-sig"><b>rock_permittivity</b>(
+    fc: float,
+    density=3.0,
+    temperature: float = 250.0,
+    iron_titanium: float = 11.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/itu/p2170.py#L297">source</a></p>
+<p>Complex relative permittivity of solid rock of the Moon, eqs. (C-8) to (C-11): <code>density</code> 2 to 3.3 g/cm3, <code>temperature</code> in K sets the conductivity (1e-11 S/m at 250 K), which matters only below about 1 kHz.</p>
+</div>
+<div class="api-obj">
+<h2 id="mixed_permittivity" class="api-h"><span class="k">def</span>mixed_permittivity</h2>
+<div class="api-sig"><b>mixed_permittivity</b>(soil, rock, share, printed: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/itu/p2170.py#L306">source</a></p>
+<p>Permittivity of loose ground with a <code>share</code> (0 to 1) of its volume in rocks, taken as spheres, eqs. (C-14) to (C-17). <code>printed=True</code>: with eq. (C-16) as printed, which does not give the rock back for a share of 1.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>

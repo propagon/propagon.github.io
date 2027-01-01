@@ -1,0 +1,90 @@
+<p>A study answers one common question with a complete simulation. You get a setup file in which every setting is explained, and a report with the answer, the charts, what the study assumes and what it does not tell you. Every study runs as it comes. You can look at a finished report first and then change the setup to your case.</p>
+<pre><code>propagon study list                   # the eight studies and their questions
+propagon study run sites              # runs one and writes study-sites/report.html</code></pre>
+<p><a href="../../data/studies/sites.html"><img src="../../data/render/study_report.png" alt="Top of a report: the question where to put base stations, the answer in words, four numbers, and a map of the streets with the five chosen places" style="width:100%;border-radius:8px"></a></p>
+<p>The top of a report. <a href="../../data/studies/sites.html">Open the whole report</a>.</p>
+
+<h2 id="questions">Eight questions</h2>
+<p>The answers below belong to made-up networks, the setups as they come. They show what kind of answer you get, and are no advice for a real network.</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Study</th><th>Question and answer</th><th>Time on 4 cores</th><th>Report</th></tr></thead><tbody>
+  <tr><td style="white-space:nowrap"><code>sites</code></td><td><b>Where should I put base stations, and how many do I need?</b><br>5 cover 95 % of the streets of a made-up city of 30 blocks. With places picked at random it takes about 9.</td><td>5 s</td><td><a href="../../data/studies/sites.html">Open</a></td></tr>
+  <tr><td style="white-space:nowrap"><code>band</code></td><td><b>Which frequency band should I use?</b><br>7 GHz on sites 500 m apart: 92.6 % of the users get 10 Mbit/s down and 1 Mbit/s up. 3.5 GHz reaches 94 %, with half the rate down.</td><td>2 min</td><td><a href="../../data/studies/band.html">Open</a></td></tr>
+  <tr><td style="white-space:nowrap"><code>spacing</code></td><td><b>How far apart can base stations be?</b><br>Up to about 650 m for the same rates. The uplink sets the limit.</td><td>4 min</td><td><a href="../../data/studies/spacing.html">Open</a></td></tr>
+  <tr><td style="white-space:nowrap"><code>users</code></td><td><b>How many users can one cell serve?</b><br>About 5 with a stream of 25 Mbit/s and at most 15 ms of delay.</td><td>3 min</td><td><a href="../../data/studies/users.html">Open</a></td></tr>
+  <tr><td style="white-space:nowrap"><code>antennas</code></td><td><b>How many antennas does a base station need?</b><br>64 transceivers: a cell carries 1.2 Gbit/s, 3.6 times as much as with 4.</td><td>1 min</td><td><a href="../../data/studies/antennas.html">Open</a></td></tr>
+  <tr><td style="white-space:nowrap"><code>indoor</code></td><td><b>Is a network outside enough for the people inside?</b><br>In older buildings yes, for 98.6 % of the users. Behind coated glass no, for only 80.2 %.</td><td>1 min</td><td><a href="../../data/studies/indoor.html">Open</a></td></tr>
+  <tr><td style="white-space:nowrap"><code>night</code></td><td><b>How much energy can the network save when few people use it?</b><br>21 % over a day, and 58 % in the six quietest hours.</td><td>3 min</td><td><a href="../../data/studies/night.html">Open</a></td></tr>
+  <tr><td style="white-space:nowrap"><code>satellite</code></td><td><b>Can a satellite reach an ordinary phone?</b><br>Voice calls work for 97 % of the users in open country, 83 % in city streets and 6 % behind coated glass.</td><td>3 s</td><td><a href="../../data/studies/satellite.html">Open</a></td></tr>
+</tbody></table></div>
+
+<h2 id="change">Change one to your case</h2>
+<pre><code>propagon study new band               # writes band.toml
+propagon study run band.toml          # runs your version
+propagon study run band.toml --quick  # fewer users and repeats, for a first look
+propagon study run band --set target_down_mbps=100 --set spacing_m=300</code></pre>
+<p>The setup file explains every setting, with its unit and what is allowed:</p>
+<pre><code>[study]
+name = "band"
+# The same seed gives the same result
+seed = 1
+# Independent simulations of everything, each with its own users and channels
+repeats = 4
+
+[settings]
+# Kind of place (city, streets, countryside)
+place = "city"
+# Channel model: the name of one of your own (docs/own-models.md) or of any scenario. Empty: that of TR 38.901 for the place
+channel_model = ""
+# Distance between neighbouring sites (50 to 10000 m)
+spacing_m = 500.0
+...</code></pre>
+<p>A setting that does not exist or lies outside its range stops the study before it starts, and the message names it. All settings of a study are on its page in the API reference: <a href="../api/propagon.studies.sites/">sites</a>, <a href="../api/propagon.studies.band/">band</a>, <a href="../api/propagon.studies.spacing/">spacing</a>, <a href="../api/propagon.studies.users/">users</a>, <a href="../api/propagon.studies.antennas/">antennas</a>, <a href="../api/propagon.studies.indoor/">indoor</a>, <a href="../api/propagon.studies.night/">night</a> and <a href="../api/propagon.studies.satellite/">satellite</a>.</p>
+
+<h2 id="folder">What you get</h2>
+<ul>
+  <li><code>report.html</code>: one file without links to other files, which you can send to somebody or print. It has a light and a dark version, and every chart has its numbers in a table.</li>
+  <li><code>result.json</code>: everything in the report as data, with the settings.</li>
+  <li>A <code>.csv</code> file for every chart and table.</li>
+  <li>The setup file of this run. The same file with the same version of Propagon gives the same numbers.</li>
+</ul>
+
+<h2 id="python">In Python</h2>
+<pre><code>from propagon import studies
+
+r = studies.run("band", target_down_mbps=100, processes=4)
+print(r.answer)
+r.kpis, r.tables, r.charts, r.data        # the numbers
+r.save("band-study")</code></pre>
+<p>In a script, put the call under <code>if __name__ == "__main__":</code> when <code>processes</code> is more than 1. This is a rule of Python for programs that start other processes.</p>
+<p><code>band</code>, <code>spacing</code>, <code>users</code>, <code>antennas</code> and <code>indoor</code> also take <a href="../own-models/">a channel model of your own</a>, with the setting <code>channel_model</code>.</p>
+
+<h2 id="own">Make your own study</h2>
+<p>A study is a function with its question and its settings above it. The setup file, the options of the command line and the report come for free:</p>
+<pre><code>from propagon import studies
+from propagon.studies import Setting, bars, mean, study
+
+@study("mine", "How does my question read?", "What the study does, in one sentence.",
+       [Setting("distance_m", 100.0, "Distance between the antennas", "m", 1, 5000)])
+def mine(p, ctx):
+    # simulate: your own function, which gets (p, seed) and returns a number
+    runs = ctx.map(simulate, [(p, seed) for seed in ctx.seeds])
+    rate = mean(runs)
+    return dict(answer=f"The rate is {rate.text('Mbit/s')}.",
+                kpis=[("Rate", rate.text("Mbit/s"))],
+                charts=[bars("Rate", "Mbit/s", ["Mine"], [("Rate", [rate.value])])],
+                assumptions=["..."], limits=["..."])
+
+studies.run("mine", distance_m=250).save("mine")</code></pre>
+<p>Use the same seeds for all options that you compare. They then see the same users, and their difference is much more certain than each number alone.</p>
+
+<h2 id="sure">How sure the numbers are</h2>
+<p>A study repeats whole simulations with other users, shadows and fading. The interval behind a number is the 95 % interval over these repeats, see <a href="../error-bars/">error bars</a>. More <code>repeats</code> in the setup make it smaller. It says nothing about the distance between the models and the real world, which is often several dB. For that reason <code>sites</code> also gives the answer for a signal that is weaker than computed, and every report lists what the study leaves out.</p>
+
+<h2 id="checks">What was checked</h2>
+<ul>
+  <li><code>sites</code>: the covered share is computed again from a new trace with only the chosen base stations. Every smaller set of the possible places is tried, so "no smaller number is enough" is a proof for these places and not a guess.</li>
+  <li><code>band</code>, <code>spacing</code> and <code>indoor</code>: the rates are those of the <a href="../system/">network simulator</a>, which is calibrated against 3GPP. A study adds no radio model of its own.</li>
+  <li><code>satellite</code>: the median loss in open country is that of calibration case 10 of 3GPP TR 38.821, within 1 dB.</li>
+  <li><code>night</code>: the power of a cell follows the base station model of 3GPP TR 38.864, see <a href="../system-energy/">energy saving</a>.</li>
+</ul>
+<p>Program: <a href="../api/propagon.studies/">propagon.studies</a>. Try <a href="https://github.com/propagon/propagon/blob/main/examples/96_ready_made_studies.py">example 96</a>.</p>

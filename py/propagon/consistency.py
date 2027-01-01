@@ -36,7 +36,7 @@ def ssf_corr_dist(scenario, state: str) -> float | None:
     if hasattr(scenario, "tables"):                       # GenericScenario
         v = float(scenario.table(state).get("SC_lambda") or 0.0)
         return v or None
-    row = tables()["ssf_corr_dist"].get(_family(scenario.name))
+    row = tables()["ssf_corr_dist"].get(_family(getattr(scenario, "table_name", None) or scenario.name))
     if row is None:
         return None
     return float(row.get(state, row.get("NLOS")))
@@ -51,7 +51,7 @@ def atoa_params(scenario) -> dict | None:
             return None
         return {"mu_lg": mu, "sigma_lg": float(t.get("absTOA_sigma", 0.0)),
                 "corr_dist": float(t.get("absTOA_lambda", 0.0)) or 10.0}
-    name = scenario.name
+    name = getattr(scenario, "table_name", None) or scenario.name
     tab = tables()["atoa"]
     if name.startswith("InH"):
         return tab["InH"]

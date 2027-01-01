@@ -36,24 +36,26 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Installation</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span>Getting started</span><i>8</i></summary>
+<details class="dgroup dfold" open><summary><span>Getting started</span><i>9</i></summary>
 <a href="../">Overview</a>
 <a href="../install/" aria-current="page">Installation</a>
 <a href="../known-issues/">Which version?</a>
 <a href="../quickstart/">Quick start</a>
+<a href="../studies/">Ready-made studies</a>
 <a href="../phone-app/">Phone app</a>
 <a href="../concepts/">Concepts</a>
 <a href="../quadriga/">For QuaDRiGa users</a>
 <a href="../cite/">How to cite</a>
 </details>
-<details class="dgroup dfold"><summary><span>Channel model</span><i>18</i></summary>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>19</i></summary>
 <a href="../scenarios/">Scenarios</a>
 <a href="../scenario-families/">More scenarios</a>
 <a href="../other-models/">Terrain and other models</a>
+<a href="../own-models/">Your own model</a>
 <a href="../builders/">Builders</a>
 <a href="../drives-plots-matlab/">Plots and MATLAB</a>
 <a href="../indoor-factory/">Indoor factory</a>
@@ -117,13 +119,14 @@
 <a href="../scene-editor/">3D scene editor</a>
 <a href="../twin-feeds/">Connect a network</a>
 </details>
-<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>10</i></summary>
+<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>11</i></summary>
 <a href="../ai-datasets/">AI/ML datasets</a>
 <a href="../differentiable-channel/">Differentiable channel</a>
 <a href="../generative-models/">Generative models</a>
 <a href="../neural-radio-maps/">Neural radio maps</a>
 <a href="../benchmarks/">Benchmarks</a>
 <a href="../learned-calibration/">Learned calibration</a>
+<a href="../error-bars/">Error bars</a>
 <a href="../model-hub/">Model hub</a>
 <a href="../cli/">Setup files and ns-3</a>
 <a href="../gpu/">GPU backends</a>
@@ -144,7 +147,7 @@
 <b>Short version</b>
 <pre><code>python -m pip install propagon</code></pre>
 <p>That is the newest version, and the right one for almost everybody. <a href="../known-issues/">Which version?</a> lists the known errors of each one.</p>
-<p>Then check it: <code>python -c "import propagon; print(propagon.__version__)"</code>. If that prints <code>9.3.1</code>, you are done. The steps below explain each part, and how to add GPU support.</p>
+<p>Then check it: <code>python -c "import propagon; print(propagon.__version__)"</code>. If that prints <code>9.4.0</code>, you are done. The steps below explain each part, and how to add GPU support.</p>
 </div>
 
 <h2 id="requirements">Requirements</h2>
@@ -197,7 +200,7 @@ python -m pip install propagon</code></pre>
 <h2 id="verify">Step 4: check that it works</h2>
 <pre><code>python -c "import propagon as pg; print(pg.__version__, pg.available_backends())"</code></pre>
 <p>You should see the version and the compute backends that Propagon can use, for example:</p>
-<pre class="out"><code>9.3.1 {'numpy': ['cpu']}</code></pre>
+<pre class="out"><code>9.4.0 {'numpy': ['cpu']}</code></pre>
 <p>The install also adds a <code>propagon</code> command:</p>
 <pre><code>propagon version
 propagon --help</code></pre>
@@ -207,13 +210,18 @@ propagon --help</code></pre>
 <p>Extras add optional dependencies. Put the package name in quotes so the shell does not read the square brackets.</p>
 <table><thead><tr><th>Command</th><th>Adds</th><th>Use it for</th></tr></thead><tbody>
 <tr><td><code>pip install propagon</code></td><td>NumPy only</td><td>Everything: channels, ray tracing, maps, datasets, Link and System</td></tr>
+<tr><td><code>pip install "propagon[fast]"</code></td><td>numba, SciPy</td><td>Compiled ray tracing, radio maps and full-wave solvers on all CPU cores. The results are the same, and whole cities take a fraction of the time</td></tr>
 <tr><td><code>pip install "propagon[torch]"</code></td><td>PyTorch</td><td>GPU backend on NVIDIA CUDA or Apple MPS, faster CPU backend, PyTorch dataset loaders</td></tr>
 <tr><td><code>pip install "propagon[cupy]"</code></td><td>CuPy for CUDA 12</td><td>GPU backend on NVIDIA cards</td></tr>
 <tr><td><code>pip install "propagon[yaml]"</code></td><td>PyYAML</td><td>Setup files in YAML</td></tr>
+<tr><td><code>pip install "propagon[plot]"</code></td><td>Matplotlib</td><td>Plots</td></tr>
+<tr><td><code>pip install "propagon[cities]"</code></td><td>PyArrow, Shapely</td><td>Building heights from open data for your own cities</td></tr>
+<tr><td><code>pip install "propagon[interop]"</code></td><td>SciPy, h5py, PyArrow, OpenUSD</td><td>Files of <a href="../ray-tracer-files/">other ray tracers</a> and <a href="../link-tools/">link simulators</a></td></tr>
+<tr><td><code>pip install "propagon[hil]"</code></td><td>SciPy, pyzmq</td><td><a href="../hardware/">Hardware in the loop</a></td></tr>
 <tr><td><code>pip install "propagon[test]"</code></td><td>pytest</td><td>Running the test suite</td></tr>
 <tr><td><code>pip install "propagon[dev]"</code></td><td>pytest, ruff, build, twine</td><td>Working on Propagon itself</td></tr>
 </tbody></table>
-<p>Extras can be combined: <code>pip install "propagon[torch,yaml]"</code>.</p>
+<p>Extras can be combined: <code>pip install "propagon[fast,plot]"</code>.</p>
 
 <h3 id="itu-form">Filling in the official ITU form</h3>
 <p>The <a href="../imt2030/">IMT-2030 toolkit</a> can write its results into a copy of the official Word file of Report ITU-R M.2578 with <code>fill_template</code>. That one function needs the package lxml, which is not installed with Propagon:</p>
@@ -249,7 +257,7 @@ jupyter lab</code></pre>
 
 <h2 id="versions">Upgrade, pin or remove</h2>
 <pre><code>python -m pip install --upgrade propagon     # newest release
-python -m pip install propagon==9.3.1       # an exact version, for reproducible results
+python -m pip install propagon==9.4.0       # an exact version, for reproducible results
 python -m pip show propagon                  # what is installed
 python -m pip uninstall propagon</code></pre>
 <p>The same seed and setup give the same channels within a release. Pin the version in papers and in <code>requirements.txt</code> files so others can reproduce your numbers. Before you stay on an old version, look up its <a href="../known-issues/">known errors</a>. Changes between releases are in the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">changelog</a>.</p>

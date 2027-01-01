@@ -1,0 +1,120 @@
+<p class="crumb-mod"><code>from propagon.ocean import light</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/light.py">propagon/ocean/light.py</a></p>
+<p>Links with blue and green light under water.</p>
+<ul><li>water: absorption and scattering that Petzold measured (1972) off the Bahamas, off California and in San Diego harbour, as used in most later work on such links; <code>pure sea</code> is water without particles. They hold for blue-green light of about 514 to 532 nm;</li><li>one scattering: the phase function of Fournier and Forand (1994) in the form of Fournier and Jonasz (1999), with the refractive index and the slope that Mobley, Sundman and Boss (Applied Optics 41, 1035, 2002) fit to Petzold's water;</li><li>many scatterings: photons followed one by one (Monte Carlo). Absorption is a weight on the length of the way, not a lost photon;</li><li>receiver: photons are counted one by one, on-off keying.</li></ul>
+<p>Limits: water that is the same everywhere, no walls, seabed or surface within reach of the light, no turbulence, no polarisation, one colour.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Water"><code>Water</code></a></td><td>class · absorption and scattering in 1/m; index and slope of the particles for the phase function.</td></tr>
+<tr><td><a href="#LightLink"><code>LightLink</code></a></td><td>class · A beam of light through water, seen by receivers at one or more distances in m.</td></tr>
+<tr><td><a href="#phase_function"><code>phase_function</code></a></td><td>Share of the scattered light per steradian at angle in radians; 1 over the whole sphere.</td></tr>
+<tr><td><a href="#photon_energy"><code>photon_energy</code></a></td><td>Energy of one photon in J.</td></tr>
+<tr><td><a href="#daylight"><code>daylight</code></a></td><td>Light from the sky in W/m2 per nm at a depth in m. sky: at the surface, about 1.5 for green light at noon in full sun.</td></tr>
+<tr><td><a href="#surface_transmission"><code>surface_transmission</code></a></td><td>Light through the waves, up into the air or down into the water, for a narrow beam at angle in degrees from the vertical. The slopes of the waves are those of Cox and Munk (1954).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Water" class="api-h"><span class="k">class</span>Water</h2>
+<div class="api-sig"><b>Water</b>(absorption: float, scattering: float, index: float = 1.1, slope: float = 3.5835)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/light.py#L25">source</a></p>
+<p><code>absorption</code> and <code>scattering</code> in 1/m; <code>index</code> and <code>slope</code> of the particles for the phase function.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Water.attenuation"><span class="k">property</span>attenuation</h3>
+
+</div>
+</div>
+<div class="api-obj">
+<h2 id="LightLink" class="api-h"><span class="k">class</span>LightLink</h2>
+<div class="api-sig"><b>LightLink</b>(
+    water='clear ocean',
+    distances=(10.0,),
+    divergence: float = 0.0,
+    photons: int = 200000,
+    seed=0,
+    scatterings: int = 400
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/light.py#L106">source</a></p>
+<p>A beam of light through water, seen by receivers at one or more <code>distances</code> in m.</p>
+<p><code>divergence</code>: half angle of the beam in degrees (even light inside a cone), <code>photons</code>: how many are followed. The photons are followed once; aperture, field of view and offset of the receiver can then change without a new run.</p>
+<div class="api-meth">
+<h3 class="api-m" id="LightLink.gain">gain</h3>
+<div class="api-sig"><b>gain</b>(
+    distance=None,
+    aperture: float = 0.1,
+    field_of_view: float = 180.0,
+    offset: float = 0.0
+) -&gt; float</div>
+<p>Share of the sent light that the receiver takes in. <code>aperture</code>: its diameter in m, <code>field_of_view</code>: full angle in degrees, <code>offset</code>: how far it lies beside the axis of the beam in m.</p>
+<h3 class="api-m" id="LightLink.loss_db">loss_db</h3>
+<div class="api-sig"><b>loss_db</b>(distance=None, **receiver) -&gt; float</div>
+
+<h3 class="api-m" id="LightLink.error">error</h3>
+<div class="api-sig"><b>error</b>(
+    distance=None,
+    aperture: float = 0.1,
+    field_of_view: float = 180.0,
+    offset: float = 0.0
+) -&gt; float</div>
+<p>Standard error of <code>gain</code> from the limited number of photons, over the gain.</p>
+<h3 class="api-m" id="LightLink.impulse_response">impulse_response</h3>
+<div class="api-sig"><b>impulse_response</b>(
+    distance=None,
+    step: float = 1e-10,
+    duration: float = 2e-08,
+    aperture: float = 0.1,
+    field_of_view: float = 180.0,
+    offset: float = 0.0
+)</div>
+<p>Times after the first light in s, and the share of the light in every <code>step</code>.</p>
+<h3 class="api-m" id="LightLink.bandwidth">bandwidth</h3>
+<div class="api-sig"><b>bandwidth</b>(distance=None, **receiver) -&gt; float</div>
+<p>Frequency in Hz where the swing of the light is half that of slow changes (the 3 dB point of the optical power).</p>
+<h3 class="api-m" id="LightLink.errors">errors</h3>
+<div class="api-sig"><b>errors</b>(
+    rate: float,
+    power: float,
+    distance=None,
+    wavelength: float = 5.2e-07,
+    efficiency: float = 0.3,
+    depth: float | None = None,
+    sky: float = 1.5,
+    filter_nm: float = 10.0,
+    dark: float = 1000.0,
+    **receiver
+) -&gt; dict</div>
+<p>On-off keying with <code>rate</code> bit/s and a mean <code>power</code> in W, every photon counted. <code>efficiency</code>: share of the photons that give a count, <code>dark</code>: false counts per second, <code>depth</code>: of the receiver, for the light of the sky (without it: night or a deep place), let in through a filter of <code>filter_nm</code> nanometres. Gives <code>bit_error_rate</code> with the best threshold and <code>photons</code> counted per bit on average. Echoes are not in it: compare <code>rate</code> with <code>bandwidth</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="phase_function" class="api-h"><span class="k">def</span>phase_function</h2>
+<div class="api-sig"><b>phase_function</b>(angle, index: float = 1.1, slope: float = 3.5835)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/light.py#L49">source</a></p>
+<p>Share of the scattered light per steradian at <code>angle</code> in radians; 1 over the whole sphere.</p>
+</div>
+<div class="api-obj">
+<h2 id="photon_energy" class="api-h"><span class="k">def</span>photon_energy</h2>
+<div class="api-sig"><b>photon_energy</b>(wavelength: float = 5.2e-07) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/light.py#L68">source</a></p>
+<p>Energy of one photon in J.</p>
+</div>
+<div class="api-obj">
+<h2 id="daylight" class="api-h"><span class="k">def</span>daylight</h2>
+<div class="api-sig"><b>daylight</b>(depth, water='clear ocean', sky: float = 1.5)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/light.py#L73">source</a></p>
+<p>Light from the sky in W/m2 per nm at a <code>depth</code> in m. <code>sky</code>: at the surface, about 1.5 for green light at noon in full sun. It fades with the diffuse attenuation after Kirk (1984), <code>K = sqrt(a^2 + 0.256 a b)</code>, for a sun high in the sky.</p>
+</div>
+<div class="api-obj">
+<h2 id="surface_transmission" class="api-h"><span class="k">def</span>surface_transmission</h2>
+<div class="api-sig"><b>surface_transmission</b>(
+    angle: float = 0.0,
+    wind: float = 5.0,
+    up: bool = True,
+    count: int = 20000,
+    seed=0
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/light.py#L81">source</a></p>
+<p>Light through the waves, <code>up</code> into the air or down into the water, for a narrow beam at <code>angle</code> in degrees from the vertical. The slopes of the waves are those of Cox and Munk (1954). <code>share</code> of the power that gets through, and <code>spread</code>: the standard deviation of its new direction in degrees, per axis.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="WATERS"><td><code>WATERS</code></td><td><code>{'pure sea': Water(0.0405, 0.0025), 'clear ocean': Water(0.114, 0.037), 'coastal': Wate...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>

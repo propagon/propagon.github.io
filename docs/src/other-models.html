@@ -1,4 +1,4 @@
-<p>Version 2.21 adds the channel models that people outside 3GPP work with: the ITU-R methods of regulators and broadcasters, the classic planning formulas, COST 2100, and models for corridors, tunnels and trains.</p>
+<p>The channel models that people outside 3GPP work with: the ITU-R methods of regulators and broadcasters, the classic planning formulas, COST 2100, and models for corridors, tunnels and trains. A formula of your own gets a name with <a href="../own-models/">your own channel model</a>.</p>
 <h3 id="choose">Which model for what</h3>
 <div class="status plan" style="overflow-x:auto"><table>
   <thead><tr><th>You have</th><th>Use</th><th>Range</th></tr></thead>
@@ -9,6 +9,8 @@
     <tr><td>Only distance and antenna heights</td><td><code>itu.p1546</code>, <code>empirical.okumura_hata</code>, <code>empirical.cost231_hata</code>, <code>empirical.extended_hata</code></td><td>30 MHz to 4 GHz</td></tr>
     <tr><td>Rows of buildings</td><td><code>empirical.walfisch_ikegami</code></td><td>800 MHz to 2 GHz</td></tr>
     <tr><td>An aircraft or a drone up to 20 km high</td><td><code>itu.p528</code></td><td>100 MHz to 30 GHz</td></tr>
+    <tr><td>A short link inside a building</td><td><code>itu.p1238</code></td><td>300 MHz to 300 GHz</td></tr>
+    <tr><td>A link of up to about 1 km in a town</td><td><code>itu.p1411</code></td><td>450 MHz to 300 GHz</td></tr>
     <tr><td>One end among buildings, or inside one</td><td><code>itu.clutter_loss_terrestrial</code>, <code>itu.clutter_loss_slant</code>, <code>itu.building_entry_loss</code></td><td>up to 100 GHz</td></tr>
     <tr><td>A floor plan or a street plan</td><td><code>pg.DominantPathModel</code></td><td>any</td></tr>
     <tr><td>An IMT-2020 evaluation</td><td><code>pg.Simulation("M.2412-UMa_A")</code></td><td>0.5 to 100 GHz</td></tr>
@@ -36,6 +38,15 @@ pg.longley_rice(hill, 900e6, h_tx=30, h_rx=1.5).loss</code></pre>
 itu.clutter_loss_slant(20e9, elevation_deg=30, percent=50)           # towards a satellite
 itu.building_entry_loss(3.5e9, 50, "thermally-efficient")            # coated glass, foil insulation
 itu.building_entry_loss(3.5e9, percent=None, size=1000, rng=1)       # 1,000 random rooms</code></pre>
+<h3 id="short">Short links indoors and in towns</h3>
+<p>Two Recommendations of the ITU from September 2025: P.1238-13 for links inside a building, and P.1411-13 for links in the streets of a town.</p>
+<pre><code>itu.p1238([5, 10, 20], 28e9, los=False)                              # an office floor: 81.6, 88.8 and 96 dB
+itu.p1238_floor_loss(1.9e9, floors=2)                                # 19 dB for the two floors in between
+itu.p1411(100, 28e9, los=False)                                      # a town, hidden behind buildings: 123.3 dB
+itu.p1411(np.full(1000, 100.0), 28e9, los=False, rng=1)              # a thousand such places
+itu.p1411_corner(60, 80, 3.5e9, w1=20)                               # 60 m to a corner and 80 m behind it: 107.6 dB
+itu.p1411_over_roofs(400, 3.5e9, h1=18, h_roof=15)                   # a mast just above the roofs: 139 dB</code></pre>
+<p><code>itu.p1238</code> knows offices, corridors, factories and conference rooms. When the streets are known, there are functions for a <a href="../api/propagon.itu.short_range/">street, a corner, a grid of streets, a mast over the roofs and two devices among houses</a>. Without <code>rng</code> the result is the median. <a href="https://github.com/propagon/propagon/blob/main/examples/95_short_links.py">Example 95</a> compares the office with the model of 3GPP.</p>
 <h3 id="m2412">IMT-2020 models A and B</h3>
 <p>Report ITU-R M.2412 defines two channel models for every test environment. They are scenarios like any other: <code>M.2412-InH_A</code>, <code>M.2412-UMa_A</code>, <code>M.2412-UMi_A</code>, <code>M.2412-RMa_A</code> and the same names with <code>_B</code>.</p>
 <pre><code>sim = pg.Simulation("M.2412-UMa_A", fc=4e9, seed=1)
@@ -78,7 +89,8 @@ taps = trains.hst_sfn(t, "HST-SFN-870")                              # four mast
 <ul>
   <li>Close to the radio horizon, single P.528 values differ from the ITU-R tables by up to 37 dB (median 0.33 dB).</li>
   <li>The gain per path of COST 2100 separates users who stand around the same cluster, as published. In a whole room with randomly placed clusters it changed the condition number of the channel by less than 1 dB, while the paper reports about 10 dB with the cluster positions of its measurement.</li>
-  <li>Tunnels are straight and rectangular. Rough walls weaken the reflections, but the scattered power is not followed.</li>
+  <li><code>pg.Tunnel</code> is straight and rectangular. Rough walls weaken the reflections, but the scattered power is not followed. For other shapes, curves, junctions, trains and rough walls, see <a href="../underground/">under the ground</a>.</li>
+  <li>The tables of delay and angular spreads in P.1238 and P.1411 are left out.</li>
   <li>The METIS tables are missing. The project's web site no longer exists, and the EU archive does not hold the report that defines them. For a map-based model, use the <a href="../hybrid/">hybrid channels</a>.</li>
   <li>The two optional indoor models of M.2412 are not included.</li>
 </ul>

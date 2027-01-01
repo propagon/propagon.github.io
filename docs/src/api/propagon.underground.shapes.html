@@ -1,0 +1,104 @@
+<p class="crumb-mod"><code>from propagon.underground import shapes</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/shapes.py">propagon/underground/shapes.py</a></p>
+<p>Cross-sections of tunnels, mines, pipes and lava tubes, and the waves that fit into them.</p>
+<pre><code class="language-python">from propagon import underground as ug
+
+metro = ug.circle(5.6, floor=0.9)                      # a bored tunnel with a track bed
+road = ug.arch(8.6, 6.1, wall=2.0)                     # upright walls under a curved roof
+busy = metro.with_boxes(ug.Box(0.0, 2.8, 3.6))         # beside a train
+metro.modes(300).kt                                    # wavenumbers across the tunnel [rad/m]</code></pre>
+<p>A tunnel that is many wavelengths wide guides waves that nearly vanish on its walls: the modes solve <code>laplace(psi) + kt^2 psi = 0</code> with <code>psi = 0</code> on rock, concrete or soil. This module finds them for any shape whose roof and floor are curves over the width, with elements of high order (<code>numpy</code> only). What the walls take from each mode follows from its slope at the wall, see <a href="{{docs}}api/propagon.underground.line/"><code>propagon.underground.line</code></a>.</p>
+<p><code>y</code> runs across the tunnel from its middle to the left, <code>z</code> up from the floor, all in metres.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Box"><code>Box</code></a></td><td>class · Something that stands on the floor along a whole piece of tunnel: a train, a lorry, a platform.</td></tr>
+<tr><td><a href="#Shape"><code>Shape</code></a></td><td>class · A cross-section between a floor curve and a roof curve. Make one with rectangle, arch, circle or ellipse. boxes stand on its floor.</td></tr>
+<tr><td><a href="#Modes"><code>Modes</code></a></td><td>class · Modes of one cross-section: kt (M,) wavenumber across it in rad/m, normalised to integral(psi^2) = 1.</td></tr>
+<tr><td><a href="#rectangle"><code>rectangle</code></a></td><td>A corridor, a cut-and-cover tunnel or a mine entry.</td></tr>
+<tr><td><a href="#arch"><code>arch</code></a></td><td>Upright walls of height wall under a roof with the shape of half an ellipse, height m high in the middle.</td></tr>
+<tr><td><a href="#ellipse"><code>ellipse</code></a></td><td>A tube with the full axes width and height whose lowest floor metres are filled, as in a lava tube.</td></tr>
+<tr><td><a href="#circle"><code>circle</code></a></td><td>A bored tunnel or a pipe; floor: depth in m of the track bed, the road or the water on its bottom.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Box" class="api-h"><span class="k">class</span>Box</h2>
+<div class="api-sig"><b>Box</b>(y: float, width: float, height: float, material: object = 'metal')</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/shapes.py#L31">source</a></p>
+<p>Something that stands on the floor along a whole piece of tunnel: a train, a lorry, a platform.</p>
+<p><code>y</code>: its middle across the tunnel, <code>width</code>, <code>height</code> of its top over the floor (m), and <code>material</code>, a name or a complex relative permittivity.</p>
+</div>
+<div class="api-obj">
+<h2 id="Shape" class="api-h"><span class="k">class</span>Shape</h2>
+<div class="api-sig"><b>Shape</b>(
+    kind: str,
+    width: float,
+    height: float,
+    wall: float = 0.0,
+    floor: float = 0.0,
+    boxes: tuple = ()
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/shapes.py#L96">source</a></p>
+<p>A cross-section between a floor curve and a roof curve. Make one with <a href="#rectangle"><code>rectangle</code></a>, <a href="#arch"><code>arch</code></a>, <a href="#circle"><code>circle</code></a> or <a href="#ellipse"><code>ellipse</code></a>. <code>boxes</code> stand on its floor.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Shape.span">span</h3>
+<div class="api-sig"><b>span</b>(y)</div>
+<p>Height of the floor and of the roof at <code>y</code> (NaN outside), without boxes.</p>
+<h3 class="api-m" id="Shape.contains">contains</h3>
+<div class="api-sig"><b>contains</b>(y, z)</div>
+<p>Whether points are in the open part of the tunnel.</p>
+<h3 class="api-m" id="Shape.area"><span class="k">property</span>area</h3>
+<p>Open area in m2.</p>
+<h3 class="api-m" id="Shape.outline">outline</h3>
+<div class="api-sig"><b>outline</b>(points: int = 96)</div>
+<p>The wall as a closed line <code>(n, 2)</code> of <code>(y, z)</code>, without boxes, from the middle of the floor over the left side, the roof and the right side.</p>
+<h3 class="api-m" id="Shape.with_boxes">with_boxes</h3>
+<div class="api-sig"><b>with_boxes</b>(*boxes) -&gt; 'Shape'</div>
+<p>The same cross-section with boxes on its floor.</p>
+<h3 class="api-m" id="Shape.equal_rectangle">equal_rectangle</h3>
+<div class="api-sig"><b>equal_rectangle</b>() -&gt; 'Shape'</div>
+<p>The rectangle of the same area and the same ratio of width to height.</p>
+<h3 class="api-m" id="Shape.modes">modes</h3>
+<div class="api-sig"><b>modes</b>(count: int = 200, free: str = '') -&gt; 'Modes'</div>
+<p>The <code>count</code> modes that vary least across the tunnel. <code>free</code>: <code>"v"</code> for an upright and <code>"h"</code> for a level electric field, which do not vanish on the tops and on the sides of metal boxes.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Modes" class="api-h"><span class="k">class</span>Modes</h2>
+<div class="api-sig"><b>Modes</b>(
+    shape: Shape,
+    kt: np.ndarray,
+    edge: Edge,
+    y_matrix: np.ndarray,
+    z_matrix: np.ndarray
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/shapes.py#L287">source</a></p>
+<p>Modes of one cross-section: <code>kt</code> (M,) wavenumber across it in rad/m, normalised to <code>integral(psi^2) = 1</code>.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Modes.values">values</h3>
+<div class="api-sig"><b>values</b>(y, z) -&gt; np.ndarray</div>
+<p>The modes <code>(n, M)</code> at points; zero outside the open part.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="rectangle" class="api-h"><span class="k">def</span>rectangle</h2>
+<div class="api-sig"><b>rectangle</b>(width: float, height: float) -&gt; Shape</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/shapes.py#L237">source</a></p>
+<p>A corridor, a cut-and-cover tunnel or a mine entry.</p>
+</div>
+<div class="api-obj">
+<h2 id="arch" class="api-h"><span class="k">def</span>arch</h2>
+<div class="api-sig"><b>arch</b>(width: float, height: float, wall: float = 0.0) -&gt; Shape</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/shapes.py#L242">source</a></p>
+<p>Upright walls of height <code>wall</code> under a roof with the shape of half an ellipse, <code>height</code> m high in the middle.</p>
+</div>
+<div class="api-obj">
+<h2 id="ellipse" class="api-h"><span class="k">def</span>ellipse</h2>
+<div class="api-sig"><b>ellipse</b>(width: float, height: float, floor: float = 0.0) -&gt; Shape</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/shapes.py#L247">source</a></p>
+<p>A tube with the full axes <code>width</code> and <code>height</code> whose lowest <code>floor</code> metres are filled, as in a lava tube.</p>
+</div>
+<div class="api-obj">
+<h2 id="circle" class="api-h"><span class="k">def</span>circle</h2>
+<div class="api-sig"><b>circle</b>(diameter: float, floor: float = 0.0) -&gt; Shape</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/shapes.py#L257">source</a></p>
+<p>A bored tunnel or a pipe; <code>floor</code>: depth in m of the track bed, the road or the water on its bottom.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>

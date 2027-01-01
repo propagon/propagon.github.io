@@ -1,0 +1,107 @@
+<p class="crumb-mod"><code>from propagon.ocean import overwater</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/overwater.py">propagon/ocean/overwater.py</a></p>
+<p>Radio over the waves: from the coast to a ship, between ships, and past the horizon in the damp air above the sea.</p>
+<ul><li>air: refractivity after Recommendation ITU-R P.453-14. Over the sea the damp lowest metres bend waves down and can carry them far beyond the horizon (evaporation duct). Its height comes from the temperatures, the humidity and the wind through the profiles of Monin and Obukhov, with the roughness of the sea after COARE 3.0 (Fairall et al., J. Climate 16, 571, 2003) and the stability functions of Businger and Dyer;</li><li>sea: Fresnel's reflection from sea water (ITU-R P.527-6), weakened by waves after Miller, Brown and Vegh (1984);</li><li>wave: the parabolic equation over the round Earth, in Fourier steps with the sea as an impedance (discrete mixed transform of Dockery and Kuttler, IEEE Trans. Antennas Propagat. 44, 1592, 1996). Close to the mast, where the angles are steep, two rays;</li><li>ship: it follows the waves that are longer than itself, up and down, and tilts with them.</li></ul>
+<p>Limits: the same air and sea on the whole way, no reflection from ships, cranes and coasts, no spray, and between 30 MHz and some 40 GHz. The mean signal only; around it the signal of a real link swings, see <a href="#SeaRadio.on_ship"><code>SeaRadio.on_ship</code></a>.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Air"><code>Air</code></a></td><td>class · How the air bends waves. gradient: change of the refractivity in N-units per km above the lowest metres, -39 in ordinary air (the Earth then looks 4/3 as large).</td></tr>
+<tr><td><a href="#SeaRadio"><code>SeaRadio</code></a></td><td>class · Radio field over the sea from an antenna at height in m.</td></tr>
+<tr><td><a href="#refractivity"><code>refractivity</code></a></td><td>Refractivity of the air in N-units (P.453-14 equations (6), (8) and (9)) from the temperature in degrees Celsius, the relative humidity in percent and the pressure in hPa.</td></tr>
+<tr><td><a href="#duct_height"><code>duct_height</code></a></td><td>Height in m up to which the damp air above the sea bends waves down more than the Earth curves.</td></tr>
+<tr><td><a href="#ship_motion"><code>ship_motion</code></a></td><td>heave in m, pitch and roll in degrees of a ship that floats on waves, which come over the bow (direction 0) or from the side (90).</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Air" class="api-h"><span class="k">class</span>Air</h2>
+<div class="api-sig"><b>Air</b>(gradient: float = -39.0, duct: float = 0.0)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/overwater.py#L93">source</a></p>
+<p>How the air bends waves. <code>gradient</code>: change of the refractivity in N-units per km above the lowest metres, -39 in ordinary air (the Earth then looks 4/3 as large). <code>duct</code>: height of the evaporation duct in m, with the profile <code>0.125 (z - duct ln((z + z0) / z0))</code> for neutral air.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Air.modified">modified</h3>
+<div class="api-sig"><b>modified</b>(z)</div>
+<p>Modified refractivity over height, in M-units, counted from the surface.</p>
+<h3 class="api-m" id="Air.radius"><span class="k">property</span>radius</h3>
+<p>Radius in m of the Earth on which waves would run straight, without the duct.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="SeaRadio" class="api-h"><span class="k">class</span>SeaRadio</h2>
+<div class="api-sig"><b>SeaRadio</b>(
+    fc: float,
+    height: float,
+    wind: float = 5.0,
+    wave_height: float | None = None,
+    temperature: float = 15.0,
+    salinity: float = 35.0,
+    air: Air | float = 0.0,
+    pol: str = 'V'
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/overwater.py#L112">source</a></p>
+<p>Radio field over the sea from an antenna at <code>height</code> in m.</p>
+<p><code>wind</code> in m/s raises waves; <code>wave_height</code> (significant, in m) replaces their height. <code>temperature</code> and <code>salinity</code>: of the water. <code>air</code>: see <a href="#Air"><code>Air</code></a>; a number is the height of the evaporation duct. <code>pol</code>: "V" or "H".</p>
+<div class="api-meth">
+<h3 class="api-m" id="SeaRadio.reflection">reflection</h3>
+<div class="api-sig"><b>reflection</b>(grazing)</div>
+<p>Mean reflection of the sea at the <code>grazing</code> angle in radians.</p>
+<h3 class="api-m" id="SeaRadio.factor">factor</h3>
+<div class="api-sig"><b>factor</b>(distances, heights, step: float | None = None)</div>
+<p>Complex field over that in empty space (distances, heights).</p>
+<h3 class="api-m" id="SeaRadio.loss_db">loss_db</h3>
+<div class="api-sig"><b>loss_db</b>(distances, heights, step: float | None = None)</div>
+<p>Loss between antennas without gain, in dB (distances, heights); single numbers give a number.</p>
+<h3 class="api-m" id="SeaRadio.horizon"><span class="k">property</span>horizon</h3>
+<p>Distance in m at which the mast sees the surface of the sea vanish.</p>
+<h3 class="api-m" id="SeaRadio.on_ship">on_ship</h3>
+<div class="api-sig"><b>on_ship</b>(
+    distance: float,
+    height: float,
+    times,
+    length: float = 40.0,
+    beam: float = 10.0,
+    direction: float = 45.0,
+    bearing: float = 0.0,
+    beamwidth: float | None = None,
+    offset: float = 0.0,
+    seed=0,
+    **motion
+)</div>
+<p>Gain in dB over <code>times</code> in s of an antenna on a ship that rides the waves, <code>height</code> in m above the calm sea.</p>
+<p><code>length</code> and <code>beam</code> of the ship in m, <code>direction</code>: from which the waves come and <code>bearing</code>: where the mast on land lies, both in degrees from the bow, <code>beamwidth</code>: of the antenna up and down in degrees (without it: the tilt costs polarisation only), <code>offset</code>: how far before the middle of the ship the antenna stands in m, <code>motion</code>: more for <a href="#ship_motion"><code>ship_motion</code></a>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="refractivity" class="api-h"><span class="k">def</span>refractivity</h2>
+<div class="api-sig"><b>refractivity</b>(temperature, humidity, pressure: float = 1013.25, salt: bool = False)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/overwater.py#L29">source</a></p>
+<p>Refractivity of the air in N-units (P.453-14 equations (6), (8) and (9)) from the temperature in degrees Celsius, the relative <code>humidity</code> in percent and the pressure in hPa. <code>salt</code>: air that touches sea water, whose vapour pressure is 2 percent lower.</p>
+</div>
+<div class="api-obj">
+<h2 id="duct_height" class="api-h"><span class="k">def</span>duct_height</h2>
+<div class="api-sig"><b>duct_height</b>(
+    air: float,
+    humidity: float,
+    water: float,
+    wind: float,
+    height: float = 10.0,
+    pressure: float = 1013.25
+) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/overwater.py#L79">source</a></p>
+<p>Height in m up to which the damp air above the sea bends waves down more than the Earth curves.</p>
+<p><code>air</code> in degrees Celsius, relative <code>humidity</code> in percent and <code>wind</code> in m/s at <code>height</code>, <code>water</code>: temperature of the surface. 0: no such layer; values above 40 m are cut there, since the profile no longer holds.</p>
+</div>
+<div class="api-obj">
+<h2 id="ship_motion" class="api-h"><span class="k">def</span>ship_motion</h2>
+<div class="api-sig"><b>ship_motion</b>(
+    waves: Waves,
+    times,
+    length: float = 40.0,
+    beam: float = 10.0,
+    direction: float = 0.0,
+    roll_period: float | None = None,
+    pitch_period: float | None = None,
+    damping: float = 0.1
+) -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/overwater.py#L277">source</a></p>
+<p><code>heave</code> in m, <code>pitch</code> and <code>roll</code> in degrees of a ship that floats on <code>waves</code>, which come over the bow (<code>direction</code> 0) or from the side (90).</p>
+<p>The mean height and the mean slope of the water under a box of <code>length</code> and <code>beam</code> drive it, thus waves shorter than the ship hardly move it. Roll and pitch answer like a damped swing with their own periods in s: by default <code>0.8 beam / sqrt(GM)</code> for the roll, with the metacentric height <code>GM</code> taken as a tenth of the beam, and half of that for the pitch. <code>damping</code>: over the critical one. These defaults are rough; put in the periods of your ship. Its speed through the waves is left out.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>
