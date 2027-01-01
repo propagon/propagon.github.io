@@ -34,7 +34,7 @@ from .terrain import MapProjection, Terrain, coarser_copy, geotiff_info, goes_ar
 
 _C = 299792458.0
 __all__ = ["World", "EARTH", "MOON", "MARS", "HeightMap", "HEIGHT_MAPS", "fetch_heights", "fetch_profile", "skyline", "travel", "lunar_soil", "martian_soil", "rock",
-           "regolith", "rock_roughness", "mars_field", "mars_air", "mars_pressure", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "mars_clouds", "lunar_temperature", "ground_temperature",
+           "regolith", "rock_roughness", "SHIELDED_ZONE", "beyond_edge", "shielding_db", "quiet_from", "mars_field", "mars_air", "mars_pressure", "mars_dust", "dust_cloud", "mars_zenith_loss_db", "mars_clouds", "lunar_temperature", "ground_temperature",
            "moon_brightness", "DISCS", "disc_temperature", "sky_temperature", "antenna_temperature"]
 
 
@@ -278,12 +278,12 @@ def skyline(world, lat: float, lon: float, height: float = 2.0, azimuths=72, rea
 
 
 # ---- the ground ------------------------------------------------------------------------
-_SOLID = 1.919                                                             # permittivity of lunar material of 1 g/cm3 (Olhoeft and Strangway 1975)
+_SOLID = 1.919                                                             # permittivity of lunar material of 1 g/cm3 (Carrier et al. 1991)
 
 
 def _basalt(density, iron_titanium):
     """Permittivity of dry basaltic soil or rock: ``density`` in g/cm3, share of
-    FeO + TiO2 in weight percent (Olhoeft and Strangway, Earth Planet. Sci. Lett. 24, 1975)."""
+    FeO + TiO2 in weight percent (Carrier, Olhoeft and Mendell, Lunar Sourcebook, 1991, section 9.1)."""
     density = np.asarray(density, float)
     e = _SOLID ** density
     return e - 1j * e * 10 ** (0.038 * iron_titanium + 0.312 * density - 3.260)
@@ -394,6 +394,54 @@ def regolith(world):
     if key not in MATERIALS:
         {"lunar-regolith": lunar_soil, "martian-regolith": martian_soil}[key]().material(key)
     return MATERIALS[key]
+
+
+# ---- behind the edge of a world --------------------------------------------------------
+#: Degrees behind the mean edge of the Moon, as seen from the Earth, where its shielded zone begins (Recommendation ITU-R RA.479-5): no transmitter closer than
+#: 100,000 km to the Earth ever looks there, however the Moon wobbles. The zone is kept free for radio astronomy, see ``shielded`` in
+#: :func:`propagon.deepspace.allowed`.
+SHIELDED_ZONE = 23.2
+
+
+def beyond_edge(lat, lon):
+    """Degrees by which a place on the Moon lies behind its mean edge as seen from the Earth, negative on the near side. The edge itself moves by up to 8 degrees within
+    a month. Places more than :data:`SHIELDED_ZONE` behind it belong to the shielded zone."""
+    lat, lon = np.radians(lat), np.radians(lon)
+    return np.degrees(np.arccos(np.clip(np.cos(lat) * np.cos(lon), -1, 1))) - 90
+
+
+def _around(fc, height, world, permittivity, pol):
+    """Loss in dB per degree behind the edge, and what is to be added: ITU-R P.526-16, section 3.2, for a transmitter that is infinitely far away."""
+    a, e = _world(world).radius, complex(permittivity)
+    k = 0.36 * (a * fc / 1e9) ** (-1 / 3) * abs(e - 1) ** -0.5 * (abs(e) if pol == "vertical" else 1)
+    b = (1 + 1.6 * k ** 2 + 0.67 * k ** 4) / (1 + 4.5 * k ** 2 + 1.53 * k ** 4)
+    y = 2 * b * b * (math.pi ** 2 * fc ** 2 / (_C ** 2 * a)) ** (1 / 3) * np.asarray(height, float)
+    gain = np.where(y > 2, 17.6 * np.sqrt(np.maximum(y - 1.1, 0)) - 5 * np.log10(np.maximum(y - 1.1, 0.1)) - 8, 20 * np.log10(np.maximum(y + 0.1 * y ** 3, 1e-9)))
+    return 17.6 * b * (math.pi * a * fc / _C) ** (1 / 3) * math.pi / 180, -3 - np.maximum(gain, 2 + 20 * math.log10(k))
+
+
+def shielding_db(fc: float, beyond, height=0.0, world="moon", permittivity: complex = 7.0, pol: str = "vertical"):
+    """How many dB a world takes from a wave from far away, such as radio noise of the Earth, at a place ``beyond`` degrees behind its edge
+    (:func:`beyond_edge`) and ``height`` m over the ground::
+
+        planets.shielding_db(30e6, 3)                 # the far side of the Moon is quiet: 101 dB
+        planets.quiet_from(30e6, loss_db=80)          # 80 dB are reached 2.1 degrees behind the edge
+
+    The wave creeps around the smooth ball. The formula is that of Recommendation ITU-R P.526-16, section 3.2, taken to a transmitter at infinity. From 30 kHz to 1 MHz it
+    stays within 5 dB of the exact solution for a ball (:func:`propagon.fullwave.mie.sphere_dipole`), on the ground and up to 100 km over it. Computer simulations of the
+    Moon by others (Bassett et al. 2020, arXiv:2003.03468) found the same zone of 80 dB, within 2 degrees of its whole width from 100 kHz on, and hills changed their field by
+    a few dB. For places just behind hills use :class:`~propagon.fullwave.TerrainWave`. The sheath of electrons over the ground, which acts below about 200 kHz, is not included.
+
+    ``permittivity``: 7 for solid rock, which long waves reach; soil of 3 shields 2 to 3 dB more. ``pol``: ``"vertical"`` waves creep furthest. Waves of a
+    satellite or a rover behind the edge are not shielded at all."""
+    each, extra = _around(fc, height, world, permittivity, pol)
+    return np.maximum(each * np.asarray(beyond, float) + extra, 0.0)
+
+
+def quiet_from(fc: float, loss_db: float = 80.0, height=0.0, world="moon", permittivity: complex = 7.0, pol: str = "vertical"):
+    """Degrees behind the edge of a world from which on it takes at least ``loss_db`` from a wave from far away (:func:`shielding_db`)."""
+    each, extra = _around(fc, height, world, permittivity, pol)
+    return np.maximum((loss_db - extra) / each, 0.0)
 
 
 # ---- magnetic rock of Mars -------------------------------------------------------------
@@ -553,7 +601,10 @@ def mars_zenith_loss_db(fc: float, elevation_deg: float = 90.0, optical_depth: f
                         scale_height: float = 11100.0, height: float = -1200.0, season: float | None = None, water_ppm: float = 150.0) -> dict:
     """What the whole air of Mars takes from a wave between a place at ``height`` m and space, at ``elevation_deg`` above 10 degrees: ``gas`` and ``dust``
     in dB. The dust thins out over ``scale_height`` m. The gas is summed over layers of 1 km up to 90 km, 214 K at the bottom and 2 K colder with each km down
-    to 140 K. ``height`` and ``season`` as in :func:`mars_pressure`; the default is a place with 6.1 hPa."""
+    to 140 K. ``height`` and ``season`` as in :func:`mars_pressure`; the default is a place with 6.1 hPa.
+
+    Below 50 GHz only water counts, in a line at 22.235 GHz that is some 10 MHz wide: about 0.1 dB straight up in its middle, and less than 0.0003 dB farther than 0.25 GHz from it.
+    A curve over the frequency needs 22.23508 GHz among its points, or it misses the line."""
     way = 1 / math.sin(math.radians(elevation_deg))
     p, gas = mars_pressure(height, season), 0.0
     for km in range(90):
