@@ -155,7 +155,7 @@ class Fitted:
 
 
 class Air:
-    """Absorption by oxygen and water vapour (ITU-R P.676-12), no scattering."""
+    """Absorption by oxygen and water vapour (ITU-R P.676-13), no scattering."""
 
     def __init__(self, **atmosphere):
         self.atmosphere = atmosphere

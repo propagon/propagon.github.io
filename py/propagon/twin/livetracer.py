@@ -182,6 +182,10 @@ class _TwoLevel(RayTracer):
             self._still_faces = _build_faces(still) if still._blocks else _no_faces()
             self._still_edges = _build_edges(still)
             self._still_tris = still.triangles()[0]
+            ground = [np.full(len(b["tris"]), bool(b.get("terrain"))) for b in still._all_blocks()]
+            self._still_ground = np.zeros(len(self._still_faces.normal), bool)       # faces that belong to the terrain
+            if ground:
+                self._still_ground[self._still_faces.tri_face[np.concatenate(ground)]] = True
             self._still_bvh = BVH(self._still_tris)
             self._still_version = sc._static_version
         nf, ne = len(self._still_faces.normal), len(self._still_edges.length)
@@ -197,9 +201,10 @@ class _TwoLevel(RayTracer):
             self.faces, self.edges, self.tris = self._still_faces, self._still_edges, self._still_tris
             self.moving_bvh = None
         self.object_faces = np.arange(nf, len(self.faces.normal))
+        self._ground_face = np.r_[self._still_ground, np.zeros(len(self.object_faces), bool)]
         self.object_edges = np.arange(ne, len(self.edges.length))
         self.blocker, self.bvh = None, None
-        self._edge_fan_cache = self._tile_cache = None
+        self._edge_fan_cache = self._tile_cache = self._cover_cache = None
         self._scene_version = sc.version
 
     def _blocked(self, a, b, margin: float = 1e-3):

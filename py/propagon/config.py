@@ -7,8 +7,8 @@ reproduces the same results (seeded), so setups can be shared and versioned.
 Example (TOML)::
 
     [simulation]
-    model = "raytrace"          # "3gpp", "raytrace", "hybrid", "tcsl", "coverage"
-    scenario = "UMi"            # 3GPP scenario (3gpp, hybrid, coverage) or "UMi"/"InH" (tcsl)
+    model = "raytrace"          # "3gpp", "raytrace", "hybrid", "tcsl", "coverage", "paths"
+    scenario = "UMi"            # 3GPP scenario (3gpp, hybrid, coverage), "UMi"/"InH" (tcsl) or a model of your own (propagon.models)
     fc = 28e9
     bandwidth = 400e6
     seed = 1
@@ -47,7 +47,7 @@ import warnings
 
 import numpy as np
 
-MODELS = ("3gpp", "raytrace", "hybrid", "tcsl", "coverage")
+MODELS = ("3gpp", "raytrace", "hybrid", "tcsl", "coverage", "paths")
 FORMATS = ("json", "csv", "npz", "ns3-qd")
 
 EXAMPLE = """# Propagon simulation setup
@@ -117,7 +117,7 @@ def _parse(text, ext):
 
 _KEYS = {"simulation": ("model", "scenario", "fc", "bandwidth", "seed"),
          "scene": ("city_grid", "geojson", "osm", "mesh", "center", "radius_m", "default_height"),
-         "coverage": ("method",),
+         "coverage": ("method", "error_bars", "error_mean_db", "error_sd_db", "error_corr_distance_m"),
          "tcsl": ("atmosphere", "delay_scaling", "apply_threshold", "los", "xpr_db"),
          "transmitters": ("position", "power_dbm", "name"),
          "receivers": ("positions", "grid", "name"),
@@ -288,13 +288,21 @@ def run_config(src, base_dir=None, write: bool = True) -> dict:
         sites = [Site(np.asarray(t["position"], float), power_dbm=float(t.get("power_dbm", 30.0)))
                  for t in cfg["transmitters"]]
         scene = _scene(cfg, base) if "scene" in cfg else None
+        method, how = cfg.get("coverage", {}).get("method", "raytrace" if scene else "3gpp"), {}
+        if method == "paths":                                      # a path model of your own in the place of the ray tracer
+            from .models import tracer
+            method, how = "raytrace", dict(tracer=tracer(sim["scenario"], seed, scene))
         cov = coverage_map(sites, grid[0], grid[1], z=float(cfg["receivers"]["grid"].get("z", 1.5)), fc=fc,
-                           scene=scene, method=cfg.get("coverage", {}).get("method", "raytrace" if scene else "3gpp"),
+                           scene=scene, method=method, **how,
                            scenario=sim["scenario"], bandwidth=sim["bandwidth"], seed=seed,
                            **cfg.get("raytrace", {}))
         res["coverage"] = cov
+        bars = _error_bars(cov, cfg.get("coverage", {}))
         summary["coverage"] = {k: (v if isinstance(v, str) else float(v)) for k, v in cov.summary().items()
                                if isinstance(v, (int, float, np.floating, np.integer, str))}
+        if bars is not None:
+            res["error_bars"] = bars
+            summary["error_bars"] = {k: v.as_dict() if hasattr(v, "as_dict") else v for k, v in bars.summary().items()}
     elif model == "3gpp":
         from .layout import Receiver, Transmitter
         from .simulation import Simulation
@@ -314,6 +322,9 @@ def run_config(src, base_dir=None, write: bool = True) -> dict:
                 p = TCSLModel(sim["scenario"], bandwidth=sim["bandwidth"], seed=seed + k,
                               **{a: kw[a] for a in ("atmosphere", "delay_scaling", "apply_threshold") if a in kw}
                               ).paths(tx, rx, fc, los=kw.get("los"), xpr_db=kw.get("xpr_db"))
+            elif model == "paths":
+                from .models import tracer
+                p = tracer(sim["scenario"], seed).trace(tx, rx, fc)
             else:
                 from .raytrace import RayTracer
                 p = RayTracer(_scene(cfg, base), seed=seed, **cfg.get("raytrace", {})).trace(tx, rx, fc)
@@ -330,6 +341,23 @@ def run_config(src, base_dir=None, write: bool = True) -> dict:
     if write:
         res["files"] = write_outputs(res, os.path.join(base, cfg["output"]["dir"]))
     return res
+
+
+def _error_bars(cov, opt: dict):
+    """Error bars of a coverage map as the ``[coverage]`` section asks for them, or ``None``: with ``error_sd_db`` (and
+    ``error_mean_db``, ``error_corr_distance_m``) from an error that the user states, with ``error_bars = true`` alone
+    from the shadow fading of the 3GPP scenario."""
+    from .uncertainty import ModelError
+    stated = {k: opt[f"error_{k}"] for k in ("sd_db", "mean_db", "corr_distance_m") if f"error_{k}" in opt}
+    if not opt.get("error_bars", bool(stated)):
+        return None
+    if stated and "sd_db" not in stated:
+        raise ValueError("coverage.error_mean_db and error_corr_distance_m need coverage.error_sd_db too")
+    if not stated and cov.method != "3gpp":
+        raise ValueError("coverage.error_bars of a ray-traced map need coverage.error_sd_db: the error in dB found in a "
+                         "comparison with measurements")
+    fix = {k: tuple(v) if isinstance(v, list) else float(v) for k, v in stated.items()}
+    return cov.error_bars(ModelError(**fix, source="stated in the setup") if fix else None)
 
 
 def _finite(x):
@@ -391,9 +419,13 @@ def write_outputs(res: dict, out_dir) -> list:
         cov = res["coverage"]
         X, Y = np.meshgrid(cov.x, cov.y)
         fn = os.path.join(out_dir, "coverage.csv")
-        np.savetxt(fn, np.column_stack([np.ravel(v) for v in (X, Y, cov.best_rx_dbm, cov.best_server, cov.sinr_db)]),
-                   fmt=["%.3f", "%.3f", "%.3f", "%d", "%.3f"], delimiter=",", comments="",
-                   header="x,y,best_rx_dbm,best_server,sinr_db", encoding="utf-8")
+        cols, bars = (X, Y, cov.best_rx_dbm, cov.best_server, cov.sinr_db), res.get("error_bars")
+        fmt, head = ["%.3f", "%.3f", "%.3f", "%d", "%.3f"], "x,y,best_rx_dbm,best_server,sinr_db"
+        if bars is not None:
+            cols += (bars.low_dbm, bars.high_dbm, bars.low_sinr_db, bars.high_sinr_db)
+            fmt, head = fmt + ["%.3f"] * 4, head + ",low_rx_dbm,high_rx_dbm,low_sinr_db,high_sinr_db"
+        np.savetxt(fn, np.column_stack([np.ravel(v) for v in cols]), fmt=fmt, delimiter=",", comments="",
+                   header=head, encoding="utf-8")
         files.append(fn)
     if res.get("coverage") is not None and "npz" in fm:
         cov = res["coverage"]
@@ -411,7 +443,8 @@ def main(argv=None) -> int:
     """The ``propagon`` command line: run, example, check, version, dataset, benchmark, emulate, cosim, edit, twin.
 
     ``propagon imt2030`` evaluates a radio technology; ``propagon atlas`` searches the scenario library and checks
-    and submits community places. Returns the exit code."""
+    and submits community places; ``propagon study`` runs ready-made studies;
+    ``propagon model`` makes and checks channel models of your own. Returns the exit code."""
     from . import __version__
     ap = argparse.ArgumentParser(prog="propagon", description="Propagon channel simulator")
     sub = ap.add_subparsers(dest="cmd")
@@ -422,6 +455,8 @@ def main(argv=None) -> int:
     sub.add_parser("example", help="print an example setup")
     c = sub.add_parser("check", help="validate a setup without running it")
     c.add_argument("setup")
+    for q in (r, c):
+        q.add_argument("--models", action="append", default=[], metavar="FILE", help="Python file with channel models of your own (repeatable)")
     sub.add_parser("version", help="print the version")
     g = sub.add_parser("dataset", help="generate a TR 38.843 AI/ML dataset (.npz)")
     g.add_argument("kind", choices=["csi", "csi-prediction", "beam", "beam-temporal", "positioning"])
@@ -440,6 +475,10 @@ def main(argv=None) -> int:
     add_studio(sub)
     from .atlas.cli import add_parser as add_atlas, run as run_atlas
     add_atlas(sub)
+    from .studies.cli import add_parser as add_study, run as run_study
+    add_study(sub)
+    from .models import ModelError, add_parser as add_model, run_command as run_model, use
+    add_model(sub)
     argv = list(sys.argv[1:] if argv is None else argv)
     cut = argv.index("--") if argv[:1] == ["cosim"] and "--" in argv else len(argv)
     a = ap.parse_args(argv[:cut])
@@ -455,6 +494,17 @@ def main(argv=None) -> int:
         return run_imt2030(a)
     if a.cmd == "atlas":
         return run_atlas(a)
+    if a.cmd == "model":
+        return run_model(a)
+    if a.cmd in ("run", "check"):
+        try:
+            for f in a.models:
+                use(f)
+        except (ModelError, FileNotFoundError) as e:
+            print(e, file=sys.stderr)
+            return 1
+    if a.cmd == "study":
+        return run_study(a)
     if a.cmd == "version":
         print(__version__)
     elif a.cmd == "example":

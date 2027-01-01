@@ -1,0 +1,41 @@
+<p class="crumb-mod"><code>from propagon.system import study6g</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/study6g.py">propagon/system/study6g.py</a></p>
+<p>Base station antennas of the 3GPP study on the 6G radio (draft).</p>
+<p>The numbers are those of TR 38.760-1 V1.0.0 (December 2026), which 3GPP has sent out for information only: they may still change. The study ends in 2027 and no 6G radio specification exists yet. <code>tools/extract_38760.py</code> reads the tables from the document into <code>data/study_38760.json</code>.</p>
+<ul><li><a href="#bs_antennas_38760"><code>bs_antennas_38760</code></a>: Tables A.1-1 to A.1-6, the arrays around 700 MHz, 2, 4, 7, 15 and 30 GHz, indoor and outdoor.</li><li><a href="#bs_array_38760"><code>bs_array_38760</code></a>: one of them as an antenna array whose ports are the transceivers.</li></ul>
+<p>The same draft gives the base station power model for 7 GHz (<code>propagon.system.energy.PowerModel(ref_set=4)</code>), the traffic of immersive games and uplink video (<code>XRTraffic("gaming")</code> and <code>XRTraffic("UL-video")</code>) and the channel of drones over suburbs (<a href="{{docs}}api/propagon.scenarios.tr36777/#SMaAV"><code>propagon.scenarios.tr36777.SMaAV</code></a>).</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#load_38760"><code>load_38760</code></a></td><td>The numbers read from TR 38.760-1 V1.0.0 (draft).</td></tr>
+<tr><td><a href="#bs_antennas_38760"><code>bs_antennas_38760</code></a></td><td>The combinations of the draft for carrier (a key of CARRIERS_38760) and place ("outdoor" or "indoor") by their number: bs (M, N, P) of one panel, panels (Mg, Ng), txru (Mp, Np), spacing (dH, dV) in wavelengths, …</td></tr>
+<tr><td><a href="#bs_array_38760"><code>bs_array_38760</code></a></td><td>Array of a combination of TR 38.760-1 (draft) with one port per transceiver (its sub-array steered to the zenith angle tilt in degrees, 90 = broadside). fc replaces the nominal frequency.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="load_38760" class="api-h"><span class="k">def</span>load_38760</h2>
+<div class="api-sig"><b>load_38760</b>() -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/study6g.py#L32">source</a></p>
+<p>The numbers read from TR 38.760-1 V1.0.0 (draft).</p>
+</div>
+<div class="api-obj">
+<h2 id="bs_antennas_38760" class="api-h"><span class="k">def</span>bs_antennas_38760</h2>
+<div class="api-sig"><b>bs_antennas_38760</b>(carrier: str, place: str = 'outdoor') -&gt; dict</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/study6g.py#L41">source</a></p>
+<p>The combinations of the draft for <code>carrier</code> (a key of <code>CARRIERS_38760</code>) and <code>place</code> (<code>"outdoor"</code> or <code>"indoor"</code>) by their number: <code>bs</code> (M, N, P) of one panel, <code>panels</code> (Mg, Ng), <code>txru</code> (Mp, Np), <code>spacing</code> (dH, dV) in wavelengths, <code>elements</code>, <code>n_txru</code>, and whether the table calls it <code>baseline</code> or <code>optional</code>.</p>
+</div>
+<div class="api-obj">
+<h2 id="bs_array_38760" class="api-h"><span class="k">def</span>bs_array_38760</h2>
+<div class="api-sig"><b>bs_array_38760</b>(
+    carrier: str,
+    combination: int,
+    place: str = 'outdoor',
+    tilt: float = 90.0,
+    fc: float | None = None
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/system/study6g.py#L55">source</a></p>
+<p>Array of a combination of TR 38.760-1 (draft) with one port per transceiver (its sub-array steered to the zenith angle <code>tilt</code> in degrees, 90 = broadside). <code>fc</code> replaces the nominal frequency.</p>
+<p>The element is the one of TR 38.901 Table 7.3-1 (65 degrees, 8 dBi) outdoors and the ceiling element of Report ITU-R M.2412 (90 degrees, 5 dBi) indoors; the draft leaves the electrical tilt to the companies. Arrays of several panels (some at 15 and 30 GHz) raise <code>NotImplementedError</code>, because the draft gives no distance between the panels.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="CARRIERS_38760"><td><code>CARRIERS_38760</code></td><td><code>{'700MHz': 700000000.0, '2GHz': 2000000000.0, '4GHz': 4000000000.0, '7GHz': 7000000000....</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>

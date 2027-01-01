@@ -1,0 +1,35 @@
+<p class="crumb-mod"><code>from propagon.underground import rays</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/rays.py">propagon/underground/rays.py</a></p>
+<p>Rays across a tunnel of any shape, for the field close to the antenna.</p>
+<p>Far from the antenna a few hundred modes carry the field. Close to it, or at high frequencies, waves cross the tunnel at steeper angles than those of any mode one can afford to compute, and rays describe them well. In a tunnel that does not change along its length the way of a ray across the tunnel does not depend on how far it travels along it: it runs like a ball on a billiard table with the shape of the cross-section. <a href="#Billiard"><code>Billiard</code></a> finds these ways once for each pair of points across the tunnel, with the focusing by curved walls, and <a href="#Billiard.field"><code>Billiard.field</code></a> puts them to use at any distance.</p>
+<p>The mean level agrees with all modes of round and arched tunnels within about 0.5 dB. Where every ray meets again, with both antennas on the axis of a full round pipe, single places can be off by up to 8 dB.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#Outline"><code>Outline</code></a></td><td>class · The walls around a Shape as rays meet them. Parts: 0 floor, 1 left and 2 right upright wall, 3 curved wall, 4 flat roof, 5 + i box i.</td></tr>
+<tr><td><a href="#Billiard"><code>Billiard</code></a></td><td>class · Ways from the point (y0, z0) of a Shape to others, over up to bounces reflections. fan: how many directions are tried.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="Outline" class="api-h"><span class="k">class</span>Outline</h2>
+<div class="api-sig"><b>Outline</b>(shape)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/rays.py#L19">source</a></p>
+<p>The walls around a <code>Shape</code> as rays meet them. Parts: 0 floor, 1 left and 2 right upright wall, 3 curved wall, 4 flat roof, 5 + i box i.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Outline.hit">hit</h3>
+<div class="api-sig"><b>hit</b>(p, d)</div>
+<p>Where rays from the points <code>p (2, n)</code> meet a wall or a box: distance in lengths of <code>d (2, n)</code>, inner normal, part.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="Billiard" class="api-h"><span class="k">class</span>Billiard</h2>
+<div class="api-sig"><b>Billiard</b>(shape, y0: float, z0: float, bounces: int = 14, fan: int = 3000)</div>
+<p class="api-bases">Bases: <a href="#Outline"><code>Outline</code></a><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/underground/rays.py#L83">source</a></p>
+<p>Ways from the point <code>(y0, z0)</code> of a <code>Shape</code> to others, over up to <code>bounces</code> reflections. <code>fan</code>: how many directions are tried.</p>
+<div class="api-meth">
+<h3 class="api-m" id="Billiard.ways">ways</h3>
+<div class="api-sig"><b>ways</b>(y, z)</div>
+<p>All ways to the points: a dictionary of arrays over the ways, sorted by point.</p>
+<h3 class="api-m" id="Billiard.field"><span class="k">static</span>field</h3>
+<div class="api-sig"><b>field</b>(ways, which, x, k, direction, mirror, weight=None)</div>
+<p>Field <code>(n, 2)</code> (across, up) at the distances <code>x</code> along the tunnel and the points number <code>which</code> of <code>ways</code>, for a small antenna whose field has this <code>direction</code>. <code>mirror(sine, floor)</code> gives the reflection of the field that stands upright on the wall and of the field along it; <code>weight(sine)</code>: share of waves of this steepness to count.</p>
+</div>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>

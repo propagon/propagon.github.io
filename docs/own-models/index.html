@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>A channel model of your own · Propagon docs</title>
+<meta name="description" content="Give your formulas, measured statistics or path program a name, and use it like a standard scenario in links, networks, maps and studies. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/site.css?v=4e161ae9">
+<link rel="stylesheet" href="../../assets/chrome.css?v=333b3336">
+<link rel="stylesheet" href="../../docs/docs.css?v=a27fac15">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../overview/" data-nav="overview">Overview</a><a href="../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../docs/api/" data-nav="api">API</a><a href="../../atlas/" data-nav="atlas">Atlas</a><a href="../../demos/" data-nav="demos">Demos</a><a href="../../docs/contributing/" data-nav="project">Project</a><a href="../../releases/" data-nav="releases">Releases</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Your own model</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span>Getting started</span><i>9</i></summary>
+<a href="../">Overview</a>
+<a href="../install/">Installation</a>
+<a href="../known-issues/">Which version?</a>
+<a href="../quickstart/">Quick start</a>
+<a href="../studies/">Ready-made studies</a>
+<a href="../phone-app/">Phone app</a>
+<a href="../concepts/">Concepts</a>
+<a href="../quadriga/">For QuaDRiGa users</a>
+<a href="../cite/">How to cite</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>19</i></summary>
+<a href="../scenarios/">Scenarios</a>
+<a href="../scenario-families/">More scenarios</a>
+<a href="../other-models/">Terrain and other models</a>
+<a href="../own-models/" aria-current="page">Your own model</a>
+<a href="../builders/">Builders</a>
+<a href="../drives-plots-matlab/">Plots and MATLAB</a>
+<a href="../indoor-factory/">Indoor factory</a>
+<a href="../release-19/">Release 19 and FR3</a>
+<a href="../parameter-tables/">Parameter tables</a>
+<a href="../antennas/">Antennas</a>
+<a href="../antenna-toolbox/">Antenna toolbox</a>
+<a href="../tracks/">Tracks and nodes</a>
+<a href="../layouts/">Layouts and channel tools</a>
+<a href="../simulation/">Simulation</a>
+<a href="../segments/">Long tracks</a>
+<a href="../multi-frequency/">Multi-frequency</a>
+<a href="../dual-mobility/">Dual mobility</a>
+<a href="../spatial-consistency/">Spatial consistency</a>
+<a href="../ground-polarization/">Ground and polarization</a>
+</details>
+<details class="dgroup dfold"><summary><span>6G extensions</span><i>7</i></summary>
+<a href="../sub-thz/">Sub-THz and absorption</a>
+<a href="../ris/">RIS</a>
+<a href="../near-field/">Near field and XL-MIMO</a>
+<a href="../ntn/">Satellites (NTN)</a>
+<a href="../orbits/">Orbits, meshes, analysis</a>
+<a href="../isac/">Sensing (ISAC)</a>
+<a href="../imt2030/">6G evaluation</a>
+</details>
+<details class="dgroup dfold"><summary><span>Site-specific channels</span><i>18</i></summary>
+<a href="../site-maps/">3D site maps</a>
+<a href="../ray-tracing/">Ray tracer</a>
+<a href="../gpu-ray-tracing/">Ray-tracing engine</a>
+<a href="../interaction-physics/">Interaction physics</a>
+<a href="../whole-towns/">Whole towns</a>
+<a href="../moving-scenes/">Moving scenes</a>
+<a href="../radio-maps/">Radio maps</a>
+<a href="../gradients/">Gradients</a>
+<a href="../scene-files/">Scene files and viewer</a>
+<a href="../ray-tracer-files/">Other ray tracers</a>
+<a href="../link-tools/">Link simulators</a>
+<a href="../radar/">Radar targets</a>
+<a href="../images-and-fast-maps/">Images and fast maps</a>
+<a href="../terrain/">Materials and terrain</a>
+<a href="../coverage/">Coverage and site planning</a>
+<a href="../hybrid/">Hybrid channels</a>
+<a href="../measurement-calibration/">Measurement calibration</a>
+<a href="../statistical-model/">Statistical model</a>
+</details>
+<details class="dgroup dfold"><summary><span>Full-wave accuracy</span><i>11</i></summary>
+<a href="../full-wave/">Full-wave solver</a>
+<a href="../full-wave-walls/">Walls with an inside</a>
+<a href="../full-wave-platforms/">Cars, aircraft and masts</a>
+<a href="../full-wave-radar/">Radar and moving bodies</a>
+<a href="../full-wave-volumes/">Trees and weather</a>
+<a href="../full-wave-band/">Whole bands</a>
+<a href="../full-wave-people/">People and worn antennas</a>
+<a href="../full-wave-planets/">The Moon and Mars</a>
+<a href="../mars-and-moon/">Links to Mars and the Moon</a>
+<a href="../underground/">Under the ground</a>
+<a href="../under-water/">Under water and at sea</a>
+</details>
+<details class="dgroup dfold"><summary><span>Live digital twin</span><i>3</i></summary>
+<a href="../live-twin/">The live twin</a>
+<a href="../scene-editor/">3D scene editor</a>
+<a href="../twin-feeds/">Connect a network</a>
+</details>
+<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>11</i></summary>
+<a href="../ai-datasets/">AI/ML datasets</a>
+<a href="../differentiable-channel/">Differentiable channel</a>
+<a href="../generative-models/">Generative models</a>
+<a href="../neural-radio-maps/">Neural radio maps</a>
+<a href="../benchmarks/">Benchmarks</a>
+<a href="../learned-calibration/">Learned calibration</a>
+<a href="../error-bars/">Error bars</a>
+<a href="../model-hub/">Model hub</a>
+<a href="../cli/">Setup files and ns-3</a>
+<a href="../gpu/">GPU backends</a>
+<a href="../link-level-models/">Link-level models</a>
+</details>
+<details class="dgroup dfold"><summary><span>Hardware in the loop</span><i>4</i></summary>
+<a href="../hardware/">Radios and the channel emulator</a>
+<a href="../open-5g-stacks/">Open 5G stacks</a>
+<a href="../test-signals/">Test signals</a>
+<a href="../over-the-air/">Over-the-air tests</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../">Docs</a><span>/</span>Channel model</p>
+<h1>A channel model of your own</h1> <span class="added">Added in v9.4</span>
+<p>You have your own formula for the loss in a harbour, statistics from a measurement, or a program that computes paths. Give it a name, and that name works wherever the name of a standard scenario such as <code>"UMa"</code> works: in links, networks, coverage maps, setup files and <a href="../studies/">ready-made studies</a>. Nothing in Propagon has to be changed.</p>
+<pre><code>propagon model new "My town"          # writes my_town.py, a complete model to change
+propagon model check my_town.py       # tries it and says what is wrong</code></pre>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>You have</th><th>Write</th><th>Use it as</th></tr></thead><tbody>
+  <tr><td>Formulas or measured statistics</td><td>a class with<br><code style="white-space:nowrap">@models.channel_model</code></td><td>a scenario, by its name</td></tr>
+  <tr><td>A program that computes paths: a ray tracer, a trained network, measured paths</td><td>a function with<br><code style="white-space:nowrap">@models.path_model</code></td><td><code>models.tracer(name)</code>, in the place of the ray tracer</td></tr>
+</tbody></table></div>
+
+<h2 id="formulas">Formulas and statistics</h2>
+<pre><code>import numpy as np
+from propagon import models
+
+@models.channel_model("Harbour", like="UMi", source="Measured in 2026",
+                      frequency_ghz=(3.3, 3.8))
+class Harbour:
+    def line_of_sight(self, link):              # probability, 0 to 1
+        return np.exp(-link.distance_2d / 400)
+
+    def path_loss(self, link):                  # dB, and the shadowing in dB
+        n = np.where(link.los, 20.5, 31.0)
+        loss = 32.4 + n * np.log10(link.distance_3d) + 20 * np.log10(link.frequency_ghz)
+        return loss, np.where(link.los, 3.0, 6.0)
+
+    def parameters(self, link):                 # what differs from "UMi"
+        return dict(DS=(-6.9, 0.3), n_clusters=8) if link.state == "LOS" else {}</code></pre>
+<p>Every method can be left out, and <code>like</code> names the scenario that answers for the rest. A model with only <code>path_loss</code> is a complete model. The first two methods are asked about many links at once, so write <code>np.where(link.los, a, b)</code> instead of <code>if</code>.</p>
+<p><code>link</code> has <code>distance_2d</code>, <code>distance_3d</code>, <code>station_height</code> and <code>user_height</code> in metres, and <code>frequency_ghz</code>. For users inside a building <code>path_loss</code> gives the loss outside, and Propagon adds the walls.</p>
+<div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>In <code>parameters</code></th><th>Meaning</th></tr></thead><tbody>
+  <tr><td><code>DS</code>, <code>ASD</code>, <code>ASA</code>, <code>ZSD</code>, <code>ZSA</code></td><td>Mean and standard deviation of the base-10 logarithm of the delay spread in seconds and of the angle spreads in degrees, as in Table 7.5-6 of TR 38.901. 100 ns is <code>-7</code></td></tr>
+  <tr><td><code>K</code>, <code>XPR</code></td><td>Mean and standard deviation of the K factor and of the cross-polarization ratio in dB</td></tr>
+  <tr><td><code>n_clusters</code>, <code>n_rays</code>, <code>r_tau</code> and others</td><td>Numbers, as in <a href="../api/propagon.scenarios.tr38901/#LinkParams"><code>LinkParams</code></a></td></tr>
+  <tr><td><code>correlations</code>,<br><code style="white-space:nowrap">correlation_distances</code></td><td>Such as <code>{"DS_ASA": 0.6}</code>, and <code>{"DS": 30}</code> in metres</td></tr>
+</tbody></table></div>
+<p>Then use the name:</p>
+<pre><code>import propagon as pg
+from propagon import studies
+from propagon.system import Network
+
+sites, x = [pg.Site([0, 0, 20])], np.linspace(-500, 500, 51)
+# Links and tracks
+pg.Simulation("Harbour", fc=3.5e9)
+# The network simulator
+Network.hexagonal(isd=300, scenario="Harbour", fc=3.5e9)
+# Coverage maps
+pg.coverage_map(sites, x, x, fc=3.5e9, method="3gpp", scenario="Harbour")
+# Ready-made studies
+studies.run("spacing", channel_model="Harbour", quick=True)</code></pre>
+<p>Outside the band in <code>frequency_ghz</code> Propagon warns that the model is stretched beyond its data. The text in <code>source</code> is shown in reports.</p>
+
+<h2 id="paths">A program that computes paths</h2>
+<pre><code># One link: two places in metres, and the carrier in Hz
+@models.path_model("Two rays")
+def two_rays(tx, rx, fc, rng):
+    down = np.array([1, 1, -1])
+    # The direct way, and the one to the mirror image below the water
+    ways = np.array([rx - tx, rx * down - tx])
+    back = np.array([tx - rx, tx * down - rx])
+    d = np.linalg.norm(ways, axis=1)
+    gain = -20 * np.log10(4 * np.pi * d * fc / 299_792_458.0) - np.array([0.0, 1.0])
+    return models.rays(gain, d / 299_792_458.0, ways, back,
+                       los=[True, False], phase_deg=[0, 180])
+
+t = models.tracer("Two rays", seed=1)
+paths = t.trace([0, 0, 20], [[80, 0, 1.5]], 3.5e9)   # Paths, as from the ray tracer
+pg.coverage_map(sites, x, x, fc=3.5e9, tracer=t)
+
+# The network simulator
+from propagon.system import rt_link_budget, rt_users
+net = Network.from_sites([pg.Site([0, 0, 20]), pg.Site([400, 0, 20])],
+                         fc=3.5e9, bandwidth=20e6)
+users = rt_users(n=20, area=((20, 380), (-100, 100)), seed=1)
+rt_link_budget(net, users, tracer=t)</code></pre>
+<p><code>models.rays</code> takes for every path its gain between antennas without gain, its whole time from antenna to antenna, and the directions in which it leaves and arrives, as vectors or as angles. Propagon adds the antennas, and the phase that comes from the length of the path. Take random numbers only from <code>rng</code>. The same link then gets the same numbers whenever it is asked for again.</p>
+
+<h2 id="files">Keep it in a file</h2>
+<p>Load the file in Python with <code>models.use("harbour.py")</code>, or name it on the command line:</p>
+<pre><code>propagon run setup.toml --models harbour.py
+propagon study run spacing --models harbour.py --set channel_model=Harbour</code></pre>
+<p>In a setup file the name goes where a scenario goes. A model that computes paths is <code>model = "paths"</code> with its name as <code>scenario</code>.</p>
+<p>A setup file can only name a model. It never loads a program by itself, so a setup from somebody else is safe to open. A model file is a program: use only those that you trust.</p>
+
+<h2 id="check">What the check finds</h2>
+<p><code>propagon model check</code> asks the model for distances from 10 m to 5 km, three frequencies and two heights of the user, and then runs a link and a small network. It finds wrong units and shapes, delays faster than light, directions the wrong way round, and random numbers that do not repeat. It also points out what is possible but odd, such as a loss far below that of free space.</p>
+<p>It cannot tell whether your model is true. Compare it with measurements for that: see <a href="../measurement-calibration/">calibration from measurements</a>.</p>
+
+<h2 id="limits">Limits</h2>
+<ul>
+  <li>The <a href="../isac/">sensing model</a> and the <a href="../ntn/">satellite tools</a> use their own standard scenarios.</li>
+  <li>The names on this page are a fixed interface: new options can come, and what is here keeps working.</li>
+</ul>
+<p>Program: <a href="../api/propagon.models/">propagon.models</a>. Try <a href="https://github.com/propagon/propagon/blob/main/examples/92_your_own_channel_model.py">example 92</a>. The whole description is in <a href="https://github.com/propagon/propagon/blob/main/docs/own-models.md">docs/own-models.md</a>.</p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/own-models.html">Edit this page on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../other-models/"><span>Previous</span>Terrain and other models</a><a class="next" href="../builders/"><span>Next</span>Builders</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#formulas">Formulas and statistics</a><a href="#paths">A program that computes paths</a><a href="#files">Keep it in a file</a><a href="#check">What the check finds</a><a href="#limits">Limits</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../assets/chrome.js?v=e68d6294"></script>
+<script src="../../docs/docs.js?v=7e7dced1"></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<p class="lead-s">The 6G radio study of 3GPP, first full draft (TR 38.760-1 V1.0.0, December 2026).</p>
+<p>3GPP has sent the draft out for information, so its numbers may still change. There is no 6G radio specification yet. Runs in about half a minute. python examples/94_sixg_study.py</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 53 s on a 4-core CPU without a GPU, with Propagon 9.4.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v9.4 added to this</h2>
+<ul><li>New: parts of the first full draft of 3GPP's 6G radio study, TR 38.760-1 V1.0.0 (December 2026). The draft may still change, and there is no 6G radio specification yet.<ul><li>The channel between a mast and a drone over a suburb (<code>scenarios.tr36777.SMaAV</code>), and drone detection there: <code>ISACSimulation("SMa")</code>, <code>SensingConfig(scenario="SMa")</code>.</li><li><code>system.bs_array_38760</code>: the base station antennas from 700 MHz to 30 GHz (arrays of one panel).</li><li><code>PowerModel(ref_set=4)</code> and <code>category=2.1</code>: the power of a base station around 7 GHz, and <code>partial_sleep</code> for one whose transceivers sleep in part.</li><li><code>XRTraffic("gaming")</code> and <code>XRTraffic("UL-video")</code>: immersive games and video sent by the users.</li><li>Example <code>examples/94_sixg_study.py</code>.</li></ul></li><li>New: phones can sense drones. <code>ISACSimulation</code> has the links between a UE on the ground and a UAV of TR 38.901 Clause 7.9; they raised <code>NotImplementedError</code> before.</li><li>New: <code>ISACSimulation(background_drop="height")</code>, the rule of TR 38.901 V19.6.0 for the steep rays of the background. The default stays the older rule, and earlier results stay the same.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import dataclasses
+
+import numpy as np
+
+import propagon as pg
+from propagon.scenarios.tr36777 import SMaAV
+from propagon.system import PowerModel, XRTraffic, bs_array_38760, sensing</code></pre>
+<h2 id="step-2">2. A drone over a suburb, 1 km from a mast of 35 m, at 7 GHz</h2>
+<pre><code class="language-python">sma = SMaAV()
+print("height   line of sight   loss with it   loss without it")
+for h in (1.5, 15.0, 30.0, 100.0, 300.0):
+    d = np.hypot(1000.0, h - 35.0)
+    with_los, without = (float(sma.pathloss(1000.0, d, 35.0, h, 7.0, los)[0]) for los in (True, False))
+    print(f"{h:5.1f} m {float(sma.los_probability(1000.0, h)):12.0%} {with_los:14.1f} dB {without:13.1f} dB")</code></pre>
+<pre class="out">height   line of sight   loss with it   loss without it
+  1.5 m          19%          113.8 dB         141.2 dB
+ 15.0 m          55%          114.7 dB         123.6 dB
+ 30.0 m          91%          113.1 dB         118.9 dB
+100.0 m         100%          110.3 dB         110.6 dB
+300.0 m         100%          109.6 dB         109.6 dB</pre>
+<h2 id="step-3">3. A phone on the ground sees the same drone by its echo</h2>
+<pre><code class="language-python">sim = pg.ISACSimulation("SMa", 7e9, seed=1)
+echo = sim.run(pg.SensingNode([0, 0, 1.5], "ue"), None, [pg.SensingTarget([200, 0, 100], "uav-small")], background=False)
+print(f"echo at a phone: {echo.power_db(0):.0f} dB, {echo.n_paths} paths")</code></pre>
+<pre class="out">echo at a phone: -168 dB, 83 paths</pre>
+<h2 id="step-4">4. The masts of a suburb find drones (distance between sites 1299 m</h2>
+<p>two sensing symbols per slot, because drones far from the mast fly almost straight towards it, up to 180 km/h)</p>
+<pre><code class="language-python">cfg = dataclasses.replace(sensing.BASELINE_1, scenario="SMa", isd=1299.0, h_bs=35.0, max_range_m=1200.0, period_symbols=7)
+found = sensing.SensingSimulation(cfg, seed=1).run(5).summary()
+print(f"drones missed {found['missed_detection']:.0%}, position within {found['horizontal_90']:.1f} m for 90 % of the others")</code></pre>
+<pre class="out">drones missed 7%, position within 1.6 m for 90 % of the others</pre>
+<h2 id="step-5">5. Base station around 7 GHz</h2>
+<p>An array of the draft and its power.</p>
+<pre><code class="language-python">array = bs_array_38760("7GHz", 1)
+print(f"{array.coupling.shape[0]} antenna elements on {array.coupling.shape[1]} transceivers")
+power = PowerModel(ref_set=4)
+print(f"full load {float(power.p_dl()):.0f}, awake without data {power.p['micro_sleep']:.0f}, three quarters of the transceivers "
+      f"asleep {power.partial_sleep('micro_sleep', 'deep_sleep', 0.25):.0f}, all asleep {power.p['deep_sleep']:.0f} (relative)")</code></pre>
+<pre class="out">768 antenna elements on 128 transceivers
+full load 530, awake without data 85, three quarters of the transceivers asleep 35, all asleep 1 (relative)</pre>
+<h2 id="step-6">6. Immersive games</h2>
+<p>300 Mbit/s, 120 pictures per second.</p>
+<pre><code class="language-python">game = XRTraffic("gaming", rate_mbps=300, fps=120)
+packets = game.arrivals(n_ues=10, duration=5.0, seed=1)
+print(f"{game.name}: pictures of {packets.bits.min() / 8e3:.0f} to {packets.bits.max() / 8e3:.0f} kB, {packets.bits.sum() / 50e6:.0f} Mbit/s per player")</code></pre>
+<pre class="out">XR GAMING 300 Mbps 120 fps: pictures of 79 to 592 kB, 299 Mbit/s per player</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}imt2030/">6G evaluation</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/94_sixg_study.py"><code>examples/94_sixg_study.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/sixg-study.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scenarios.tr36777/#SMaAV"><code>SMaAV</code></a> <a href="{{docs}}api/propagon.isac/#ISACSimulation"><code>pg.ISACSimulation</code></a> <a href="{{docs}}api/propagon.isac/#SensingNode"><code>pg.SensingNode</code></a> <a href="{{docs}}api/propagon.isac/#SensingTarget"><code>pg.SensingTarget</code></a> <a href="{{docs}}api/propagon.system.sensing/"><code>sensing</code></a> <a href="{{docs}}api/propagon.system.sensing/#SensingSimulation"><code>sensing.SensingSimulation</code></a> <a href="{{docs}}api/propagon.system.study6g/#bs_array_38760"><code>bs_array_38760</code></a> <a href="{{docs}}api/propagon.system.energy/#PowerModel"><code>PowerModel</code></a> <a href="{{docs}}api/propagon.system.traffic/#XRTraffic"><code>XRTraffic</code></a></p>

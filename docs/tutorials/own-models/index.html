@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>v9.4 · A channel model of your own · Propagon docs</title>
+<meta name="description" content="Step-by-step tutorial for v9.4: a channel model of your own. Propagon, the open-source Python channel model simulator for 6G. Powered by JuliaSpace LLC.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/assets/icons/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/icons/favicon-16.png?v=2" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/site.webmanifest?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/site.css?v=4e161ae9">
+<link rel="stylesheet" href="../../../assets/chrome.css?v=333b3336">
+<link rel="stylesheet" href="../../../docs/docs.css?v=a27fac15">
+</head>
+<body>
+<header class="site" data-page="docs" data-base="../../../">
+<nav aria-label="Main">
+  <a class="logo" href="../../../" aria-label="Propagon home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="wm">Propagon</span></a>
+  <div class="links">
+    <a href="../../../overview/" data-nav="overview">Overview</a><a href="../../../docs/" data-nav="docs" aria-current="page">Docs</a><a href="../../../docs/api/" data-nav="api">API</a><a href="../../../atlas/" data-nav="atlas">Atlas</a><a href="../../../demos/" data-nav="demos">Demos</a><a href="../../../docs/contributing/" data-nav="project">Project</a><a href="../../../releases/" data-nav="releases">Releases</a>
+  </div>
+  <div class="here"><button class="here-btn" type="button" aria-expanded="false" aria-controls="here-menu"><span class="here-t"><span class="here-l">Docs</span></span><span class="here-s"></span><span class="here-dots" aria-hidden="true"></span></button></div>
+  <a class="btn" href="https://github.com/propagon/propagon">GitHub</a>
+</nav>
+<div class="here-menu" id="here-menu" hidden></div>
+</header>
+<main class="page dpage" data-docs-base="../../">
+<nav class="dsec" aria-label="Docs sections"><div><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></div></nav>
+<div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Tutorials menu</button><span class="dbar-t">v9.4 · A channel model of your own</span></div>
+<div class="dgrid">
+<aside class="dside" id="dside" aria-label="Documentation">
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<nav class="dsec-m" aria-label="Docs sections"><a href="../../">Guides</a><a href="../../scenario-library/">Atlas</a><a href="../../link/">Link</a><a href="../../system/">System</a><a href="../../stack/">Stack</a><a href="../../tutorials/" aria-current="true">Tutorials</a><a href="../../api/">API</a><a href="../../channel/">Reference</a></nav>
+<div class="dsearch"><input type="search" placeholder="Filter tutorials" aria-label="Filter tutorials in this menu" autocomplete="off"></div>
+<p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
+<details class="dgroup dfold" open><summary><span>Learn by example</span><i>2</i></summary>
+<a href="../../tutorials/">Tutorials</a>
+<a href="../../examples/">Examples</a>
+</details>
+<details class="dgroup dfold" open><summary><span>Channel model</span><i>83</i></summary>
+<a href="../../tutorials-releases/">All release tutorials</a>
+<a href="../../tutorials/v0-1/">v0.1 · Your first channel and the 3GPP calibration</a>
+<a href="../../tutorials/v0-2/">v0.2 · Indoor factory</a>
+<a href="../../tutorials/v0-3/">v0.3 · Long drives, several carriers and a moving transmitter</a>
+<a href="../../tutorials/v0-4/">v0.4 · Sub-THz channels and gaseous absorption</a>
+<a href="../../tutorials/v0-5/">v0.5 · Reconfigurable intelligent surfaces</a>
+<a href="../../tutorials/v0-6/">v0.6 · Near field and XL-MIMO</a>
+<a href="../../tutorials/v0-7/">v0.7 · Release 19 and FR3 (7-24 GHz)</a>
+<a href="../../tutorials/v0-8/">v0.8 · Satellites and HAPS (TR 38.811)</a>
+<a href="../../tutorials/v0-9/">v0.9 · Integrated sensing and communication</a>
+<a href="../../tutorials/v1-0/">v1.0 · GPU backends</a>
+<a href="../../tutorials/v1-1/">v1.1 · 3D site maps</a>
+<a href="../../tutorials/v1-2/">v1.2 · Site maps anywhere on Earth</a>
+<a href="../../tutorials/v1-3/">v1.3 · Parameter tables</a>
+<a href="../../tutorials/v1-4/">v1.4 · Spatial consistency and path generation</a>
+<a href="../../tutorials/v1-5/">v1.5 · Polarization, ground reflection and multi-frequency</a>
+<a href="../../tutorials/v1-6/">v1.6 · Antenna toolbox</a>
+<a href="../../tutorials/v1-7/">v1.7 · Tracks, layouts and channel tools</a>
+<a href="../../tutorials/v1-8/">v1.8 · Link-level models and the scenario library</a>
+<a href="../../tutorials/v1-9/">v1.9 · Satellite orbits, meshes, analysis and calibrations</a>
+<a href="../../tutorials/v1-10/">v1.10 · Ray tracer</a>
+<a href="../../tutorials/v1-11/">v1.11 · Materials and terrain</a>
+<a href="../../tutorials/v1-12/">v1.12 · Coverage and site planning</a>
+<a href="../../tutorials/v1-13/">v1.13 · Hybrid channels</a>
+<a href="../../tutorials/v1-14/">v1.14 · Measurement calibration</a>
+<a href="../../tutorials/v1-15/">v1.15 · Measurement-based statistical model</a>
+<a href="../../tutorials/v2-0/">v2.0 · Setup files, the command line and ns-3</a>
+<a href="../../tutorials/v2-1/">v2.1 · AI/ML datasets</a>
+<a href="../../tutorials/v2-2/">v2.2 · Differentiable channel</a>
+<a href="../../tutorials/v2-3/">v2.3 · Generative channel models</a>
+<a href="../../tutorials/v2-4/">v2.4 · GPU ray tracing</a>
+<a href="../../tutorials/v2-5/">v2.5 · Interaction physics</a>
+<a href="../../tutorials/v2-6/">v2.6 · Moving scenes and Doppler</a>
+<a href="../../tutorials/v2-7/">v2.7 · Radio maps</a>
+<a href="../../tutorials/v2-8/">v2.8 · Gradients through the ray tracer</a>
+<a href="../../tutorials/v2-9/">v2.9 · Scene files, the 3D viewer and radar</a>
+<a href="../../tutorials/v2-10/">v2.10 · Scenario files</a>
+<a href="../../tutorials/v2-11/">v2.11 · Dataset generator</a>
+<a href="../../tutorials/v2-12/">v2.12 · Dataset tools</a>
+<a href="../../tutorials/v2-13/">v2.13 · City pipeline</a>
+<a href="../../tutorials/v2-13-1/">v2.13.1 · Absorbers, fast radio maps and ray-traced images</a>
+<a href="../../tutorials/v2-16/">v2.16 · WINNER II, mmMAGIC, measured cities and satellite fading</a>
+<a href="../../tutorials/v2-17/">v2.17 · Editable builders and consistency at both ends</a>
+<a href="../../tutorials/v2-18/">v2.18 · Neural radio maps</a>
+<a href="../../tutorials/v2-19/">v2.19 · Replay a drive, plot it and take it to MATLAB</a>
+<a href="../../tutorials/v2-21/">v2.21 · Compare every channel model on one link</a>
+<a href="../../tutorials/v2-22/">v2.22 · Benchmarks for AI channel models</a>
+<a href="../../tutorials/v2-23/">v2.23 · Learned calibration</a>
+<a href="../../tutorials/v2-24/">v2.24 · CSI compression and prediction</a>
+<a href="../../tutorials/v3-0/">v3.0 · The model hub: every trained model with its card</a>
+<a href="../../tutorials/v3-1/">v3.1 · Traffic, camera, LiDAR and a dataset for every scenario</a>
+<a href="../../tutorials/v3-2/">v3.2 · Results from other ray tracers</a>
+<a href="../../tutorials/v3-3/">v3.3 · Channels in other link simulators</a>
+<a href="../../tutorials/v4-0/">v4.0 · Look inside a dataset and compare decoders</a>
+<a href="../../tutorials/v4-1/">v4.1 · The network stack, layer 2</a>
+<a href="../../tutorials/v4-2/">v4.2 · Connection control</a>
+<a href="../../tutorials/v4-3/">v4.3 · The internet and applications</a>
+<a href="../../tutorials/v4-4/">v4.4 · O-RAN: xApps that steer the network</a>
+<a href="../../tutorials/v4-5/">v4.5 · Two base stations, direct links and edge servers</a>
+<a href="../../tutorials/v4-6/">v4.6 · Real programs over the simulated network</a>
+<a href="../../tutorials/v5-0/">v5.0 · Co-simulation with ns-3 and OMNeT++</a>
+<a href="../../tutorials/v6-0/">v6.0 · A twin that follows a live network</a>
+<a href="../../tutorials/v7-0/">v7.0 · Hardware in the loop, without the hardware</a>
+<a href="../../tutorials/v7-1/">v7.1 · Solve an antenna and the objects next to a link</a>
+<a href="../../tutorials/v7-2/">v7.2 · Hollow walls, coated windows and antenna panels</a>
+<a href="../../tutorials/v7-3/">v7.3 · Antennas on cars, aircraft and masts</a>
+<a href="../../tutorials/v7-4/">v7.4 · A car radar sees people, bicycles and drones</a>
+<a href="../../tutorials/v7-5/">v7.5 · Trees, forests and rain</a>
+<a href="../../tutorials/v7-6/">v7.6 · One ray trace for a whole band</a>
+<a href="../../tutorials/v7-7/">v7.7 · People in links and antennas on the body</a>
+<a href="../../tutorials/v8-0/">v8.0 · Radio on the Moon and Mars, and over real hills</a>
+<a href="../../tutorials/v9-0/">v9.0 · Evaluate a radio technology for 6G</a>
+<a href="../../tutorials/v9-2/">v9.2 · Farm land with trees, hedges and houses</a>
+<a href="../../tutorials/studies/">v9.4 · Ready-made studies, and one of your own</a>
+<a href="../../tutorials/own-models/" aria-current="page">v9.4 · A channel model of your own</a>
+<a href="../../tutorials/error-bars/">v9.4 · Error bars: how sure is a number?</a>
+<a href="../../tutorials/short-links/">v9.4 · Short links inside buildings and in the streets</a>
+<a href="../../tutorials/whole-town/">v9.4 · A whole town: trees, several bounces, waves over the roofs</a>
+<a href="../../tutorials/sixg-study/">v9.4 · The draft of 3GPP's 6G radio study</a>
+<a href="../../tutorials/mars-and-moon/">v9.4 · Links from Mars and the Moon to the Earth</a>
+<a href="../../tutorials/underground/">v9.4 · Tunnels, lava tubes and calls through rock</a>
+<a href="../../tutorials/sea/">v9.4 · Under water and over the sea</a>
+<a href="../../tutorials/satellites-over-cities/">v9.4 · Satellites over a real place</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon Link</span><i>19</i></summary>
+<a href="../../tutorials/link-0-1/">Link 0.1 · Modulation and OFDM</a>
+<a href="../../tutorials/link-0-2/">Link 0.2 · Channel coding</a>
+<a href="../../tutorials/link-0-3/">Link 0.3 · Reference signals and scrambling</a>
+<a href="../../tutorials/link-0-4/">Link 0.4 · Receivers</a>
+<a href="../../tutorials/link-1-0/">Link 1.0 · Validation against TS 38.104</a>
+<a href="../../tutorials/link-1-1/">Link 1.1 · MIMO precoding</a>
+<a href="../../tutorials/link-1-2/">Link 1.2 · Beam management</a>
+<a href="../../tutorials/link-1-3/">Link 1.3 · Link adaptation and HARQ</a>
+<a href="../../tutorials/link-1-4/">Link 1.4 · Hardware impairments</a>
+<a href="../../tutorials/link-2-0/">Link 2.0 · Link-to-system abstraction</a>
+<a href="../../tutorials/link-2-1/">Link 2.1 · 6G waveforms</a>
+<a href="../../tutorials/link-2-2/">Link 2.2 · Sensing waveforms</a>
+<a href="../../tutorials/link-2-3/">Link 2.3 · Neural receivers</a>
+<a href="../../tutorials/link-3-0/">Link 3.0 · Satellite and RIS links</a>
+<a href="../../tutorials/link-3-1/">Link 3.1 · The PyTorch engine</a>
+<a href="../../tutorials/link-3-2/">Link 3.2 · More codes</a>
+<a href="../../tutorials/link-3-3/">Link 3.3 · Iterative receivers</a>
+<a href="../../tutorials/link-3-4/">Link 3.4 · End-to-end learning and other channels</a>
+<a href="../../tutorials/link-3-5/">Link 3.5 · Every waveform and multiple access</a>
+</details>
+<details class="dgroup dfold"><summary><span>Propagon System</span><i>15</i></summary>
+<a href="../../tutorials/system-0-1/">System 0.1 · Layouts</a>
+<a href="../../tutorials/system-0-2/">System 0.2 · Users and traffic</a>
+<a href="../../tutorials/system-0-3/">System 0.3 · Scheduling and link adaptation</a>
+<a href="../../tutorials/system-0-4/">System 0.4 · KPIs</a>
+<a href="../../tutorials/system-1-0/">System 1.0 · Calibration against IMT-2020</a>
+<a href="../../tutorials/system-1-1/">System 1.1 · Mobility and handover</a>
+<a href="../../tutorials/system-1-2/">System 1.2 · Multi-user MIMO and cell-free</a>
+<a href="../../tutorials/system-1-3/">System 1.3 · Duplex and cross-link interference</a>
+<a href="../../tutorials/system-2-0/">System 2.0 · ISAC and satellite networks</a>
+<a href="../../tutorials/system-2-1/">System 2.1 · Energy savings and AI beam management</a>
+<a href="../../tutorials/system-2-2/">System 2.2 · Scale</a>
+<a href="../../tutorials/system-2-3/">System 2.3 · Radio digital twin</a>
+<a href="../../tutorials/system-3-0/">System 3.0 · 6G evaluation and ns-3</a>
+<a href="../../tutorials/system-3-1/">System 3.1 · GPU and ray-traced networks</a>
+<a href="../../tutorials/system-3-2/">System 3.2 · Network planning and more RAN</a>
+</details>
+</aside>
+<article class="doc">
+<p class="crumb"><a href="../../">Docs</a><span>/</span><a href="../../tutorials/">Tutorials</a><span>/</span>channel model</p>
+<h1>v9.4 · A channel model of your own</h1> <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/own-models.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Run the tutorial in Colab</a>
+<p class="lead-s">Plug in a channel model of your own (propagon.models).</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in under a second on a 4-core CPU without a GPU, with Propagon 9.4.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v9.4 added to this</h2>
+<ul><li>New: channel models of your own without changing Propagon (<code>propagon.models</code>). <code>@channel_model</code> turns formulas or measured statistics into a scenario with a name: one method is enough, and a standard model fills in the rest. <code>@path_model</code> puts your own program in the place of the ray tracer. Both work in links, networks, coverage maps, setup files and studies (setting <code>channel_model</code>). <code>propagon model new</code> writes a model to start from, and <code>propagon model check</code> finds mistakes such as wrong units. See <code>docs/own-models.md</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+import propagon as pg
+from propagon import models
+from propagon.system import Network, link_budget, rt_link_budget, rt_users
+
+
+# 1. A model from formulas or measurements. What it does not say comes from "UMi"
+@models.channel_model("Harbour", like="UMi", source="made up for this example", frequency_ghz=(3.3, 3.8))
+class Harbour:
+    def line_of_sight(self, link):
+        return np.exp(-link.distance_2d / 400)                  # open water: long views
+
+    def path_loss(self, link):                                  # dB, and the shadowing in dB
+        n = np.where(link.los, 20.5, 31.0)
+        loss = 32.4 + n * np.log10(link.distance_3d) + 20 * np.log10(link.frequency_ghz)
+        return loss, np.where(link.los, 3.0, 6.0)
+
+    def parameters(self, link):                                 # echoes from cranes and ships
+        return dict(DS=(-6.9, 0.3), n_clusters=8) if link.state == "LOS" else {}</code></pre>
+<h2 id="step-2">2. Let Propagon check it before you use it</h2>
+<pre><code class="language-python">print(models.check("Harbour"))</code></pre>
+<pre class="out">Harbour: ready to use
+  checked: line of sight, path loss and shadowing at 3.3, 3.54, 3.8 GHz from 10 to 5000 m
+  checked: spreads, clusters and correlations of every state
+  checked: a link, twice with the same result
+  checked: a network of 21 cells</pre>
+<h2 id="step-3">3. Its name now works like the name of any scenario</h2>
+<p>One link ...</p>
+<pre><code class="language-python">tx = pg.Transmitter(position=np.array([0.0, 0.0, 10.0]))
+rx = pg.Receiver(position=np.array([60.0, 20.0, 1.5]))
+for name in ("UMi", "Harbour"):
+    ch = pg.Simulation(name, fc=3.5e9, seed=4).run(tx, rx)
+    print(f"{name:8s} {ch.state:5s} loss {ch.loss_db[0]:6.1f} dB, delay spread {1e9 * ch.lsp['DS']:.0f} ns")</code></pre>
+<pre class="out">UMi      NLOS  loss  104.2 dB, delay spread 155 ns
+Harbour  LOS   loss   82.1 dB, delay spread 179 ns</pre>
+<h2 id="step-4">4. .. and a whole network, with the same users in the same places</h2>
+<pre><code class="language-python">for name in ("UMi", "Harbour"):
+    net = Network.hexagonal(isd=300, n_rings=1, sectors=3, h_bs=10, scenario=name, fc=3.5e9, bandwidth=100e6)
+    lb = link_budget(net, net.drop_ues(per_cell=10, seed=1), seed=1)
+    print(f"{name:8s} median coupling loss {np.median(-lb.coupling_serving_db):.1f} dB, median SINR {np.median(lb.sinr_db()):.1f} dB")
+
+
+# 5. The other kind: a program of your own that computes the paths of a link
+@models.path_model("Two rays", source="direct path and sea")
+def two_rays(tx, rx, fc, rng):
+    down = np.array([1, 1, -1])
+    ways = np.array([rx - tx, rx * down - tx])                  # direct, and to the mirror image below the water
+    back = np.array([tx - rx, tx * down - rx])
+    d = np.linalg.norm(ways, axis=1)
+    gain = -20 * np.log10(4 * np.pi * d * fc / 299_792_458.0) - np.array([0.0, 1.0])
+    return models.rays(gain, d / 299_792_458.0, ways, back, los=[True, False], phase_deg=[0, 180])
+
+
+print(models.check("Two rays"))</code></pre>
+<pre class="out">UMi      median coupling loss 121.8 dB, median SINR 2.5 dB
+Harbour  median coupling loss 107.6 dB, median SINR 5.8 dB
+Two rays: ready to use
+  checked: directions, delays and gains of links from 10 to 1000 m
+  checked: a network of two sites</pre>
+<h2 id="step-5">5. It stands in for the ray tracer, here in a network of two sites</h2>
+<pre><code class="language-python">sites = [pg.Site([0.0, 0.0, 20.0]), pg.Site([400.0, 0.0, 20.0])]
+net = Network.from_sites(sites, fc=3.5e9, bandwidth=20e6)
+lb = rt_link_budget(net, rt_users(n=20, area=((20, 380), (-100, 100)), seed=1), tracer=models.tracer("Two rays"))
+print(f"Two rays median SINR {np.median(lb.sinr_db()):.1f} dB")</code></pre>
+<pre class="out">Two rays median SINR 6.6 dB</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="../../own-models/">Your own model</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/92_your_own_channel_model.py"><code>examples/92_your_own_channel_model.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/own-models.ipynb"><svg width="22" height="14" viewBox="0 0 44 28" aria-hidden="true"><path d="M14 4a10 10 0 1 0 7.07 17.07l-3.54-3.54A5 5 0 1 1 14 9a5 5 0 0 1 3.53 1.46l3.54-3.53A10 10 0 0 0 14 4zm16 0a10 10 0 0 0-7.07 2.93l3.54 3.53A5 5 0 1 1 30 19a5 5 0 0 1-3.53-1.46l-3.54 3.53A10 10 0 1 0 30 4z" fill="#f9ab00"/></svg>Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="../../api/propagon.models/#channel_model"><code>models.channel_model</code></a> <a href="../../api/propagon.models/"><code>models</code></a> <a href="../../api/propagon.models/#check"><code>models.check</code></a> <a href="../../api/propagon.layout/#Transmitter"><code>pg.Transmitter</code></a> <a href="../../api/propagon.layout/#Receiver"><code>pg.Receiver</code></a> <a href="../../api/propagon.simulation/#Simulation"><code>pg.Simulation</code></a> <a href="../../api/propagon.system.network/#Network.hexagonal"><code>Network.hexagonal</code></a> <a href="../../api/propagon.system.network/#Network"><code>Network</code></a> <a href="../../api/propagon.system.budget/#link_budget"><code>link_budget</code></a> <a href="../../api/propagon.models/#path_model"><code>models.path_model</code></a> <a href="../../api/propagon.models/#rays"><code>models.rays</code></a> <a href="../../api/propagon.coverage/#Site"><code>pg.Site</code></a> <a href="../../api/propagon.system.network/#Network.from_sites"><code>Network.from_sites</code></a> <a href="../../api/propagon.system.rtnet/#rt_link_budget"><code>rt_link_budget</code></a> <a href="../../api/propagon.system.rtnet/#rt_users"><code>rt_users</code></a> <a href="../../api/propagon.models/#tracer"><code>models.tracer</code></a></p>
+
+<p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/tools/build_tutorials.py">Generated page · source on GitHub</a></p>
+<nav class="dpager" aria-label="Previous and next page"><a class="prev" href="../../tutorials/studies/"><span>Previous</span>v9.4 · Ready-made studies, and one of your own</a><a class="next" href="../../tutorials/error-bars/"><span>Next</span>v9.4 · Error bars: how sure is a number?</a></nav>
+</article>
+<nav class="dtoc" aria-label="On this page"><p>On this page</p><a href="#release">What v9.4 added to this</a><a href="#step-1">Set up</a><a href="#step-2">2. Let Propagon check it before you use it</a><a href="#step-3">3. Its name now works like the name of any scenario</a><a href="#step-4">4. .. and a whole network, with the same users in the same places</a><a href="#step-5">5. It stands in for the ray tracer, here in a network of two sites</a><a href="#next">Where to go next</a><a href="#api">API used in this tutorial</a></nav>
+</div>
+</main>
+<footer class="site">
+  <div class="foot">
+    <div class="fl">
+      <div class="fb"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 L16 5 L28 26" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><path d="M10 26 a6 6 0 0 1 12 0" fill="none" stroke="#fff" stroke-width="2"/></svg><b>Propagon</b><span>Open channel simulator for 6G</span></div>
+      <p>Open-source Python channel modelling. Every demo on this site runs entirely in your browser.</p>
+    </div>
+    <div class="pw"><span>Propagon © 2026</span><span class="sep">·</span><span class="pwj"><img class="jslogo" src="../../../assets/juliaspace-logo-white.png" alt="JuliaSpace logo" width="14" height="23">Powered by <b>JuliaSpace LLC</b></span></div>
+  </div>
+</footer>
+<script src="../../../assets/chrome.js?v=e68d6294"></script>
+<script src="../../../docs/docs.js?v=7e7dced1"></script>
+</body>
+</html>

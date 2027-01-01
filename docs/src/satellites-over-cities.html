@@ -1,4 +1,4 @@
-<p>This guide goes with the page <a href="../../satellites/">Satellites over real cities</a>. A satellite is so far away that its wave reaches a few city blocks as a plane wave. Two satellites in the same direction then give the same paths between the buildings, whatever their orbit. We therefore trace a place once from directions all over the sky, and you fly any satellite through the result. The module <code>propagon.atlas.sky</code> comes with the release after 9.3.1.</p>
+<p>This guide goes with the page <a href="../../satellites/">Satellites over real cities</a>. A satellite is so far away that its wave reaches a few city blocks as a plane wave. Two satellites in the same direction then give the same paths between the buildings, whatever their orbit. We therefore trace a place once from directions all over the sky, and you fly any satellite through the result. You need Propagon 9.4.0 or newer (<code>pip install -U propagon</code>). The <a href="../tutorials/satellites-over-cities/">tutorial</a> goes through an example step by step, and the <a href="../api/propagon.atlas.sky/">API page</a> lists every function.</p>
 <pre><code>from propagon import atlas
 
 atlas.search(satellite=True, country="Japan")     # the places of the satellite library
@@ -26,9 +26,10 @@ ch = p.to_channel(tx_array=satellite, rx_array=phone)</code></pre>
 </ul>
 <p>The files are ordinary <a href="../scenario-files/">scenario files</a>. They stay out of the normal search of the city library: add <code>satellite=True</code>, or <code>--satellite</code> on the command line.</p>
 <h2 id="own">Your own place</h2>
+<p>This needs more packages: <code>pip install "propagon[cities,fast]"</code>. With <code>cities</code> Propagon reads Overture Maps, and with <code>fast</code> it traces several times faster.</p>
 <pre><code>sc = atlas.city_sky("my-street", 48.2082, 16.3738, out="my-street-sky.pgs")
 atlas.Sky(sc).statistics(2e9)                     # who sees the sky, and the loss of the others</code></pre>
-<p>On our four-core machine a place took 3 to 9 minutes, with four places traced at once.</p>
+<p>On a four-core machine this street in Vienna took 4 minutes, and more than a quarter of an hour without <code>fast</code>. The places of the library took 3 to 9 minutes each, four at a time.</p>
 <h2 id="accuracy">How accurate it is</h2>
 <p>We traced satellites in random directions again from scratch and compared them with <code>fly</code>:</p>
 <div class="table-wrap"><table>

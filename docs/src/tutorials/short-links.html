@@ -1,0 +1,59 @@
+<p class="lead-s">Short links with the ITU models: inside a building (P.1238-13) and in the streets of a town (P.1411-13).</p>
+<p>Runs in a few seconds. python examples/95_short_links.py</p>
+<div class="callout"><b>Before you start</b>
+<pre><code class="language-shell">pip install -U propagon</code></pre>
+<p>The code below ran in 3 s on a 4-core CPU without a GPU, with Propagon 9.4.0; every output on this page is what it printed.</p>
+</div>
+<h2 id="release">What v9.4 added to this</h2>
+<ul><li>New: loss over short links from the newest ITU recommendations. <code>itu.p1238</code> (P.1238-13) covers offices, corridors, factories and conference rooms from 0.3 to 300 GHz, with <code>itu.p1238_floor_loss</code> for the floors in between. <code>itu.p1411</code> (P.1411-13) covers links up to about 1 km in a town. More functions are for known places: along a street, round a corner, over the roofs, and between two devices near the ground or among houses. Example: <code>examples/95_short_links.py</code>.</li></ul>
+<p>From the <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">release notes</a>.</p>
+<h2 id="step-1">Set up</h2>
+<p>Import Propagon and make what the later steps share.</p>
+<pre><code class="language-python">import numpy as np
+
+from propagon import itu
+from propagon.scenarios import get_scenario</code></pre>
+<h2 id="step-2">2. An office floor at 28 GHz, with and without line of sight, next to the office</h2>
+<p>An office floor at 28 GHz, with and without line of sight, next to the office model of 3GPP</p>
+<pre><code class="language-python">d = np.array([5.0, 10.0, 20.0])
+office = get_scenario("InH-Office-Open")
+for los in (True, False):
+    gpp = office.pathloss(d, d, 3.0, 1.0, 28.0, los)[0]
+    print("office", "in sight " if los else "hidden   ", itu.p1238(d, 28e9, los=los).round(1), "dB, 3GPP", np.round(gpp, 1), "dB")</code></pre>
+<pre class="out">office in sight  [74.5 79.  83.4] dB, 3GPP [73.4 78.6 83.9] dB
+office hidden    [81.6 88.8 96. ] dB, 3GPP [ 80.1  91.6 103.2] dB</pre>
+<h2 id="step-3">3. Two floors further down at 1.9 GHz</h2>
+<pre><code class="language-python">print(f"two floors cost {itu.p1238_floor_loss(1.9e9, 2):.0f} dB in an office and "
+      f"{itu.p1238_floor_loss(1.9e9, 2, 'residential'):.0f} dB in a house")</code></pre>
+<pre class="out">two floors cost 19 dB in an office and 8 dB in a house</pre>
+<h2 id="step-4">4. A thousand places in a street, 100 m away and hidden behind buildings</h2>
+<pre><code class="language-python">places = itu.p1411(np.full(1000, 100.0), 28e9, los=False, rng=1)
+print(f"town, hidden, 100 m: {np.percentile(places, 10):.0f} to {np.percentile(places, 90):.0f} dB at 80 % of the places")</code></pre>
+<pre class="out">town, hidden, 100 m: 114 to 132 dB at 80 % of the places</pre>
+<h2 id="step-5">5. Walk round a corner 60 m from a small base station on a lamp post, 3.5 GHz,</h2>
+<p>Walk round a corner 60 m from a small base station on a lamp post, 3.5 GHz, street 20 m wide</p>
+<pre><code class="language-python">for x in (5, 15, 25, 41, 80, 150):
+    print(f"{x:4d} m into the side street: {itu.p1411_corner(60.0, x, 3.5e9, w1=20.0):6.1f} dB")</code></pre>
+<pre class="out">   5 m into the side street:   78.9 dB
+  15 m into the side street:   88.2 dB
+  25 m into the side street:   94.6 dB
+  41 m into the side street:   98.9 dB
+  80 m into the side street:  107.6 dB
+ 150 m into the side street:  118.2 dB</pre>
+<h2 id="step-6">6. A mast over the roofs (15 m) of a town, and two devices among houses</h2>
+<pre><code class="language-python">for h in (12, 18, 30):
+    print(f"mast of {h} m: {itu.p1411_over_roofs(400.0, 3.5e9, h, h_roof=15.0):.0f} dB at 400 m")
+loss, parts = itu.p1411_residential(150.0, 5e9, corners=[(90, 100, 110)], parts=True)
+print("among houses:", round(loss), "dB;", ", ".join(f"{k} {parts[k]:.0f}" for k in ("road", "houses", "roofs")))</code></pre>
+<pre class="out">mast of 12 m: 167 dB at 400 m
+mast of 18 m: 139 dB at 400 m
+mast of 30 m: 132 dB at 400 m
+among houses: 110 dB; road 111, houses 119, roofs 159</pre>
+<h2 id="next">Where to go next</h2>
+<ul>
+<li>The guide: <a href="{{docs}}other-models/">Terrain and other models</a></li>
+<li>The whole script: <a href="https://github.com/propagon/propagon/blob/main/examples/95_short_links.py"><code>examples/95_short_links.py</code></a></li>
+<li>Run it in the cloud: <a class="colab" href="https://colab.research.google.com/github/propagon/propagon.github.io/blob/main/notebooks/tutorials/short-links.ipynb">{{colab-icon}}Open in Colab</a></li>
+</ul>
+<h2 id="api">API used in this tutorial</h2>
+<p class="api-used"><a href="{{docs}}api/propagon.scenarios.tr38901/#get_scenario"><code>get_scenario</code></a> <a href="{{docs}}api/propagon.itu.short_range/#p1238"><code>itu.p1238</code></a> <a href="{{docs}}api/propagon.itu/"><code>itu</code></a> <a href="{{docs}}api/propagon.itu.short_range/#p1238_floor_loss"><code>itu.p1238_floor_loss</code></a> <a href="{{docs}}api/propagon.itu.short_range/#p1411"><code>itu.p1411</code></a> <a href="{{docs}}api/propagon.itu.short_range/#p1411_corner"><code>itu.p1411_corner</code></a> <a href="{{docs}}api/propagon.itu.short_range/#p1411_over_roofs"><code>itu.p1411_over_roofs</code></a> <a href="{{docs}}api/propagon.itu.short_range/#p1411_residential"><code>itu.p1411_residential</code></a></p>

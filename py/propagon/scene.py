@@ -258,6 +258,7 @@ class Scene:
         self.pillars: dict = {}              # name -> propagon.fullwave.creeping.Pillar (7.3)
         self.volumes: dict = {}              # name -> propagon.volumes.Volume (7.5)
         self.bodies: dict = {}               # name -> propagon.bodies.Body (7.7)
+        self.tree_map = None                 # propagon.treemap.TreeMap: the trees of a town
         self._version = 0                    # bumped on every geometry change
         self._static_version = 0             # bumped when anything but the movable objects changes (6.0)
         self._obj_blocks = None
@@ -450,6 +451,33 @@ class Scene:
         z0 = self.floor(*np.asarray(footprint, float)[:, :2].mean(0))
         return self.add_volume(v.Volume.block(v.get_medium(medium), footprint, z0 + base, z0 + height,
                                               name=str(name) or f"forest {len(self.volumes)}", wind=wind))
+
+    def set_tree_map(self, heights, x=None, y=None, base: float = 2.5, least: float = 3.0, clear: float = 3.0, medium=None):
+        """The trees of a whole town: ``heights (len(y), len(x))`` in metres above the ground at the places
+        ``x``, ``y``, which rise in even steps, such as 2 m. Every straight piece of a path loses power in the
+        leaves and over the crowns (:mod:`propagon.treemap`).
+
+        ``base``: height of the lowest leaves; ``least``: what is lower does not count as a tree; ``clear``: no tree this
+        close to the outline of a building, where such maps often show the building; ``medium``: what the crowns are made
+        of, as in :meth:`add_tree` (default: Weissberger's fit for trees in leaf). ``set_tree_map(None)`` takes the trees away.
+        Returns the :class:`propagon.treemap.TreeMap`."""
+        from .treemap import tree_map
+        self.tree_map = None if heights is None else tree_map(self, heights, x, y, base, least, clear, medium)
+        self._version += 1
+        return self.tree_map
+
+    def fetch_tree_map(self, step: float = 2.0, cache_dir=None, box=None, **kw):
+        """:meth:`set_tree_map` with the open map of Meta and the World Resources Institute
+        (:func:`propagon.terrain.fetch_tree_heights`, with its attribution). The scene needs an ``origin``.
+        ``box``: ``(x0, y0, x1, y1)`` in metres, without it the whole scene."""
+        from .terrain import fetch_tree_heights
+        if self.origin is None:
+            raise ValueError("the scene has no origin (latitude, longitude)")
+        lo, hi = self.bounds() if box is None else (box[:2], box[2:])
+        x, y = (np.arange(np.floor(lo[k] / step), np.ceil(hi[k] / step) + 1) * step for k in (0, 1))
+        X, Y = np.meshgrid(x, y)
+        lat, lon = latlon_from_enu(X.ravel(), Y.ravel(), self.origin)
+        return self.set_tree_map(fetch_tree_heights(lat, lon, cache_dir=cache_dir).reshape(X.shape), x, y, **kw)
 
     def set_weather(self, rain: float = 0.0, fog: float = 0.0, snow: float = 0.0, gases: bool = False, temperature_c: float = 15.0,
                     wind=0.0, scatter: bool = False):
@@ -997,12 +1025,16 @@ def from_osm(src, origin=None, default_height: float = 10.0, level_height: float
     for rid, members, tags in rels:
         if tags.get("type") != "multipolygon" or not ("building" in tags or "building:part" in tags):
             continue
+        pieces = []                                    # an outline can be cut into several ways
         for mtype, ref, role, geom in members:
             if mtype != "way" or role not in ("outer", ""):
                 continue
             g = geom or way_geom.get(ref)
-            if g and len(g) >= 4:
+            if g and len(g) >= 4 and _same_place(g[0], g[-1]):
                 shapes.append((g, {**own_tags.get(ref, {}), **tags} if "building" in tags else tags, f"relation/{rid}"))
+            elif g and len(g) >= 2:
+                pieces.append(g)
+        shapes += [(g, tags, f"relation/{rid}") for g in _join_ways(pieces)]
     if not shapes:
         raise ValueError("no buildings found in the OSM data")
     if origin is None:
@@ -1010,9 +1042,9 @@ def from_osm(src, origin=None, default_height: float = 10.0, level_height: float
         origin = (float(allp[:, 0].min() + allp[:, 0].max()) / 2, float(allp[:, 1].min() + allp[:, 1].max()) / 2)
     scene = Scene(origin=origin, ground_material=ground_material)
     # if a building has parts, the parts describe it: drop the outline
-    has_parts = bool(parts_of)
+    parts = _part_points(shapes)
     for g, tags, oid in shapes:
-        if has_parts and "building" in tags and "building:part" not in tags and _covered_by_parts(g, shapes):
+        if parts and "building" in tags and "building:part" not in tags and _covered_by_parts(g, parts):
             continue
         lat = np.array([p[0] for p in g])
         lon = np.array([p[1] for p in g])
@@ -1052,14 +1084,53 @@ def _tell_assumed(scene, default_height):
                       f"{default_height:g} m high (Building.height_source)", stacklevel=3)
 
 
-def _covered_by_parts(ring, shapes):
-    c = np.mean(np.array(ring), axis=0)
+def _same_place(a, b) -> bool:
+    return abs(a[0] - b[0]) < 1e-9 and abs(a[1] - b[1]) < 1e-9
+
+
+def _join_ways(pieces) -> list:
+    """Closed rings from open ways that meet at their ends (what stays open is left out)."""
+    pieces, rings = [list(p) for p in pieces], []
+    while pieces:
+        ring = pieces.pop(0)
+        while not _same_place(ring[0], ring[-1]):
+            for k, p in enumerate(pieces):
+                if _same_place(ring[-1], p[0]) or _same_place(ring[-1], p[-1]):
+                    ring += (p if _same_place(ring[-1], p[0]) else p[::-1])[1:]
+                    del pieces[k]
+                    break
+            else:
+                break
+        if len(ring) >= 4 and _same_place(ring[0], ring[-1]):
+            rings.append(ring)
+    return rings
+
+
+def _shoelace(p) -> float:
+    return 0.5 * abs(float(np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1])))
+
+
+def _part_points(shapes) -> list:
+    """A point inside every building part, and its area (in square degrees)."""
+    out = []
     for g, tags, _ in shapes:
         if "building:part" in tags:
-            a = np.array(g)
-            if a[:, 0].min() <= c[0] <= a[:, 0].max() and a[:, 1].min() <= c[1] <= a[:, 1].max():
-                return True
-    return False
+            p = np.array(g, float)
+            o = p.min(0)
+            p = clean_polygon((p - o) * 1e5, tol=1e-3)           # about metres
+            if len(p) < 3:
+                continue
+            t = p[np.array(triangulate(p))]
+            size = np.abs((t[:, 1, 0] - t[:, 0, 0]) * (t[:, 2, 1] - t[:, 0, 1]) - (t[:, 2, 0] - t[:, 0, 0]) * (t[:, 1, 1] - t[:, 0, 1]))
+            out.append((*(t[np.argmax(size)].mean(0) * 1e-5 + o), _shoelace(p) * 1e-10))
+    return out
+
+
+def _covered_by_parts(ring, parts, share: float = 0.5) -> bool:
+    """Whether the parts that lie inside ``ring`` make up at least ``share`` of it."""
+    p, q = np.array(ring, float), np.array(parts)
+    o = p.min(0)
+    return q[points_in_polygon(q[:, :2] - o, p - o), 2].sum() >= share * _shoelace(p - o)
 
 
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
@@ -1270,6 +1341,8 @@ def from_geojson(src, origin=None, default_height: float = 10.0, level_height: f
         if base is None:
             mf = _parse_length(props.get("min_floor"))
             base = mf * level_height if mf is not None else 0.0
+        if h <= base and source == "assumed":              # a raised part of unknown height, as in from_osm
+            h = base + default_height
         if h <= base:
             continue
         mat = material

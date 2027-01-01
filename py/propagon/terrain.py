@@ -374,10 +374,39 @@ def goes_around(info: dict) -> tuple:
     return around, around and abs(math.pi * p.radius / info["dy"] - info["height"]) < 1.5
 
 
-def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None = None):
+def _without_spikes(z, i, j, pitch, limit):
+    """Samples ``z[i, j]`` of a height map, where a single wrong one, more than ``limit`` m above or below the ground around it on all sides, gets the median of that
+    ground. ``pitch``: per row, the columns that are as far apart as two rows, many near the poles of a map in degrees. Such rows hold stripes of single laser
+    tracks: where ``pitch`` is above 2, each sample becomes the mean of nine over that distance."""
+    k = pitch[i]
+    half = np.where(k > 2, k // 2, 0)
+    c = j + np.rint(np.linspace(-1, 1, 9)[:, None] * half).astype(int) if half.any() else j[None]
+    i, k = np.broadcast_to(i, c.shape), np.broadcast_to(k, c.shape)
+
+    def at(a, b, i=i, c=c, k=k):                                                          # a rows down and b row distances to the right
+        y, x = i + a, c + b * k
+        ok = (y >= 0) & (y < z.shape[0]) & (x >= 0) & (x < z.shape[1])
+        return np.where(ok, z[np.where(ok, y, 0), np.where(ok, x, 0)], np.nan)
+    out = at(0, 0)
+    with np.errstate(invalid="ignore"):
+        odd = np.logical_or.reduce([np.abs(out - at(a, b)) > limit / 2 for a, b in ((0, -1), (0, 1), (-1, 0), (1, 0))])
+        if odd.any():
+            v, sides = out[odd], ((0, -1), (0, 1), (-1, 0), (1, 0), (-1, -1), (-1, 1), (1, -1), (1, 1))
+            rings = [np.array([at(a * n, b * n, i[odd], c[odd], k[odd]) for a, b in sides]) for n in (1, 2)]
+            near, far = (np.where(np.isfinite(q).sum(0) > 4, np.ma.median(np.ma.masked_invalid(q), 0).filled(np.nan), np.nan) for q in rings)
+            wrong = (np.abs(v - near) > limit) | (np.abs(v - far) > 1.5 * limit)
+            out[odd] = np.where(wrong, np.where(np.isfinite(far), far, near), v)
+    ok = np.isfinite(out)
+    return np.where(ok[len(out) // 2], np.where(ok, out, 0).sum(0) / np.maximum(ok.sum(0), 1), np.nan)
+
+
+def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None = None, spikes: float | None = None):
     """Heights of a projected GeoTIFF (path or URL) at any places, by cubic
     interpolation. Only the parts of the file around the places are read, from a
-    smaller copy of the map in the file if samples every ``spacing`` m are enough."""
+    smaller copy of the map in the file if samples every ``spacing`` m are enough.
+    ``spikes``: single samples more than this many metres above or below the ground around them are
+    wrong and get the median of that ground. Near the poles of a map in degrees, samples closer together
+    along a row than the rows are also averaged."""
     info = coarser_copy(src, info or geotiff_info(src), spacing)
     lat, lon = np.broadcast_arrays(np.asarray(lat, float), np.asarray(lon, float))
     x, y = MapProjection(info).to_map(lat.ravel(), lon.ravel())
@@ -401,9 +430,29 @@ def sample_map(src, lat, lon, info=None, cache_dir=None, spacing: float | None =
     for m in range(4):
         np.minimum.at(spans[:, 0], i + m - r0, j)
         np.maximum.at(spans[:, 1], i + m - r0, j + 4)
+    if spikes:                                             # with the ground around
+        a, b, p = max(r0 - 2, 0), min(r1 + 2, info["height"]), MapProjection(info)
+        pitch = np.ones(b - a, int)
+        if p.kind == "equirectangular":                    # there, columns come closer together towards the poles
+            down = np.cos(np.radians(np.clip(p.to_latlon(np.zeros(b - a), info["y0"] - (np.arange(a, b) + off) * info["dy"])[0], -90, 90)))
+            pitch = np.clip(np.rint(abs(info["dy"] / info["dx"]) * math.cos(p.lat0) / np.maximum(down, 1e-9)), 1, max(W // 16, 1)).astype(int)
+        spans = np.pad(spans, ((r0 - a, b - r1), (0, 0)), "edge") + 3 * pitch[:, None] * np.array([-1, 1])
+        for m in range(2):                                 # a row needs what its neighbours need
+            wide = np.pad(spans, ((1, 1), (0, 0)), "edge")
+            spans = np.stack([np.minimum(np.minimum(wide[:-2, 0], wide[1:-1, 0]), wide[2:, 0]), np.maximum(np.maximum(wide[:-2, 1], wide[1:-1, 1]), wide[2:, 1])], 1)
+        r0, r1, c0, c1 = a, b, int(spans[:, 0].min()), int(spans[:, 1].max())
+        if not around:
+            c0, c1 = max(c0, 0), min(c1, W)
+            spans = np.clip(spans, c0, c1)
     # columns beyond the last one come again from the first one
     z = np.concatenate([read_window(src, r0, r1, max(c0 - q, 0), min(c1 - q, W), info, cache_dir, spans=np.clip(spans - q, max(c0 - q, 0), min(c1 - q, W)))
                         for q in range(c0 // W * W, c1, W)], 1)
+    if spikes:
+        need = np.zeros(z.shape, bool)
+        for m in range(16):
+            need[i - r0 + m // 4, j - c0 + m % 4] = True
+        y, x = np.nonzero(need)
+        z[y, x] = np.concatenate([_without_spikes(z, y[n:n + 200_000], x[n:n + 200_000], pitch, spikes) for n in range(0, len(y), 200_000)])
 
     wr, wc = _cubic(r - i - 1), _cubic(c - j - 1)
     out = sum(wr[a] * wc[b] * z[i - r0 + a, j - c0 + b] for a in range(4) for b in range(4))

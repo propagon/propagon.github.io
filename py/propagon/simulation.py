@@ -634,7 +634,7 @@ class Simulation:
         if near_field not in ("geometric", "3gpp"):
             raise ValueError("near_field must be 'geometric' or '3gpp'")
         if near_field == "3gpp":
-            _nf_key(self.scenario.name)
+            _nf_key(self.scenario.table_name or self.scenario.name)
         self.near_field = near_field
         self.seed = seed
         self.spherical_waves = spherical_waves
@@ -1138,7 +1138,7 @@ class Simulation:
         if self.near_field == "3gpp":
             # TR 38.901 Rel-19 Sec. 7.6.13: d1 = s_TRP * L at the TRP (TX), d2 = s_UE * L at the
             # UT; s = 1 for the k1 strongest clusters, else s_TRP ~ Beta(a, b), s_UE = 1 - s_TRP.
-            k1, a_b, b_b = NEAR_FIELD_TABLE[_nf_key(self.scenario.name)]
+            k1, a_b, b_b = NEAR_FIELD_TABLE[_nf_key(self.scenario.table_name or self.scenario.name)]
             nrng = np.random.default_rng(rng.integers(2 ** 63))
             s_trp = nrng.beta(a_b, b_b, size=n)
             s_ue = 1.0 - s_trp
@@ -1332,7 +1332,7 @@ class Simulation:
                 p_db = 10 * np.log10(np.maximum(cl.powers / (k_lin + 1.0), 1e-30))
                 if k_lin > 0:
                     p_db = np.concatenate([[10 * np.log10(k_lin / (k_lin + 1.0))], p_db])
-                alpha = self.visibility.factors(tx_arr, p_db, self.scenario.name, vrng)
+                alpha = self.visibility.factors(tx_arr, p_db, self.scenario.table_name or self.scenario.name, vrng)
                 path_cluster = np.zeros(cl.n_paths, dtype=int)
                 for c in range(n):
                     g = np.unique(cl.ray_group[c])

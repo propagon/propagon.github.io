@@ -73,7 +73,7 @@ def library_index(refresh: bool = False, url: str | None = None) -> dict:
     docs = _bundled_indexes()
     cached = cache_dir() / "index.json"
     if refresh:
-        src = url or next((d.get("index_url") for d in reversed(docs) if d.get("index_url")), None)
+        src = url or next((d["index_url"] for d in reversed(docs) if d.get("index_url") and d.get("kind") != "satellite"), None)
         if src is None:
             raise ValueError("no index URL known; pass url=")
         with urllib.request.urlopen(src, timeout=60) as r:
@@ -123,7 +123,7 @@ def _dist_km(lat1, lon1, lat2, lon2):
 def search(text: str | None = None, city=None, country=None, continent=None, environment=None, carrier=None,
            near=None, bbox=None, min_los=None, max_los=None, min_buildings=None, min_users=None,
            min_transmitters=None, bs_to_bs=None, max_bytes=None, library=None, community: bool = False,
-           sort: str = "name") -> list[dict]:
+           satellite: bool = False, sort: str = "name") -> list[dict]:
     """Library scenarios matching every given filter.
 
     ``text``: words found in the name, city or country; ``carrier``: Hz (or GHz
@@ -134,7 +134,9 @@ def search(text: str | None = None, city=None, country=None, continent=None, env
     ``library``: ``"atlas-1"``, ``"atlas-2"``, ``"atlas-3"`` or ``"community"``
     (places that Propagon users published, named ``community/<name>``;
     ``community=True`` adds them to the libraries); without it, a place that
-    several libraries hold comes from the newest. ``sort``: ``"name"``,
+    several libraries hold comes from the newest. ``satellite=True``: the sky files
+    of the satellite library in place of the cities (:mod:`propagon.atlas.sky`).
+    ``sort``: ``"name"``,
     ``"distance"`` (with ``near``), ``"size"`` or ``"los"``."""
     def low(v):
         return None if v is None else str(v).lower()
@@ -150,7 +152,7 @@ def search(text: str | None = None, city=None, country=None, continent=None, env
     idx = library_index()
     libs = {low(x) for x in library} if isinstance(library, (list, tuple, set)) else {low(library)}
     if library is None:
-        entries = list(idx["scenarios"].items())
+        entries = [(n, e) for n, e in idx["scenarios"].items() if (e.get("kind") == "satellite") == bool(satellite)]
     else:                                       # every place of the libraries asked for, also those a newer one holds
         entries = [(n, e) for key, pool in idx["by_library"].items() if low(key) in libs for n, e in pool.items()]
     if community or "community" in libs:

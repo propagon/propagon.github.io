@@ -1,0 +1,124 @@
+<p class="crumb-mod"><code>from propagon import laser</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/laser.py">propagon/laser.py</a></p>
+<p>Laser links from Mars, the Moon and spacecraft to telescopes on the Earth.</p>
+<pre><code class="language-python">from propagon import laser
+
+link = laser.LaserLink("mars", power_w=4, aperture=0.22, telescope="hale")     # the terminal that NASA flies on Psyche
+b = link.budget("2027-02-19T08:00")
+b["data_rate"], b["order"], b["photons_per_bit"], b["spot"]
+link.day("2027-02-19")["expected"]                                             # bits in a day, clouds included</code></pre>
+<p>An antenna records a wave, a telescope counts photons. The sender puts four to seven bits into the choice of one of 16 to 128 short time slots in which it flashes (pulse position modulation), and a strong code repairs the flashes of which no photon arrived. What a link carries then follows from two numbers: how many photons of the flash are counted, and how many others in every slot. <a href="#ppm_capacity"><code>ppm_capacity</code></a> is the exact limit for that, and the codes in use stay about 1 dB away from it.</p>
+<p>Included: the spread of the beam, the air on a clear day, the blur by turbulence and the field of view that fits it, the light of the sky by day, in twilight and at night, the light of Mars or the Moon behind the sender, the dark counts and the dead time of the detector, dust over a sender on the ground of Mars, and how close to the Sun a telescope may look. Clouds stop a laser: a link has to wait or to change to another place, see <code>clear</code> in <a href="#LaserLink.day"><code>LaserLink.day</code></a>. Not included: flicker of the light at small telescopes, sunlight scattered on dusty mirrors, and the search for the beam.</p>
+<p>The losses are those that JPL planned in 2016 for its Deep Space Optical Communications project (IPN Progress Report 42-205D), and the detector is the one that was built (Wollman et al. 2024). With them and no reserve the link comes out 1.4 to 2.1 dB below what NASA reached between 2023 and 2024 with the Hale telescope, from 0.37 to 2.68 times the distance between the Earth and the Sun, and 2.3 dB above what the 1 m telescope got. NASA's team says that the losses planned for the sender were careful: <code>send_db=2.0, pointing_db=0.3</code> would meet the rates at the Hale telescope, which is a fit and not a measurement. <code>tools/check_missions.py laser</code> does the comparison.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#LaserLink"><code>LaserLink</code></a></td><td>class · A laser link from a spacecraft or a rover near body to a telescope. For a spacecraft on its way give any other name, a View of your own to budget, and its elevation.</td></tr>
+<tr><td><a href="#ppm_capacity"><code>ppm_capacity</code></a></td><td>Most bits that one symbol of pulse position modulation can carry: signal photons counted on average in the flash, noise other photons in each of the order slots, all at random times (a Poisson channel), and a receiver …</td></tr>
+<tr><td><a href="#photons_needed"><code>photons_needed</code></a></td><td>Photons that have to be counted per flash so that a code of code_rate (1/3, 1/2 or 2/3) can work with noise photons in each slot: where ppm_capacity reaches code_rate * log2(order). order: a power of 2 from 4 to 256.</td></tr>
+<tr><td><a href="#sky_light"><code>sky_light</code></a></td><td>Light of the clear sky in W/m2 per steradian and micrometre, angle degrees from the Sun and at elevation, with the Sun at sun_elevation.</td></tr>
+<tr><td><a href="#world_light"><code>world_light</code></a></td><td>Light of the sunlit face of "mars" or the "moon" in W/m2 per steradian and micrometre, as a mean over the disc: sun_distance in m, phase the angle in degrees at that world between the Sun and the Earth.</td></tr>
+<tr><td><a href="#field_of_view"><code>field_of_view</code></a></td><td>Angle in rad across the part of the sky that a telescope must look at to catch 91 % of the light of a point that turbulence has blurred (JPL's report 42-190A): the choice that costs at most 0.4 dB, however bright the …</td></tr>
+<tr><td><a href="#point_ahead"><code>point_ahead</code></a></td><td>Angle in rad by which a sender at body must aim ahead of the Earth that it sees: the light it sees is old, and the beam needs as long to arrive.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="LaserLink" class="api-h"><span class="k">class</span>LaserLink</h2>
+<div class="api-sig"><b>LaserLink</b>(
+    body: object = 'mars',
+    power_w: float = 4.0,
+    aperture: float = 0.22,
+    telescope: object = 'hale',
+    wavelength: float = 1.55e-06,
+    send_db: float = 3.0,
+    pointing_db: float = 1.46,
+    receive_db: float = 4.3,
+    efficiency: float = 0.7,
+    dark_counts: float = 20000.0,
+    saturation: float = 850000000.0,
+    filter_nm: float = 0.17,
+    air: float = 0.95,
+    haze: float = 0.04,
+    fried: tuple = (0.11, 0.055),
+    behind: bool = True,
+    place: tuple | None = None,
+    dust: float = 0.0,
+    orders: tuple = (16, 32, 64, 128),
+    slots_ns: tuple = (0.5, 1.0, 2.0, 4.0, 8.0),
+    guard: float = 0.25,
+    gap_db: float = 1.0,
+    margin_db: float = 3.0,
+    elevation: float | None = None,
+    dark: bool = True,
+    min_elevation: float = 20.0,
+    min_sun_angle: float = 12.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/laser.py#L145">source</a></p>
+<p>A laser link from a spacecraft or a rover near <code>body</code> to a telescope. For a spacecraft on its way give any other name, a <a href="{{docs}}api/propagon.deepspace/#View"><code>View</code></a> of your own to <code>budget</code>, and its <code>elevation</code>.</p>
+<p><code>power_w</code>: mean power; <code>aperture</code>: diameter in m of the sending telescope; <code>telescope</code>: a name in <code>TELESCOPES</code>, <code>(latitude, longitude, height, diameter, diameter in front)</code>, or a diameter in m for a telescope in space, over the air and the light of the sky.</p>
+<p><code>send_db</code>: optics of the sender, <code>pointing_db</code>: the beam misses the middle, <code>receive_db</code>: mirrors, filter and dead detectors; <code>efficiency</code>: share of the photons that the detector counts, <code>dark_counts</code> per second, <code>saturation</code>: counts per second at which it misses half of them. <code>filter_nm</code>: width of the colour filter; <code>air</code>: share of the light that passes the clear air straight up; <code>haze</code>: see <a href="#sky_light"><code>sky_light</code></a>; <code>fried</code>: length of the turbulence in m at 500 nm straight up, by night and by day (JPL: 0.055 for a desert by day; 0.11 for the median night at Palomar). <code>behind</code>: the world stands behind the sender and shines into the telescope.</p>
+<p><code>place</code>: latitude and longitude of a sender on the ground of Mars or the Moon, which works while the Earth stands more than 10 degrees high there, and <code>dust</code>: the optical depth of the air over it (0.3 to 1 in most of the year on Mars, more than 10 at the rover Opportunity in the storm of 2018), taken as in red light, where rovers measure it.</p>
+<p><code>orders</code>, <code>slots_ns</code> (length of a slot) and three code rates are the formats that the link may choose from, those of NASA's project; the slowest one may repeat each symbol up to 32 times. <code>guard</code>: empty slots after a symbol, as a share of it. <code>gap_db</code>: how far the code stays from the limit; <code>margin_db</code>: kept in reserve.</p>
+<p><code>elevation</code>: fixed elevation at the telescope, then <code>dark</code> tells night from day; by default it follows the turning of the Earth, and the link rests while the body stands lower than <code>min_elevation</code> or closer to the Sun than <code>min_sun_angle</code> degrees (12 in NASA's project).</p>
+<div class="api-meth">
+<h3 class="api-m" id="LaserLink.formats">formats</h3>
+<div class="api-sig"><b>formats</b>() -&gt; list</div>
+<p>What the link can choose from, slowest first: <code>(bit/s, order, length of a slot in s, code rate, how often each symbol is sent)</code>.</p>
+<h3 class="api-m" id="LaserLink.budget">budget</h3>
+<div class="api-sig"><b>budget</b>(times, seen=None) -&gt; dict</div>
+<p>The link at the <code>times</code>: <code>data_rate</code> in bit/s under a clear sky, 0 when it cannot work, and the format chosen for it (<code>order</code>, <code>slot</code> in s, <code>code_rate</code>, <code>repeats</code>); <code>signal</code> and <code>noise</code>: photons counted per second, the noise also in parts <code>sky_noise</code>, <code>world_noise</code> and <code>dark_noise</code>; <code>photons_per_bit</code>; <code>loss_db</code>: all losses but the distance; <code>field</code>: width in rad of the part of the sky it looks at; <code>spot</code>: width in m of the beam on arrival, where it has half its strength; <code>elevation</code>, <code>sun_elevation</code>, <code>sun_angle</code>, <code>distance</code> and <code>light_time</code>.</p>
+<h3 class="api-m" id="LaserLink.day">day</h3>
+<div class="api-sig"><b>day</b>(date, clear: float = 0.67, step: float = 600.0) -&gt; dict</div>
+<p>What the link carries on one day from 0 to 24 h UTC: <code>volume</code> in bits under a clear sky, <code>expected</code> with a clear sky for the share <code>clear</code> of the time (0.67 at Goldstone in a mean year, up to 0.82 at the best observatories; JPL's report 42-205A), <code>best</code> rate in bit/s, <code>hours</code> in which it works and <code>dark_hours</code> of them. Two telescopes far apart see a clear sky for the share <code>1 - (1 - clear) ** 2</code> of the time that both could work.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="ppm_capacity" class="api-h"><span class="k">def</span>ppm_capacity</h2>
+<div class="api-sig"><b>ppm_capacity</b>(order: int, signal: float, noise: float) -&gt; float</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/laser.py#L52">source</a></p>
+<p>Most bits that one symbol of pulse position modulation can carry: <code>signal</code> photons counted on average in the flash, <code>noise</code> other photons in each of the <code>order</code> slots, all at random times (a Poisson channel), and a receiver that uses the counts of all slots.</p>
+</div>
+<div class="api-obj">
+<h2 id="photons_needed" class="api-h"><span class="k">def</span>photons_needed</h2>
+<div class="api-sig"><b>photons_needed</b>(order: int, code_rate: float, noise)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/laser.py#L80">source</a></p>
+<p>Photons that have to be counted per flash so that a code of <code>code_rate</code> (1/3, 1/2 or 2/3) can work with <code>noise</code> photons in each slot: where <a href="#ppm_capacity"><code>ppm_capacity</code></a> reaches <code>code_rate * log2(order)</code>. <code>order</code>: a power of 2 from 4 to 256. From a table (<code>tools/make_ppm_table.py</code>), good to 0.02 dB.</p>
+</div>
+<div class="api-obj">
+<h2 id="sky_light" class="api-h"><span class="k">def</span>sky_light</h2>
+<div class="api-sig"><b>sky_light</b>(
+    angle,
+    elevation,
+    sun_elevation,
+    wavelength: float = 1.55e-06,
+    haze: float = 0.04
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/laser.py#L96">source</a></p>
+<p>Light of the clear sky in W/m2 per steradian and micrometre, <code>angle</code> degrees from the Sun and at <code>elevation</code>, with the Sun at <code>sun_elevation</code>.</p>
+<p>By day: sunlight scattered once, by haze of the optical depth <code>haze</code> at that wavelength (0.01 for the clearest days on a mountain, 0.04 usual, 0.08 hazy; it changes tenfold from day to day) and by the air itself. Tenfold less for every 2.5 degrees that the Sun stands below the horizon, down to the glow of the night sky, 7e-5 near 1550 nm. JPL counts with 19 and 85 at 1550 nm near the Sun (report 42-183A); at 1064 nm the formula stays within a factor of 2 of JPL's curves for clear air of 23 km visibility between 5 and 40 degrees from the Sun (42-154L), and at larger angles it is up to 3 times too low.</p>
+</div>
+<div class="api-obj">
+<h2 id="world_light" class="api-h"><span class="k">def</span>world_light</h2>
+<div class="api-sig"><b>world_light</b>(body, sun_distance, phase=0.0, wavelength: float = 1.55e-06)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/laser.py#L112">source</a></p>
+<p>Light of the sunlit face of <code>"mars"</code> or the <code>"moon"</code> in W/m2 per steradian and micrometre, as a mean over the disc: <code>sun_distance</code> in m, <code>phase</code> the angle in degrees at that world between the Sun and the Earth. At 1550 nm Mars gives 8.9 at its mean distance (JPL's report 42-183A), and the Moon reflects about a quarter.</p>
+</div>
+<div class="api-obj">
+<h2 id="field_of_view" class="api-h"><span class="k">def</span>field_of_view</h2>
+<div class="api-sig"><b>field_of_view</b>(
+    diameter: float,
+    fried: float,
+    elevation=90.0,
+    wavelength: float = 1.55e-06
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/laser.py#L123">source</a></p>
+<p>Angle in rad across the part of the sky that a telescope must look at to catch 91 % of the light of a point that turbulence has blurred (JPL's report 42-190A): the choice that costs at most 0.4 dB, however bright the sky is. <code>fried</code>: Fried's length in m at 500 nm straight up.</p>
+</div>
+<div class="api-obj">
+<h2 id="point_ahead" class="api-h"><span class="k">def</span>point_ahead</h2>
+<div class="api-sig"><b>point_ahead</b>(body, times)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/laser.py#L130">source</a></p>
+<p>Angle in rad by which a sender at <code>body</code> must aim ahead of the Earth that it sees: the light it sees is old, and the beam needs as long to arrive.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="TELESCOPES"><td><code>TELESCOPES</code></td><td><code>{'hale': (33.3563, -116.865, 1712.0, 5.08, 1.83), 'octl': (34.382, -117.6818, 2286.0, 1...</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>

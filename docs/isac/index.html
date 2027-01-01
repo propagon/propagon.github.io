@@ -36,24 +36,26 @@
 <div class="dbar"><button class="dmenu-btn" type="button" aria-expanded="false" aria-controls="dside"><span aria-hidden="true"></span>Guides menu</button><span class="dbar-t">Sensing (ISAC)</span></div>
 <div class="dgrid">
 <aside class="dside" id="dside" aria-label="Documentation">
-<div class="dver">Propagon v9.3.1 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
+<div class="dver">Propagon v9.4.0 · <a href="https://github.com/propagon/propagon/blob/main/CHANGELOG.md">Changelog</a></div>
 <nav class="dsec-m" aria-label="Docs sections"><a href="../" aria-current="true">Guides</a><a href="../scenario-library/">Atlas</a><a href="../link/">Link</a><a href="../system/">System</a><a href="../stack/">Stack</a><a href="../tutorials/">Tutorials</a><a href="../api/">API</a><a href="../channel/">Reference</a></nav>
 <div class="dsearch"><input type="search" placeholder="Filter pages" aria-label="Filter pages in this menu" autocomplete="off"></div>
 <p class="dnone" hidden>Nothing here has that name. <button type="button">Search the whole site</button></p>
-<details class="dgroup dfold" open><summary><span>Getting started</span><i>8</i></summary>
+<details class="dgroup dfold" open><summary><span>Getting started</span><i>9</i></summary>
 <a href="../">Overview</a>
 <a href="../install/">Installation</a>
 <a href="../known-issues/">Which version?</a>
 <a href="../quickstart/">Quick start</a>
+<a href="../studies/">Ready-made studies</a>
 <a href="../phone-app/">Phone app</a>
 <a href="../concepts/">Concepts</a>
 <a href="../quadriga/">For QuaDRiGa users</a>
 <a href="../cite/">How to cite</a>
 </details>
-<details class="dgroup dfold"><summary><span>Channel model</span><i>18</i></summary>
+<details class="dgroup dfold"><summary><span>Channel model</span><i>19</i></summary>
 <a href="../scenarios/">Scenarios</a>
 <a href="../scenario-families/">More scenarios</a>
 <a href="../other-models/">Terrain and other models</a>
+<a href="../own-models/">Your own model</a>
 <a href="../builders/">Builders</a>
 <a href="../drives-plots-matlab/">Plots and MATLAB</a>
 <a href="../indoor-factory/">Indoor factory</a>
@@ -79,11 +81,12 @@
 <a href="../isac/" aria-current="page">Sensing (ISAC)</a>
 <a href="../imt2030/">6G evaluation</a>
 </details>
-<details class="dgroup dfold"><summary><span>Site-specific channels</span><i>17</i></summary>
+<details class="dgroup dfold"><summary><span>Site-specific channels</span><i>18</i></summary>
 <a href="../site-maps/">3D site maps</a>
 <a href="../ray-tracing/">Ray tracer</a>
 <a href="../gpu-ray-tracing/">Ray-tracing engine</a>
 <a href="../interaction-physics/">Interaction physics</a>
+<a href="../whole-towns/">Whole towns</a>
 <a href="../moving-scenes/">Moving scenes</a>
 <a href="../radio-maps/">Radio maps</a>
 <a href="../gradients/">Gradients</a>
@@ -116,13 +119,14 @@
 <a href="../scene-editor/">3D scene editor</a>
 <a href="../twin-feeds/">Connect a network</a>
 </details>
-<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>10</i></summary>
+<details class="dgroup dfold"><summary><span>AI, tools and performance</span><i>11</i></summary>
 <a href="../ai-datasets/">AI/ML datasets</a>
 <a href="../differentiable-channel/">Differentiable channel</a>
 <a href="../generative-models/">Generative models</a>
 <a href="../neural-radio-maps/">Neural radio maps</a>
 <a href="../benchmarks/">Benchmarks</a>
 <a href="../learned-calibration/">Learned calibration</a>
+<a href="../error-bars/">Error bars</a>
 <a href="../model-hub/">Model hub</a>
 <a href="../cli/">Setup files and ns-3</a>
 <a href="../gpu/">GPU backends</a>
@@ -139,29 +143,32 @@
 <p class="crumb"><a href="../">Docs</a><span>/</span>6G extensions</p>
 <h1>Integrated sensing and communication (ISAC)</h1>
 <pre><code>from propagon import ISACSimulation, SensingNode, SensingTarget, Wall
-sim = ISACSimulation("UMi", fc=30e9, walls=[Wall((-50, 30), (50, 30))])   # UMa, UMi, RMa, InH, InF-*
-trp = SensingNode([0, 0, 10], "trp")                    # or "ue"; array=, orientation=, velocity=
+# Scenarios: UMa, UMi, RMa, SMa, InH, InF-*
+sim = ISACSimulation("UMi", fc=30e9, walls=[Wall((-50, 30), (50, 30))])
+# A node is a "trp" or a "ue", with array=, orientation= and velocity=
+trp = SensingNode([0, 0, 10], "trp")
 ue = SensingNode([70, 20, 1.5], "ue")
 person = SensingTarget([15, 5, 0], "human", velocity=(-1.5, 0, 0))
 car = SensingTarget([40, -5, 0], "vehicle-5", velocity=(0, 10, 0), orientation=(90, 0, 0))
-mono = sim.run(trp, None, [person], times=t)          # monostatic: same node transmits and receives
-bi = sim.run(trp, ue, [person, car])                    # bistatic
-mono.power_db(0), mono.power_db(-1)                     # target 0 / background
-rng, dop, rd = mono.range_doppler(400e6, 512)          # range-Doppler map</code></pre>
+mono = sim.run(trp, None, [person], times=t)      # one node transmits and receives
+bi = sim.run(trp, ue, [person, car])              # bistatic
+mono.power_db(0), mono.power_db(-1)               # target 0 / background
+rng, dop, rd = mono.range_doppler(400e6, 512)     # range-Doppler map</code></pre>
       <table><thead><tr><th>Feature</th><th>TR 38.901 clause</th><th>Propagon</th></tr></thead><tbody>
         <tr><td>Sensing targets: human, child, UAV, vehicle, AGV; RCS model 1 and model 2 with one or five scattering points</td><td>7.9.2.1</td><td><code>SensingTarget(kind=)</code>, <code>isac.rcs_db</code></td></tr>
         <tr><td>Target cross-polarisation matrix (XPR per target type)</td><td>7.9.2.2</td><td>automatic</td></tr>
         <tr><td>Reference links: TRP-UE, TRP-TRP and UE-UE (TR 38.858 Annex A.3)</td><td>7.9.3</td><td>automatic per node type</td></tr>
+        <tr><td>Drones: links from a base station or a phone on the ground to a UAV (TR 36.777 Annex B). Over suburbs they follow the draft of 3GPP's 6G study, TR 38.760-1</td><td>7.9.3</td><td><code>SensingTarget(kind="uav-large")</code>, <code>ISACSimulation("SMa")</code></td></tr>
         <tr><td>Target channel: ray coupling (options 1 and 2), RCS-weighted path power, absolute delay, Doppler, reciprocal monostatic channel</td><td>7.9.4.1</td><td><code>coupling="option2"</code></td></tr>
-        <tr><td>Background: bistatic link, or three monostatic reference points</td><td>7.9.4.2</td><td><code>background=True</code></td></tr>
+        <tr><td>Background: bistatic link, or three monostatic reference points. <code>"height"</code> is the rule of V19.6.0 for steep rays; the default is the older one, which is closer to the results of the companies</td><td>7.9.4.2</td><td><code>background=True</code>,<br><code style="white-space:nowrap">background_drop="height"</code></td></tr>
         <tr><td>Type-2 environment objects (walls): specular rays, LOS blocking</td><td>7.9.5.2</td><td><code>Wall(start, end, z, material)</code></td></tr>
         <tr><td>Mobile scatterers</td><td>7.9.5.4</td><td><code>mobile_scatterers=(p, v)</code></td></tr>
-        <tr><td>Calibration against the 3GPP campaign (R1-2509126)</td><td>7.9.6</td><td><code>isac_calibration.run_isac_calibration</code></td></tr>
+        <tr><td>Calibration against the 3GPP campaign (R1-2509126)</td><td>7.9.6</td><td><code>isac_calibration<wbr>.run_isac_calibration</code></td></tr>
       </tbody></table>
       <p><b>Checks.</b> The large-scale coupling loss of TRP monostatic and TRP-TRP sensing is within 1 dB of the 3GPP median for people in UMa and UMi, and the monostatic background is within 2 dB. In the full calibration, the UMa TRP monostatic angle spreads are within about 15 %.</p>
       <p>Modes with UEs differ by 1 to 10 dB. The companies themselves spread by up to 27 dB there.</p>
       <p>The 3GPP campaign used the 38.901 tables from before the 7-24 GHz update, so the calibration runs with <code>release=18</code>.</p>
-      <p><b>Not modelled yet.</b> UAV targets and aerial UEs (TR 36.777), Highway, Urban grid and HST (TR 37.885), spatial consistency between sensing links, low-power clusters and blockage by targets.</p>
+      <p><b>Not modelled yet.</b> Drones that sense by themselves and links between two drones, Highway, Urban grid and HST (TR 37.885), spatial consistency between sensing links, low-power clusters and blockage by targets.</p>
       <p>See the <a href="../../demos/#isac">sensing demo</a>.</p>
 
 <p class="dedit"><a href="https://github.com/propagon/propagon.github.io/blob/main/docs/src/isac.html">Edit this page on GitHub</a></p>

@@ -1,0 +1,69 @@
+<p class="crumb-mod"><code>from propagon import treemap</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/treemap.py">propagon/treemap.py</a></p>
+<p>The trees of a whole town, from a map of their heights.</p>
+<p><a href="{{docs}}api/propagon.scene/#Scene.add_tree"><code>Scene.add_tree</code></a> describes one crown in detail. A town has thousands of trees, and all that is known of them is how high they are. <a href="{{docs}}api/propagon.scene/#Scene.set_tree_map"><code>Scene.set_tree_map</code></a> takes such a map, <a href="{{docs}}api/propagon.scene/#Scene.fetch_tree_map"><code>Scene.fetch_tree_map</code></a> gets the open one of Meta and the World Resources Institute, which covers the Earth:</p>
+<pre><code class="language-python">scene, attribution = propagon.atlas.city_scene(51.5305, -0.134, 500)
+scene.fetch_tree_map()
+paths = propagon.RayTracer(scene).trace(tx, rx, 2.6e9)</code></pre>
+<p>Each straight piece of a path that passes through leaves loses power. Two waves are added, as Recommendation ITU-R P.833 does: the one through the leaves, weakened by Weissberger's fit to measurements, and the one that bends over the crowns, as over a knife edge. What the leaves scatter, and trunks, are left out.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#TreeMap"><code>TreeMap</code></a></td><td>class · Heights of trees on an even grid: top[i, j] and low[i, j] are the upper and lower end of the leaves (m, in the coordinates of the scene) at (x0 + j step, y0 + i step), top is -inf where no tree stands.</td></tr>
+<tr><td><a href="#leaf_loss_db"><code>leaf_loss_db</code></a></td><td>Loss in dB of depth metres of trees in leaf (Weissberger 1982, 0.23 to 95 GHz, up to 400 m): 0.45 f^0.284 d up to 14 m and 1.33 f^0.284 d^0.588 beyond, with f in GHz.</td></tr>
+<tr><td><a href="#edge_loss_db"><code>edge_loss_db</code></a></td><td>Loss in dB of a knife edge (Recommendation ITU-R P.526, for nu above -0.78; no loss below).</td></tr>
+<tr><td><a href="#tree_map"><code>tree_map</code></a></td><td>The TreeMap of a scene from heights above the ground (see set_tree_map&gt;).</td></tr>
+<tr><td><a href="#through_trees"><code>through_trees</code></a></td><td>The path records of a ray tracer with the loss of the tree map of its scene on every straight piece.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="TreeMap" class="api-h"><span class="k">class</span>TreeMap</h2>
+<div class="api-sig"><b>TreeMap</b>(top, low, x0: float, y0: float, step: float, medium=None)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/treemap.py#L38">source</a></p>
+<p>Heights of trees on an even grid: <code>top[i, j]</code> and <code>low[i, j]</code> are the upper and lower end of the leaves (m, in the coordinates of the scene) at <code>(x0 + j step, y0 + i step)</code>, <code>top</code> is -inf where no tree stands.</p>
+<div class="api-meth">
+<h3 class="api-m" id="TreeMap.cover"><span class="k">property</span>cover</h3>
+<p>Share of the map under trees.</p>
+<h3 class="api-m" id="TreeMap.crossed">crossed</h3>
+<div class="api-sig"><b>crossed</b>(a, b) -&gt; tuple</div>
+<p>For the straight pieces <code>a -&gt; b (N, 3)</code>: metres inside leaves, and how far the crowns reach above the piece, as the Fresnel number of the highest one times the root of the wavelength (-inf without a crown).</p>
+<h3 class="api-m" id="TreeMap.loss_db">loss_db</h3>
+<div class="api-sig"><b>loss_db</b>(a, b, fc: float) -&gt; np.ndarray</div>
+<p>Loss in dB of the straight pieces <code>a -&gt; b (N, 3)</code> at the carrier <code>fc</code>.</p>
+</div>
+</div>
+<div class="api-obj">
+<h2 id="leaf_loss_db" class="api-h"><span class="k">def</span>leaf_loss_db</h2>
+<div class="api-sig"><b>leaf_loss_db</b>(depth, fc: float) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/treemap.py#L25">source</a></p>
+<p>Loss in dB of <code>depth</code> metres of trees in leaf (Weissberger 1982, 0.23 to 95 GHz, up to 400 m): 0.45 f^0.284 d up to 14 m and 1.33 f^0.284 d^0.588 beyond, with f in GHz.</p>
+</div>
+<div class="api-obj">
+<h2 id="edge_loss_db" class="api-h"><span class="k">def</span>edge_loss_db</h2>
+<div class="api-sig"><b>edge_loss_db</b>(nu) -&gt; np.ndarray</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/treemap.py#L32">source</a></p>
+<p>Loss in dB of a knife edge (Recommendation ITU-R P.526, for <code>nu</code> above -0.78; no loss below).</p>
+</div>
+<div class="api-obj">
+<h2 id="tree_map" class="api-h"><span class="k">def</span>tree_map</h2>
+<div class="api-sig"><b>tree_map</b>(
+    scene,
+    heights,
+    x,
+    y,
+    base: float = 2.5,
+    least: float = 3.0,
+    clear: float = 3.0,
+    medium=None
+) -&gt; TreeMap</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/treemap.py#L120">source</a></p>
+<p>The <a href="#TreeMap"><code>TreeMap</code></a> of a scene from heights above the ground (see <a href="{{docs}}api/propagon.scene/#Scene.set_tree_map"><code>Scene.set_tree_map</code></a>).</p>
+</div>
+<div class="api-obj">
+<h2 id="through_trees" class="api-h"><span class="k">def</span>through_trees</h2>
+<div class="api-sig"><b>through_trees</b>(rt, tx, rx, fc, recs)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/treemap.py#L133">source</a></p>
+<p>The path records of a ray tracer with the loss of the tree map of its scene on every straight piece.</p>
+</div>
+<h2 id="constants">Constants</h2>
+<table class="api-list"><tbody>
+<tr id="NEAR"><td><code>NEAR</code></td><td><code>2.0</code></td></tr>
+</tbody></table>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>

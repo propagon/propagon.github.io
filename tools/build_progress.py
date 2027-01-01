@@ -34,13 +34,31 @@ TITLES = {"0.6.0": "Near field and XL-MIMO", "0.5.0": "Reconfigurable intelligen
 
 
 def bullets(text):
-    items = []
+    items = []                          # [text, [the points under it]]
     for line in text.splitlines():
         if line.startswith("- "):
-            items.append(line[2:].strip())
+            items.append([line[2:].strip(), []])
+        elif line.startswith("  - ") and items:
+            items[-1][1].append(line[4:].strip())
         elif line.startswith("  ") and items:
-            items[-1] += " " + line.strip()
-    return "<ul>" + "".join(f"<li>{md_inline(i)}</li>" for i in items) + "</ul>" if items else ""
+            if items[-1][1]:
+                items[-1][1][-1] += " " + line.strip()
+            else:
+                items[-1][0] += " " + line.strip()
+
+    def ul(points):
+        return "<ul>" + "".join(points) + "</ul>" if points else ""
+    return ul([f"<li>{md_inline(i)}{ul([f'<li>{md_inline(j)}</li>' for j in under])}</li>" for i, under in items])
+
+
+def sections(text):
+    """The points of a release. One with headings (### ...) has an introduction before the first of them."""
+    first, *rest = re.split(r"^### (.*)$", text, flags=re.M)
+    if not rest:
+        return bullets(text)
+    intro = " ".join(re.split(r"^- ", first, maxsplit=1, flags=re.M)[0].split())
+    return (f"<p>{md_inline(intro)}</p>" if intro else "") + bullets(first) + "".join(
+        f"<p><b>{md_inline(name.strip())}</b></p>{bullets(what)}" for name, what in zip(rest[::2], rest[1::2]))
 
 
 def changelog_html(path):
@@ -52,7 +70,7 @@ def changelog_html(path):
         title = title or TITLES.get(ver.strip(), "")
         # a release of several parts has a line like "Layer 2 (4.1):" before each of them
         first, *parts = re.split(r"^(\S.*) \((\d+\.\d+)\):$", body, flags=re.M)
-        lists = bullets(first) + "".join(f"<p><b>v{n}</b> · {md_inline(name)}</p>{bullets(what)}"
+        lists = sections(first) + "".join(f"<p><b>v{n}</b> · {md_inline(name)}</p>{bullets(what)}"
                                          for name, n, what in zip(parts[::3], parts[1::3], parts[2::3]))
         t = f" · {md_inline(title)}" if title else ""
         out.append(f'      <details class="rel"><summary><b>v{ver.strip()}</b>{t}</summary>{lists}</details>')

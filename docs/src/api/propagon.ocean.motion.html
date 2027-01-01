@@ -1,0 +1,42 @@
+<p class="crumb-mod"><code>from propagon.ocean import motion</code> · <a href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/motion.py">propagon/ocean/motion.py</a></p>
+<p>Moving sea surface and moving ends: how a sound channel changes from moment to moment, and a sound played through it.</p>
+<p>A reflection at the surface is not one point. Every place on the waves sends some sound on, and where the slopes are steep enough these places lie far around the point of the mirror. For every reflection we add up all places along the line of the link (Kirchhoff's integral, in the slice of the link), with the surface as it is at that moment, and divide by the same sum over a flat sea. On average over time the wave that is left is weaker by <code>exp(-2 (k s sin g)^2)</code> with the standard deviation <code>s</code> of the height and the grazing angle <code>g</code>; the rest is spread in delay and in frequency.</p>
+<p>Limits: waves that run across the link only lift and tilt it, no shadows behind wave crests (angles below about 3 degrees in a rough sea), no bubbles other than the mean loss, and the reflections of one path do not bend each other.</p>
+<h2 id="contents">Contents</h2>
+<table class="api-list"><tbody>
+<tr><td><a href="#moving"><code>moving</code></a></td><td>Transfer function (times, frequencies) of a channel whose surface and ends move.</td></tr>
+<tr><td><a href="#play"><code>play</code></a></td><td>Send the real samples signal (rate per second) through the channel. Pressure 1 m from the source goes in, pressure at the receiver comes out, from the moment the first path arrives, with the tail of the last one.</td></tr>
+</tbody></table>
+<div class="api-obj">
+<h2 id="moving" class="api-h"><span class="k">def</span>moving</h2>
+<div class="api-sig"><b>moving</b>(
+    paths,
+    fc,
+    times,
+    seed=0,
+    source_velocity=(0.0, 0.0),
+    receiver_velocity=(0.0, 0.0),
+    direction: float = 0.0,
+    absolute: bool = False
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/motion.py#L144">source</a></p>
+<p>Transfer function (times, frequencies) of a channel whose surface and ends move.</p>
+<p><code>times</code> in s, short enough that the angles stay the same (the ends move much less than the depth). <code>direction</code>: of the link from the wind, in degrees. <code>absolute</code>: with the delay from the source; else delays count from the first path at time 0.</p>
+</div>
+<div class="api-obj">
+<h2 id="play" class="api-h"><span class="k">def</span>play</h2>
+<div class="api-sig"><b>play</b>(
+    paths,
+    signal,
+    rate: float,
+    fc: float | None = None,
+    seed=0,
+    source_velocity=(0.0, 0.0),
+    receiver_velocity=(0.0, 0.0),
+    direction: float = 0.0
+)</div>
+<p class="api-bases"><a class="api-src" href="https://github.com/propagon/propagon/blob/v9.4.0/propagon/ocean/motion.py#L162">source</a></p>
+<p>Send the real samples <code>signal</code> (<code>rate</code> per second) through the channel. Pressure 1 m from the source goes in, pressure at the receiver comes out, from the moment the first path arrives, with the tail of the last one.</p>
+<p>Every path has its own delay, its loss over the frequency and its own stretch in time from the motion of the ends. The moving surface acts as at the middle frequency <code>fc</code> (default: where the power of the signal lies). Paths that bring less than a hundred millionth of the power of the strongest one are left out. Noise is not added, see <code>propagon.ocean.noise_samples</code>.</p>
+</div>
+<p class="api-gen">Generated from the docstrings of Propagon 9.4.0 (b0f6ef4) by <code>tools/build_api.py</code>.</p>

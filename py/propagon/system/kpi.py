@@ -38,7 +38,8 @@ delivery (or to the drop, or to the end of the run).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -128,6 +129,8 @@ class KPIReport:
     xr_x: float = 0.99
     nct: float | None = None
     hm_nct: float | None = None
+    _parts: list = field(default_factory=list, repr=False, compare=False)
+    _head: dict = field(default_factory=dict, repr=False, compare=False)
 
     # ---- derived ------------------------------------------------------ #
     @property
@@ -189,6 +192,42 @@ class KPIReport:
                 out[key] = dict(value=_r(val), requirement=req[key][d], met=bool(val >= req[key][d]))
         return out
 
+    def _values(self) -> dict:
+        """The KPIs of :meth:`intervals`, not rounded, by name."""
+        mb = {"user_throughput_mbps": self.user_throughput_bps}
+        if self.upt_bps is not None:
+            mb["upt_mbps"] = self.upt_bps
+        out = dict(cell_throughput_mbps=self.served_cell_throughput_bps / 1e6, se_avg=self.se_avg, se_user_p5=self.se_user_p5,
+                   user_experienced_rate_mbps=self.user_experienced_rate_bps / 1e6)
+        for name, v in mb.items():
+            out[f"{name}.mean"] = float(np.mean(v)) / 1e6 if len(v) else math.nan
+            out.update({f"{name}.p{q}": _pct(v, q) / 1e6 for q in (5, 50, 95)})
+        out.update(resource_utilization=self.resource_utilization, initial_bler=self.initial_bler,
+                   mac_error_rate=self.mac_error_rate, users_mac_error_above_3pct=self.users_mac_error_above_3pct)
+        out.update({f"sinr_db.p{q}": _pct(self.sinr_db, q) for q in (5, 50, 95)})
+        if self.delay_s is not None and len(self.delay_s):
+            out.update({f"delay_ms.p{q}": 1e3 * _pct(self.delay_s, q) for q in (50, 95, 99)})
+        if self.xr_success is not None and len(self.xr_success):
+            out["xr.satisfied_ues"] = self.satisfied_ues
+        return out
+
+    def intervals(self, level: float = 0.95) -> dict:
+        """Every KPI as an :class:`~propagon.uncertainty.Estimate`: how well these drops pin it down.
+
+        The keys are those of :meth:`summary`, with a point before the entries of a group (``"user_throughput_mbps.p5"``).
+        The drops are the independent repeats: the value comes from all of them together, and the width from the spread of
+        the KPI between single drops (Student t). The users of one drop share the cells and the interference, thus one drop alone
+        gives no interval: ``run_drops(net, n_drops=5)`` or more does. The interval covers the spread between random
+        drops, not the error of the models against a real network."""
+        from ..uncertainty import _around
+        one = [_pool([p], self._head)._values() for p in self._parts]
+        share = ("resource_utilization", "initial_bler", "mac_error_rate", "users_mac_error_above_3pct", "xr.satisfied_ues")
+        out = {}
+        for k, v in self._values().items():
+            bounds = (0.0, 1.0) if k in share else (-math.inf if k.startswith("sinr") else 0.0, math.inf)
+            out[k] = _around(float(v), [x.get(k, math.nan) for x in one], level, bounds)
+        return out
+
     def summary(self) -> dict:
         ut = self.user_throughput_bps / 1e6
         out = dict(direction=self.direction, drops=self.drops, users=self.n_users, cells=self.n_cells,
@@ -223,8 +262,12 @@ class KPIReport:
         return out
 
     def table(self) -> str:
-        """The main KPIs as aligned text."""
+        """The main KPIs as aligned text; with two or more drops also their 95 % intervals over the drops."""
         s = self.summary()
+        ci = self.intervals() if self.drops > 1 else {}
+        shown = {"Served cell throughput": "cell_throughput_mbps", "Average spectral efficiency": "se_avg",
+                 "5th percentile user spectral efficiency": "se_user_p5",
+                 "User experienced data rate": "user_experienced_rate_mbps", "Resource utilization": "resource_utilization"}
         rows = [("Direction / drops / users / cells", f"{s['direction']} / {s['drops']} / {s['users']} / {s['cells']}"),
                 ("Served cell throughput", f"{s['cell_throughput_mbps']} Mbps"),
                 ("Average spectral efficiency", f"{s['se_avg']} bit/s/Hz/TRxP"),
@@ -252,6 +295,10 @@ class KPIReport:
             rows.append((f"XR UEs satisfied (> {100 * s['xr']['x']:g} % within PDB)", f"{s['xr']['satisfied_ues']}"))
         if "nct" in s:
             rows.append(("NCT / HM-NCT", f"{s.get('nct')} / {s.get('hm_nct')}"))
+        for i, (a, b) in enumerate(rows):
+            e = ci.get(shown.get(a))
+            if e is not None and e.known:
+                rows[i] = (a, f"{b} (95 %: {e.low:.4g} to {e.high:.4g})")
         w = max(len(a) for a, _ in rows)
         return "\n".join(f"{a:<{w}}  {b}" for a, b in rows)
 
@@ -271,119 +318,118 @@ def harmonic_mean_cell_throughput(full_buffer, trim: float = 0.02) -> float:
     return float(per_cell / np.mean(1.0 / tp))
 
 
+def _drop(r) -> dict:
+    """What one drop adds to the KPIs: sums and per-user arrays."""
+    U = len(r.delivered_bits)
+    R = np.asarray(r.delivered_bits, float)
+    dur = float(r.duration)
+    W = float(r.config.get("bandwidth_hz", np.nan))
+    p = dict(duration=dur, tput=R / dur, bits=R.sum(), served=0.0, norm=[], upt=[], upt_user=[], delay=[], success=[],
+             ru=float(np.mean(r.prb_use if r.prb_use is not None else r.rbg_use)), tx1=int(r.first_tx.sum()),
+             nack1=int(r.first_nack.sum()), tb_ok=0, tb_n=0, mac_user=np.full(U, np.nan), sinr=np.zeros(0), xr=False,
+             files=dict(total=0, completed=0, dropped=0, unfinished=0, judged=0, within_pdb=0))
+    tb = r.tb
+    if len(tb["ue"]):
+        ok = np.asarray(tb["ok"], bool)
+        n_u = np.bincount(tb["ue"], minlength=U)
+        e_u = np.bincount(tb["ue"], weights=~ok, minlength=U)
+        p.update(tb_ok=int(ok.sum()), tb_n=int(ok.size), sinr=np.asarray(tb["sinr_db"], float),
+                 mac_user=np.where(n_u > 0, e_u / np.maximum(n_u, 1), np.nan))
+    pk = r.packets
+    if pk is None or not len(pk["t"]):
+        p["served"] = R.sum()
+        if pk is None:
+            p["norm"] = [R / (dur * W)]                       # full buffer: T_i = T
+        return p
+    t0, bits, pdb = np.asarray(pk["t"]), np.asarray(pk["bits"], float), np.asarray(pk["pdb"], float)
+    done, drop = np.asarray(pk["done"], float), np.asarray(pk["dropped"], bool)
+    ue = np.asarray(pk["ue"], int)
+    acked = np.asarray(pk.get("acked_bits", np.where(np.isfinite(done), bits, 0.0)), float)
+    drop_t = np.asarray(pk.get("drop_t", np.where(drop, t0 + pdb, np.nan)), float)
+    comp = np.isfinite(done)
+    files = p["files"]
+    files["total"] = int(len(t0))
+    files["completed"] = int(comp.sum())
+    files["dropped"] = int(drop.sum())
+    files["unfinished"] = int((~comp & ~drop).sum())
+    # served data: everything delivered except the bits of dropped files (TR 36.814 A.2.1.3.3)
+    p["served"] = float(acked[~drop].sum())
+    # per-file user perceived throughput: completed files, and dropped files at zero
+    judged_f = comp | drop
+    u_f = np.where(comp, bits / np.maximum(done - t0, 1e-12), 0.0)
+    p["upt"] = [u_f[judged_f]]
+    if judged_f.any():
+        n_f = np.bincount(ue[judged_f], minlength=U)
+        s_f = np.bincount(ue[judged_f], weights=u_f[judged_f], minlength=U)
+        p["upt_user"] = [(s_f / np.maximum(n_f, 1))[n_f > 0]]
+    # active session time per user and normalized throughput (M.2412-0 Sec. 7.1.2)
+    end = np.where(comp, done, np.where(drop, drop_t, dur))
+    for u in np.unique(ue):
+        m = ue == u
+        Ti = _union_length(t0[m], np.minimum(end[m], dur))
+        if Ti > 0:
+            p["norm"].append(np.array([R[u] / (Ti * W)]))
+    # delays: packets whose budget ends within the run; files without a budget once they are
+    # completed or dropped (a file still in transfer at the end has no delay yet)
+    fin = np.isfinite(pdb)
+    judged = np.where(fin, t0 + pdb <= dur + 1e-9, comp | drop)
+    dl = np.where(comp, done - t0, np.inf)
+    p["delay"] = [dl[judged]]
+    if fin.any():
+        p["xr"] = True
+        ok_p = comp & (dl <= pdb + 1e-9)
+        jj = judged & fin
+        files["judged"] = int(jj.sum())
+        files["within_pdb"] = int((ok_p & jj).sum())
+        n_p = np.bincount(ue[jj], minlength=U)
+        s_p = np.bincount(ue[jj], weights=ok_p[jj], minlength=U)
+        p["success"] = [(s_p / np.maximum(n_p, 1))[n_p > 0]]
+    return p
+
+
+def _pool(parts, head: dict) -> KPIReport:
+    """The report over some drops."""
+    def cat(key):
+        a = [v for p in parts for v in p[key]]
+        return np.concatenate(a) if a else np.zeros(0)
+    D, W, M, T = len(parts), head["bandwidth_hz"], head["n_cells"], head["duration_s"]
+    total = lambda key: sum(p[key] for p in parts)                             # noqa: E731
+    tput = np.concatenate([p["tput"] for p in parts])
+    rep = KPIReport(drops=D, n_users=int(tput.size), user_throughput_bps=tput, normalized_throughput=cat("norm"),
+                    served_cell_throughput_bps=total("served") / (D * T * M), se_avg=total("bits") / (D * T * W * M),
+                    resource_utilization=float(np.mean([p["ru"] for p in parts])),
+                    initial_bler=total("nack1") / max(total("tx1"), 1),
+                    mac_error_rate=1.0 - total("tb_ok") / max(total("tb_n"), 1),
+                    user_mac_error=np.concatenate([p["mac_user"] for p in parts]),
+                    sinr_db=np.concatenate([p["sinr"] for p in parts]), **head)
+    if not rep.full_buffer:
+        rep.upt_bps, rep.upt_user_bps, rep.delay_s = cat("upt"), cat("upt_user"), cat("delay")
+        files = {k: sum(p["files"][k] for p in parts) for k in parts[0]["files"]}
+        files["within_pdb"] = files["within_pdb"] / files["judged"] if files["judged"] else None
+        rep.files = files
+        if any(p["xr"] for p in parts):
+            rep.xr_success = cat("success")
+    rep._parts, rep._head = parts, head
+    return rep
+
+
 def kpis(results, full_buffer=None, xr_x: float = 0.99) -> KPIReport:
     """KPIs of one :class:`SimulationResult` or a list of them (drops of the
     same network and link direction). ``full_buffer``: full-buffer results
     (or their :class:`KPIReport`) of the same network for NCT and HM-NCT;
     ``xr_x``: packet success rate for a satisfied XR UE (TR 38.838 Table
-    5.1.1.4-1: 0.99 baseline, 0.95 or 0.9999 optional)."""
+    5.1.1.4-1: 0.99 baseline, 0.95 or 0.9999 optional). With two or more drops
+    :meth:`KPIReport.intervals` says how well they pin the KPIs down."""
     rs = [results] if not isinstance(results, (list, tuple)) else list(results)
     if not rs:
         raise ValueError("no results")
     d0 = rs[0].direction
     if any(r.direction != d0 for r in rs):
         raise ValueError("all results must be of one link direction")
-    W = float(rs[0].config.get("bandwidth_hz", np.nan))
-    M = int(rs[0].config.get("n_cells", len(rs[0].rbg_use)))
-    T = float(rs[0].duration)
-    full = bool(rs[0].config.get("full_buffer", rs[0].packets is None))
-    tput, norm, mac_user, sinr = [], [], [], []
-    bits_all, served_bits, ru = 0.0, 0.0, []
-    tx1 = nack1 = 0
-    tb_ok = tb_n = 0
-    upt, upt_user, delays, success = [], [], [], []
-    files = dict(total=0, completed=0, dropped=0, unfinished=0, judged=0, within_pdb=0)
-    xr = False
-    for r in rs:
-        U = len(r.delivered_bits)
-        R = np.asarray(r.delivered_bits, float)
-        dur = float(r.duration)
-        tput.append(R / dur)
-        bits_all += R.sum()
-        ru.append(np.mean(r.prb_use if r.prb_use is not None else r.rbg_use))
-        tx1 += int(r.first_tx.sum())
-        nack1 += int(r.first_nack.sum())
-        tb = r.tb
-        if len(tb["ue"]):
-            ok = np.asarray(tb["ok"], bool)
-            tb_ok += int(ok.sum())
-            tb_n += int(ok.size)
-            n_u = np.bincount(tb["ue"], minlength=U)
-            e_u = np.bincount(tb["ue"], weights=~ok, minlength=U)
-            mac_user.append(np.where(n_u > 0, e_u / np.maximum(n_u, 1), np.nan))
-            sinr.append(np.asarray(tb["sinr_db"], float))
-        else:
-            mac_user.append(np.full(U, np.nan))
-        pk = r.packets
-        if pk is None or not len(pk["t"]):
-            served_bits += R.sum()
-            if pk is None:
-                norm.append(R / (dur * W))                    # full buffer: T_i = T
-            continue
-        t0, bits, pdb = np.asarray(pk["t"]), np.asarray(pk["bits"], float), np.asarray(pk["pdb"], float)
-        done, drop = np.asarray(pk["done"], float), np.asarray(pk["dropped"], bool)
-        ue = np.asarray(pk["ue"], int)
-        acked = np.asarray(pk.get("acked_bits", np.where(np.isfinite(done), bits, 0.0)), float)
-        drop_t = np.asarray(pk.get("drop_t", np.where(drop, t0 + pdb, np.nan)), float)
-        comp = np.isfinite(done)
-        unfin = ~comp & ~drop
-        files["total"] += int(len(t0))
-        files["completed"] += int(comp.sum())
-        files["dropped"] += int(drop.sum())
-        files["unfinished"] += int(unfin.sum())
-        # served data: everything delivered except the bits of dropped files (TR 36.814 A.2.1.3.3)
-        served_bits += float(acked[~drop].sum())
-        # per-file user perceived throughput: completed files, and dropped files at zero
-        judged_f = comp | drop
-        u_f = np.where(comp, bits / np.maximum(done - t0, 1e-12), 0.0)
-        upt.append(u_f[judged_f])
-        if judged_f.any():
-            n_f = np.bincount(ue[judged_f], minlength=U)
-            s_f = np.bincount(ue[judged_f], weights=u_f[judged_f], minlength=U)
-            upt_user.append((s_f / np.maximum(n_f, 1))[n_f > 0])
-        # active session time per user and normalized throughput (M.2412-0 Sec. 7.1.2)
-        end = np.where(comp, done, np.where(drop, drop_t, dur))
-        for u in np.unique(ue):
-            m = ue == u
-            Ti = _union_length(t0[m], np.minimum(end[m], dur))
-            if Ti > 0:
-                norm.append(np.array([R[u] / (Ti * W)]))
-        # delays: packets whose budget ends within the run; files without a budget once they are
-        # completed or dropped (a file still in transfer at the end has no delay yet)
-        fin = np.isfinite(pdb)
-        judged = np.where(fin, t0 + pdb <= dur + 1e-9, comp | drop)
-        dl = np.where(comp, done - t0, np.inf)
-        delays.append(dl[judged])
-        if fin.any():
-            xr = True
-            ok_p = comp & (dl <= pdb + 1e-9)
-            files["judged"] += int(judged[fin].sum())
-            files["within_pdb"] += int((ok_p & judged & fin).sum())
-            jj = judged & fin
-            n_p = np.bincount(ue[jj], minlength=U)
-            s_p = np.bincount(ue[jj], weights=ok_p[jj], minlength=U)
-            success.append((s_p / np.maximum(n_p, 1))[n_p > 0])
-    D = len(rs)
-    tput = np.concatenate(tput)
-    norm = np.concatenate(norm) if norm else np.zeros(0)
-    rep = KPIReport(direction=d0, drops=D, n_users=int(tput.size), n_cells=M, bandwidth_hz=W, duration_s=T,
-                    full_buffer=full, user_throughput_bps=tput, normalized_throughput=norm,
-                    served_cell_throughput_bps=served_bits / (D * T * M),
-                    se_avg=bits_all / (D * T * W * M), resource_utilization=float(np.mean(ru)),
-                    initial_bler=nack1 / max(tx1, 1), mac_error_rate=1.0 - tb_ok / max(tb_n, 1),
-                    user_mac_error=np.concatenate(mac_user), sinr_db=np.concatenate(sinr) if sinr else np.zeros(0),
-                    xr_x=float(xr_x))
-    if not full:
-        rep.upt_bps = np.concatenate(upt) if upt else np.zeros(0)
-        rep.upt_user_bps = np.concatenate(upt_user) if upt_user else np.zeros(0)
-        if files["judged"]:
-            files["within_pdb"] = files["within_pdb"] / files["judged"]
-        else:
-            files["within_pdb"] = None
-        rep.files = files
-        rep.delay_s = np.concatenate(delays) if delays else np.zeros(0)
-        if xr:
-            rep.xr_success = np.concatenate(success) if success else np.zeros(0)
+    head = dict(direction=d0, bandwidth_hz=float(rs[0].config.get("bandwidth_hz", np.nan)),
+                n_cells=int(rs[0].config.get("n_cells", len(rs[0].rbg_use))), duration_s=float(rs[0].duration),
+                full_buffer=bool(rs[0].config.get("full_buffer", rs[0].packets is None)), xr_x=float(xr_x))
+    rep = _pool([_drop(r) for r in rs], head)
     if full_buffer is not None:
         fb = full_buffer if isinstance(full_buffer, KPIReport) else kpis(full_buffer)
         rep.nct = rep.served_cell_throughput_bps / fb.served_cell_throughput_bps

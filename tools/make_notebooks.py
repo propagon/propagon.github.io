@@ -11,6 +11,7 @@ The first code cell of every notebook installs Propagon from PyPI, so the notebo
 in Colab, Kaggle or any fresh Jupyter environment. Edit the cells here, not the .ipynb files.
 """
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -184,7 +185,7 @@ plt.tight_layout(); plt.show()"""),
 ("md", "## 3. A long drive: LOS, NLOS and segments\nLong tracks are split into 20 m segments. Each segment gets its own LOS state and clusters from spatially consistent random fields, and neighbouring segments cross-fade so there are no jumps."),
 ("code", """drive = tracks["street: random drive"]
 ch = sim.run(bs, pg.Receiver(drive, pg.AntennaArray.omni()))
-d = drive.distances if hasattr(drive, "distances") else np.arange(ch.shape[0]) * 0.5
+d = drive.distances
 gain = 10 * np.log10((np.abs(ch.coeff) ** 2).sum(axis=(1, 2, 3)))
 p = (np.abs(ch.coeff) ** 2).sum(axis=(1, 2)); tau = ch.delays
 m = (p * tau).sum(1) / p.sum(1)
@@ -203,34 +204,10 @@ plt.tight_layout(); plt.show()
 states = [s["state"] for s in ch.segments]
 print(len(states), "segments:", " ".join(states))"""),
 ("note", """The car drives 500 m and the track is split into 25 segments (printed at the bottom). Green bands are the LOS segments: they come when the car passes close to the base station, where the UMi LOS probability is high, and they come in a run of neighbouring segments because the LOS state is spatially consistent rather than drawn independently. In LOS the gain jumps up by about 20 dB and the delay spread falls below 100 ns, since one direct path dominates. Back in NLOS the gain drops again and the delay spread rises to a few hundred ns. Between segments the cross-fade blends the old and new clusters smoothly, so there are no jumps that a real receiver would never see."""),
-("md", "## 4. Random walks\nPeople in a square or a mall do not follow a route: they wander. In the **random walk** mobility model a user walks for a while in one direction, then turns by a random angle and walks on. `pg.Track.random_walk` does this, keeping the user inside an area by bouncing off its edges. `pg.Track.random_waypoint` is the other classic model: walk straight to a random point, pause, pick the next point. (Both arrive with the next Propagon release; until then the cell below uses a few lines of NumPy that do the same.)"),
-("code", """def random_walk(start, duration, speed=1.4, leg_time=10.0, max_turn=180.0, area=None, spacing=0.1, rng=None):
-    if hasattr(pg.Track, "random_walk"):                    # Propagon 2.2 and later
-        return pg.Track.random_walk(start=start, duration=duration, speed=speed, leg_time=leg_time,
-                                    max_turn=max_turn, area=area, spacing=spacing, rng=rng)
-    rng = np.random.default_rng(rng)                         # same model in plain NumPy
-    p, h, t = np.array(start, float), rng.uniform(-np.pi, np.pi), 0.0
-    pts, ts = [p.copy()], [0.0]
-    while t < duration - 1e-9:
-        if len(pts) > 1:
-            h += np.deg2rad(rng.uniform(-max_turn, max_turn))
-        n = max(int(np.ceil(speed * min(leg_time, duration - t) / spacing)), 1)
-        step = speed * min(leg_time, duration - t) / n
-        for _ in range(n):
-            d = np.array([np.cos(h), np.sin(h)]); q = p[:2] + step * d
-            if area is not None:                             # bounce off the edges
-                for k in range(2):
-                    lo, hi = area[k]
-                    if not lo <= q[k] <= hi:
-                        q[k] = 2 * (lo if q[k] < lo else hi) - q[k]; d[k] = -d[k]
-                h = np.arctan2(d[1], d[0])
-            p = np.array([q[0], q[1], p[2]]); t += step / speed
-            pts.append(p.copy()); ts.append(t)
-    return pg.Track(np.array(pts), np.array(ts)).calc_orientation()
-
-area = ((20, 120), (-50, 50))                                # a 100 m x 100 m square east of the mast
-walkers = {f"user {k + 1}": random_walk((70, 0, 1.5), duration=300, area=area, rng=k) for k in range(3)}
-walkers["smooth walker (max_turn 30°)"] = random_walk((70, 0, 1.5), duration=300, max_turn=30, area=area, rng=7)
+("md", "## 4. Random walks\nPeople in a square or a mall do not follow a route: they wander. In the **random walk** mobility model a user walks for a while in one direction, then turns by a random angle and walks on. `pg.Track.random_walk` does this, keeping the user inside an area by bouncing off its edges. `pg.Track.random_waypoint` is the other classic model: walk straight to a random point, pause, pick the next point."),
+("code", """area = ((20, 120), (-50, 50))                                # a 100 m x 100 m square east of the mast
+walkers = {f"user {k + 1}": pg.Track.random_walk((70, 0, 1.5), duration=300, area=area, rng=k) for k in range(3)}
+walkers["smooth walker (max_turn 30°)"] = pg.Track.random_walk((70, 0, 1.5), duration=300, max_turn=30, area=area, rng=7)
 
 fig, ax = plt.subplots(1, 2, figsize=(12, 5), gridspec_kw={"width_ratios": [1, 1.4]})
 for name, tr in walkers.items():
@@ -249,7 +226,7 @@ ax[0].legend(fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=3
 ax[1].set_xlabel("time (s)"); ax[1].set_ylabel("channel gain, 1 m average (dB)"); ax[1].set_title("What each user receives")
 plt.tight_layout(); plt.show()"""),
 ("note", """Every walker starts at the black dot and walks 420 m in five minutes inside the dotted square, turning every 10 s. The three "users" turn by any angle, so their paths zigzag and double back on themselves. The smooth walker turns by at most 30° per leg, so it keeps going and sweeps much more of the square in long arcs. That is the difference between a person browsing a market and one crossing a plaza.
-On the right, all four curves start at the same gain (about −78 dB): they stand at the same place, and Propagon's channels are spatially consistent, so the same place gives the same large-scale channel. Then they separate. Each walk switches between **LOS and NLOS** many times (the printout counts 19 to 48 % LOS segments). Each switch moves the gain by 20 to 40 dB within a few metres, the cliffs in the plot, much more than the change in distance to the mast (20 to 130 m) alone would cause. A system simulation with random walkers therefore exercises handovers, link adaptation and beam tracking much harder than users on fixed routes. The same seed (`rng`) always gives the same walk, so studies stay reproducible."""),
+On the right, all four curves start at the same gain (about −78 dB): they stand at the same place, and Propagon's channels are spatially consistent, so the same place gives the same large-scale channel. Then they separate. Each walk switches between **LOS and NLOS** many times (the printout counts 24 to 62 % LOS segments). Each switch moves the gain by 20 to 40 dB within a few metres, the cliffs in the plot, much more than the change in distance to the mast (20 to 130 m) alone would cause. A system simulation with random walkers therefore exercises handovers, link adaptation and beam tracking much harder than users on fixed routes. The same seed (`rng`) always gives the same walk, so studies stay reproducible."""),
 ("md", "## 5. Both ends move: vehicle to vehicle\nGive the transmitter a track too. The two tracks need one snapshot each per time step."),
 ("code", """fig, ax = plt.subplots(figsize=(8, 4))
 for name, heading_rx in (("same direction", 0), ("towards each other", 180)):
@@ -266,8 +243,8 @@ fmax = 2 * 20 / lam
 ax.axvline(fmax, color="k", ls="--"); ax.axvline(-fmax, color="k", ls="--")
 ax.set_xlim(-560, 560); ax.set_ylim(-40, 2); ax.set_xlabel("Doppler frequency (Hz)")
 ax.set_ylabel("relative power (dB)"); ax.set_title("Two cars at 20 m/s (dashed: ±2v/λ)"); ax.legend(); plt.show()"""),
-("note", """With both cars moving, Doppler can reach twice the single-ended value, 2v/λ ≈ 467 Hz (dashed). How much of that range is used depends on the geometry. Both links are LOS, so each spectrum has one strong line: the direct path. Cars driving the same way keep their distance, so the direct path sits at 0 Hz and only scattered paths are shifted (up to about ±150 Hz here). Cars approaching each other close the gap at 40 m/s, so the direct path appears at the maximum +467 Hz and the scattered paths fill the range below it. Propagon gets this from geometry: each path leaves the transmitter towards a first-bounce scatterer and arrives from a last-bounce scatterer, and the movement of both ends changes every path length."""),
-("md", "## Going further\n* `pg.Track.circular` and `from_waypoints` take `face_heading=False` to keep a fixed array orientation.\n* `sim.run(..., segment_length=None)` turns segments off for short tracks, as above.\n* Propagon System 1.1 adds user mobility to whole networks; it reaches PyPI with the next Propagon release."),
+("note", """With both cars moving, Doppler can reach twice the single-ended value, 2v/λ ≈ 467 Hz (dashed). How much of that range is used depends on the geometry. Both links are LOS, so each spectrum has one strong line: the direct path. Cars driving the same way keep their distance, so the direct path sits at 0 Hz and only scattered paths are shifted (mostly within ±100 Hz here). Cars approaching each other close the gap at 40 m/s, so the direct path appears at the maximum +467 Hz and the scattered paths fill the range below it. Propagon gets this from geometry: each path leaves the transmitter towards a first-bounce scatterer and arrives from a last-bounce scatterer, and the movement of both ends changes every path length."""),
+("md", "## Going further\n* `pg.Track.circular` and `from_waypoints` take `face_heading=False` to keep a fixed array orientation.\n* `sim.run(..., segment_length=None)` turns segments off for short tracks, as above.\n* `propagon.system` moves the users of a whole network, with handovers: see [Mobility and handover](https://propagon.github.io/docs/system-mobility/)."),
 ])
 
 notebook("04_mimo_antennas.ipynb", "Antennas and MIMO",
@@ -320,7 +297,7 @@ urllib.request.urlretrieve(url, "chicago.geojson")
 scene = pg.from_geojson("chicago.geojson", center=(41.8685, -87.6244), radius_m=150)
 print(scene.summary()["n_buildings"], "buildings")
 print(pg.ATTRIBUTION["overture"])"""),
-("note", """27 real buildings within 150 m of 1130 S Michigan Ave, with footprints and heights from Overture Maps (the attribution line is required by the data licences). Building heights come from the map data, so tall towers and low buildings block signals differently."""),
+("note", """27 real buildings within 150 m of 1130 S Michigan Ave, with footprints and heights from Overture Maps (the attribution line is required by the data licences). Building heights come from the map data, so tall towers and low buildings block signals differently. For 15 of the 27 the map has no height. They are made 10 m high, and Propagon warns about it."""),
 ("md", "## 1. Trace paths"),
 ("code", """rt = pg.RayTracer(scene, max_depth=2, diffraction=True, scattering=True, roughness=0.002)
 tx = np.array([12.0, -20.0, 25.0])                       # a street-side small cell
@@ -329,7 +306,7 @@ paths = rt.trace(tx, rx, fc=28e9)
 for i in range(len(rx)):
     print(f"RX {i}: {paths.n_paths[i]} paths, gain {paths.gain_db()[i]:.1f} dB, "
           f"delay spread {paths.delay_spread()[i] * 1e9:.0f} ns, LOS {paths.los()[i]}")"""),
-("note", """All three users are in **LOS** of the street-side small cell. Each receives about **425 paths**: the direct path, reflections from facades and the ground (up to two bounces), diffraction around building edges, and many weak diffuse-scattering paths from the rough walls. **Delay spreads are short, 12 to 15 ns**, typical of LOS street canyons at 28 GHz, where the direct path carries most of the power. Compare that with the 257 ns of the statistical NLOS macro link in notebook 01."""),
+("note", """All three users are in **LOS** of the street-side small cell. Each receives about **425 paths**: the direct path, reflections from facades and the ground (up to two bounces), diffraction around building edges, and many weak diffuse-scattering paths from the rough walls. **Delay spreads are short, 6 to 7 ns**, typical of LOS street canyons at 28 GHz, where the direct path carries most of the power. Compare that with the 257 ns of the statistical NLOS macro link in notebook 01."""),
 ("md", "## 2. Coverage map at 28 GHz"),
 ("code", """x = np.linspace(-140, 140, 57)
 cov = rt.coverage(tx, x, x, z=1.5, fc=28e9)
@@ -466,7 +443,7 @@ for c in net.cells:
     c.antenna = arr
 k = kpis(run_drops(net, n_drops=2, per_cell=4, seed=1, n_slots=200))
 print(k.table())"""),
-("note", """The network has 21 cells (7 sites × 3 sectors) with wrap-around, so cells at the edge also see interference from all sides. Two random drops give 168 users. With full-buffer traffic and proportional-fair scheduling in 20 MHz, a cell serves **48 Mbps**, an **average spectral efficiency of 2.42 bit/s/Hz per cell**. The **5th-percentile user**, the cell-edge user, gets 0.144 bit/s/Hz, about 2.9 Mbps. These are the KPIs ITU-R and 3GPP use to compare systems (Report ITU-R M.2410)."""),
+("note", """The network has 21 cells (7 sites × 3 sectors) with wrap-around, so cells at the edge also see interference from all sides. Two random drops give 168 users. With full-buffer traffic and proportional-fair scheduling in 20 MHz, a cell serves **49 Mbps**, an **average spectral efficiency of 2.44 bit/s/Hz per cell**. The **5th-percentile user**, the cell-edge user, gets 0.142 bit/s/Hz, about 2.8 Mbps. The numbers in brackets are error bars: two drops give the average within about 10 %, and more drops make that smaller. These are the KPIs ITU-R and 3GPP use to compare systems (Report ITU-R M.2410)."""),
 ("md", "## User throughput and SINR"),
 ("code", """fig, ax = plt.subplots(1, 2, figsize=(10, 4))
 se = np.sort(k.user_throughput_bps / k.bandwidth_hz)
@@ -512,6 +489,10 @@ def build(run=False):
                 if c.metadata.pop("nosave", False):
                     c["outputs"] = []; c["execution_count"] = None
             nb.cells[1]["execution_count"] = None
+            for c in nb.cells:                    # the place of a warning is a file name that changes with every run
+                for o in c.get("outputs", []):
+                    if o.get("name") == "stderr":
+                        o["text"] = re.sub(r"\S*/ipykernel_\d+/\d+\.py", "cell", o["text"])
         nbf.write(nb, OUT / name)
         print("wrote", name)
 

@@ -1,4 +1,5 @@
-"""Aerial links of TR 36.777 V15.0.0 Annex B: UMa-AV, UMi-AV and RMa-AV.
+"""Aerial links of TR 36.777 V15.0.0 Annex B: UMa-AV, UMi-AV and RMa-AV, and
+SMa-AV of the 6G radio study (draft TR 38.760-1 V1.0.0 Clause A.9).
 
 TR 38.901 Clause 7.9 (Table 7.9.3-2, TRP-UAV link) and TR 38.765 Table A-1
 use these links, with the fast fading of Clause B.1.3 ("Alternative 3"),
@@ -17,6 +18,11 @@ for the links between a TRP and a UAV sensing target:
 Below the aerial height range (UMa-AV and UMi-AV: h_UT <= 22.5 m, RMa-AV:
 h_UT <= 10 m) the tables refer to the terrestrial TR 38.901 models, which the
 classes then use unchanged.
+
+SMa-AV, the suburban macro, is not in TR 36.777. TR 38.760-1 V1.0.0 (December
+2026, sent to 3GPP RAN for information, so a draft that may still change)
+defines it in Tables A.9-1 to A.9-4: SMa of TR 38.901 up to 10 m, and above
+that the LOS probability, path loss, shadow fading and fast fading of RMa-AV.
 """
 from __future__ import annotations
 
@@ -24,7 +30,7 @@ import dataclasses
 
 import numpy as np
 
-from .tr38901 import RMa, UMa, UMi
+from .tr38901 import RMa, SMa, UMa, UMi
 
 K_AERIAL_DB = 15.0
 
@@ -142,16 +148,73 @@ class RMaAV(_Aerial, RMa):
         return pl, sf
 
 
-AERIAL = {"UMa": UMaAV, "UMi": UMiAV, "RMa": RMaAV}
+class SMaAV(SMa):
+    """Suburban macro with aerial UEs / UAVs (draft TR 38.760-1 V1.0.0
+    Clause A.9, SMa-AV): SMa up to 10 m, RMa-AV above."""
+
+    name = "SMa-AV"
+    h_aerial = 10.0
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        self._air = RMaAV()
+
+    def los_probability(self, d2d_out, h_ut, h_bs=None):
+        h = np.asarray(h_ut, dtype=float)
+        ground = super().los_probability(d2d_out, np.minimum(h, self.h_aerial), h_bs)
+        return np.where(h <= self.h_aerial, ground, self._air.los_probability(d2d_out, h, h_bs))
+
+    def pathloss(self, d2d, d3d, h_bs, h_ut, fc, los, u_env=None, h_bp=None):
+        h = np.asarray(h_ut, dtype=float)
+        pl_t, sf_t = super().pathloss(d2d, d3d, h_bs, np.minimum(h, self.h_aerial), fc, los, u_env=u_env)
+        pl_a, sf_a = self._air.pathloss(d2d, d3d, h_bs, h, fc, los, u_env=u_env)
+        return np.where(h <= self.h_aerial, pl_t, pl_a), np.where(h <= self.h_aerial, sf_t, sf_a)
+
+    def params(self, state, fc, d2d, h_ut, h_bs):
+        if float(h_ut) > self.h_aerial:
+            return self._air.params(state, fc, d2d, h_ut, h_bs)
+        return super().params(state, fc, d2d, h_ut, h_bs)
+
+
+class UEAerial(UMiAV):
+    """Link between a UE on the ground and an aerial UE or UAV (TR 38.901
+    V19.6.0 Table 7.9.3-1 Case 7): the TRP link of UMi-AV with the UE in the
+    place of the TRP. ``sensing`` is the scenario around it. In RMa the LOS
+    probability above 10 m is that of RMa-AV (Table 7.9.3-4). For SMa the
+    draft TR 38.760-1 V1.0.0 Clause A.9 names UMi-AV and no other table."""
+
+    h_ue = 1.5   # "by setting h_BS = 1.5 m"
+
+    def __init__(self, release: int = 19, sensing: str = "UMi"):
+        super().__init__(release)
+        self._rural = RMaAV() if sensing == "RMa" else None
+
+    def los_probability(self, d2d_out, h_ut, h_bs=None):
+        p = super().los_probability(d2d_out, h_ut, self.h_ue)
+        if self._rural is None:
+            return p
+        h = np.asarray(h_ut, dtype=float)
+        return np.where(h <= 10.0, p, self._rural.los_probability(d2d_out, h))
+
+    def pathloss(self, d2d, d3d, h_bs, h_ut, fc, los, u_env=None, h_bp=None):
+        return super().pathloss(d2d, d3d, self.h_ue, h_ut, fc, los, u_env=u_env, h_bp=h_bp)
+
+    def params(self, state, fc, d2d, h_ut, h_bs):
+        return super().params(state, fc, d2d, h_ut, self.h_ue)
+
+
+AERIAL = {"UMa": UMaAV, "UMi": UMiAV, "RMa": RMaAV, "SMa": SMaAV}
 
 
 def aerial_scenario(base):
-    """The TR 36.777 aerial counterpart of a terrestrial UMa, UMi or RMa
-    scenario object (same table release)."""
+    """The aerial counterpart of a terrestrial UMa, UMi, RMa (TR 36.777) or
+    SMa (draft TR 38.760-1) scenario object (same table release)."""
     for key, cls in AERIAL.items():
         if base.name == key or base.name.split("-")[0] == key:
+            if key == "SMa":
+                return cls(base.vegetation, base.h_building, base.street_width)
             sc = cls(getattr(base, "release", 19)) if key != "RMa" else cls()
             if key == "RMa":
                 sc.release = getattr(base, "release", 19)
             return sc
-    raise NotImplementedError(f"no TR 36.777 aerial model for scenario {base.name!r} (UMa, UMi, RMa only)")
+    raise NotImplementedError(f"no aerial model for scenario {base.name!r} (UMa, UMi, RMa and SMa only)")
